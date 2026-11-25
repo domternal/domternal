@@ -77,7 +77,6 @@ function useEditorStateFull(editor: Editor | null): EditorState {
         const json = editor.getJSON();
         const empty = editor.isEmpty;
         const editable = editor.isEditable;
-        if (prev.htmlContent === html && prev.isEmpty === empty && prev.isEditable === editable) return prev;
         return { ...prev, htmlContent: html, jsonContent: json, isEmpty: empty, isEditable: editable };
       });
     };
