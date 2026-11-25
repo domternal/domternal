@@ -1,5 +1,5 @@
 import { createApp, defineComponent, h, nextTick, type App } from 'vue';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { Extension, type Editor } from '@domternal/core';
 import { Plugin, TextSelection } from '@domternal/pm/state';
 import { DomternalEditor } from './DomternalEditor.js';
@@ -52,6 +52,24 @@ afterEach(() => {
 });
 
 describe('Vue transaction callbacks', () => {
+  it('only serializes document changes, including changes appended to a selection move', async () => {
+    mount(() => h(DomternalEditor, { extensions, content: '<p>Hello</p>', onCreate }));
+    await nextTick();
+    const editor = liveEditor();
+    const html = vi.spyOn(editor, 'getHTML');
+    const json = vi.spyOn(editor, 'getJSON');
+    moveSelection(editor);
+    editor.setEditable(false);
+    editor.setEditable(true);
+    expect(html).not.toHaveBeenCalled();
+    expect(json).not.toHaveBeenCalled();
+
+    moveSelection(editor, { appendDoc: true, skipUpdate: true });
+    expect(html).toHaveBeenCalledOnce();
+    expect(json).toHaveBeenCalledOnce();
+    expect(html.mock.results[0]?.value).toBe('<p>Hello!</p>');
+  });
+
   it('reports a selection move that a plugin answers with a change to onSelectionChange, then onUpdate and v-model', async () => {
     const calls: string[] = [];
     const models: unknown[] = [];
