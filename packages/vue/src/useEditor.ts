@@ -1,3 +1,4 @@
+import stringify from 'fast-json-stable-stringify';
 import { markRaw, onMounted, onScopeDispose, ref, shallowRef, watch } from 'vue';
 import type { Ref, ShallowRef } from 'vue';
 import {
@@ -93,11 +94,11 @@ export interface UseEditorOptions {
  * replace it.
  */
 export function holdsJSONContent(editor: Editor, content: Content): boolean {
-  const current = JSON.stringify(editor.getJSON());
-  if (JSON.stringify(content) === current) return true;
+  const current = stringify(editor.getJSON());
+  if (stringify(content) === current) return true;
   if (content === null || typeof content !== 'object') return false;
   const loaded = normalizeContent(content, editor.schema);
-  return loaded !== content && JSON.stringify(loaded) === current;
+  return loaded !== content && stringify(loaded) === current;
 }
 
 /**

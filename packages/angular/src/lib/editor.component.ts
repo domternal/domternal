@@ -1,3 +1,4 @@
+import stringify from 'fast-json-stable-stringify';
 import type { ElementRef, OnDestroy } from '@angular/core';
 import {
   Component,
@@ -54,11 +55,11 @@ export const DEFAULT_EXTENSIONS: AnyExtension[] = [Document, Paragraph, Text, Ba
  * replace it.
  */
 function holdsJSONContent(editor: Editor, content: Content): boolean {
-  const current = JSON.stringify(editor.getJSON());
-  if (JSON.stringify(content) === current) return true;
+  const current = stringify(editor.getJSON());
+  if (stringify(content) === current) return true;
   if (content === null || typeof content !== 'object') return false;
   const loaded = normalizeContent(content, editor.schema);
-  return loaded !== content && JSON.stringify(loaded) === current;
+  return loaded !== content && stringify(loaded) === current;
 }
 
 @Component({

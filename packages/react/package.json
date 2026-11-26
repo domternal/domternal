@@ -26,6 +26,9 @@
     "react": ">=18",
     "react-dom": ">=18"
   },
+  "dependencies": {
+    "fast-json-stable-stringify": "^2.1.0"
+  },
   "devDependencies": {
     "@domternal/core": "workspace:*",
     "@domternal/pm": "workspace:*",

@@ -1,6 +1,7 @@
 {
   "$schema": "../../node_modules/ng-packagr/ng-package.schema.json",
   "dest": "./dist",
+  "allowedNonPeerDependencies": ["fast-json-stable-stringify"],
   "lib": {
     "entryFile": "src/public-api.ts"
   }

@@ -160,8 +160,9 @@ describe('React content reports', () => {
       const doc = editor.state.doc;
       const selection = editor.state.selection;
 
-      // A new object with the same content, as a parent re-render produces.
-      await update(() => { root.render(render(structuredClone(stored))); });
+      // A storage round trip may reorder the fields of the same document.
+      const { type, ...fields } = structuredClone(stored);
+      await update(() => { root.render(render({ ...fields, type })); });
       expect(editor.state.doc).toBe(doc);
       expect(editor.state.selection.eq(selection)).toBe(true);
       expect(reports).toEqual(['content']);
@@ -255,8 +256,8 @@ describe('React content reports', () => {
       const doc = editor.state.doc;
       const selection = editor.state.selection;
 
-      // The document's own JSON, as an onChange round trip hands it back.
-      await update(() => { root.render(render(editor.getJSON())); });
+      const { type, ...fields } = editor.getJSON();
+      await update(() => { root.render(render({ ...fields, type })); });
       expect(editor.state.doc).toBe(doc);
       expect(editor.state.selection.eq(selection)).toBe(true);
       expect(editor.getJSON().content?.[0]?.attrs?.['listStyleType']).toBe('bogus');
