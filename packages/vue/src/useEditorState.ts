@@ -1,6 +1,6 @@
 import { computed, ref, watch } from 'vue';
 import type { ComputedRef, Ref, ShallowRef } from 'vue';
-import type { Editor, JSONContent } from '@domternal/core';
+import type { Editor, JSONContent, TransactionEventProps } from '@domternal/core';
 import { useDebouncedRef } from './utils.js';
 
 /**
@@ -88,15 +88,12 @@ function useEditorStateFull(editor: ShallowRef<Editor | null>): EditorState {
       isFocused.value = state.focused;
       isEditable.value = state.editable;
 
-      const onTransaction = (): void => {
-        const html = ed.getHTML();
-        const json = ed.getJSON();
-        const empty = ed.isEmpty;
-        const editable = ed.isEditable;
-        if (htmlContent.value !== html) htmlContent.value = html;
-        if (isEmpty.value !== empty) isEmpty.value = empty;
-        if (isEditable.value !== editable) isEditable.value = editable;
-        jsonContent.value = json;
+      const onTransaction = ({ transaction, appendedTransactions = [] }: TransactionEventProps): void => {
+        isEditable.value = ed.isEditable;
+        if (!transaction.docChanged && !appendedTransactions.some(appended => appended.docChanged)) return;
+        htmlContent.value = ed.getHTML();
+        jsonContent.value = ed.getJSON();
+        isEmpty.value = ed.isEmpty;
       };
 
       const onFocus = (): void => {

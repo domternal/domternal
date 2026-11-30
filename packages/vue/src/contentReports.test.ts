@@ -245,8 +245,8 @@ async function expectEqualValueKeepsDocument(send: (value: JSONContent) => void,
   const doc = editor.state.doc;
   const selection = editor.state.selection;
 
-  // A new object with the same content, as a parent re-render produces.
-  send(structuredClone(stored));
+  const { type, ...fields } = structuredClone(stored);
+  send({ ...fields, type });
   await nextTick();
   expect(editor.state.doc).toBe(doc);
   expect(editor.state.selection.eq(selection)).toBe(true);

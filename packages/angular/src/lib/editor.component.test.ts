@@ -190,8 +190,8 @@ describe('DomternalEditorComponent content reports', () => {
     expect(selection.from).toBeLessThan(doc.content.size - 2);
     const control = host instanceof FormHost ? host.control : null;
 
-    // A new object with the same content, as a model write of an unchanged value produces.
-    send(host, storedDocument());
+    const { type: nodeType, ...fields } = storedDocument();
+    send(host, { ...fields, type: nodeType });
     await fixture.whenStable();
     expect(editor.state.doc).toBe(doc);
     expect(editor.state.selection.eq(selection)).toBe(true);

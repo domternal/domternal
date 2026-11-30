@@ -4,7 +4,7 @@ import { createRoot } from 'react-dom/client';
 import type { Root } from 'react-dom/client';
 import { renderToString } from 'react-dom/server';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { Bold, Document, Editor, Paragraph, Text } from '@domternal/core';
+import { Bold, Document, Editor, Paragraph, Text, type AnyExtension } from '@domternal/core';
 import { TextSelection } from '@domternal/pm/state';
 import { useEditorState } from './useEditorState.js';
 
@@ -21,10 +21,10 @@ let root: Root;
 let container: HTMLDivElement;
 const editors: Editor[] = [];
 
-function makeEditor(content = '<p>Hello</p>'): Editor {
+function makeEditor(content = '<p>Hello</p>', paragraph: AnyExtension = Paragraph): Editor {
   const element = document.createElement('div');
   document.body.appendChild(element);
-  const editor = new Editor({ element, extensions: [Document, Paragraph, Text, Bold], content });
+  const editor = new Editor({ element, extensions: [Document, paragraph, Text, Bold], content });
   editors.push(editor);
   return editor;
 }
@@ -237,5 +237,19 @@ describe('useEditorState selectors', () => {
     expect(container.textContent).toBe('<p>Hello</p>');
     await flush(() => { editor.commands.insertText('New '); });
     expect(container.textContent).toBe('<p>New Hello</p>');
+  });
+
+  it('updates JSON when a document attribute has no HTML representation', async () => {
+    const paragraph = Paragraph.extend({
+      addAttributes: () => ({ reviewId: { default: 'initial', rendered: false } }),
+    });
+    const editor = makeEditor('<p>Hello</p>', paragraph);
+    function Selected(): ReactNode {
+      return createElement('output', null, JSON.stringify(useEditorState(editor).jsonContent));
+    }
+    await flush(() => { root.render(createElement(Selected)); });
+    await flush(() => { editor.view.dispatch(editor.state.tr.setNodeAttribute(0, 'reviewId', 'revised')); });
+    expect(editor.getHTML()).toBe('<p>Hello</p>');
+    expect(JSON.parse(container.textContent)).toMatchObject({ content: [{ attrs: { reviewId: 'revised' } }] });
   });
 });
