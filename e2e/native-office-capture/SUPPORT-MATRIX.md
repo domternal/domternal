@@ -37,6 +37,10 @@ current behavior and its limits.
 
 ## Unreleased development coverage
 
+The [mixed Word selection](./README.md#word-for-windows) has a Free editor replay and a Pro DOCX import check based on the same authored file. The Free replay checks both list levels, the merged cell, the embedded PNG at its original position, and Undo. The [desktop browser configuration](../paste-word-channels.config.ts) runs it in installed Chrome and Edge. The native Windows row below tracks the separate Word clipboard captures.
+
+On 2026-12-01, this replay passed in Google Chrome 158.0.8127.37 and Microsoft Edge 155.0.4283.62 on macOS 26.5.2 across the vanilla, React, Vue and Angular demos in both Classic and Notion mode. Each Edge case used a fresh browser profile.
+
 The October 15 development branch adds regression coverage for decorative image
 `alt=""`, upload status, supported Word class typography, full paragraph fills,
 translucent sRGB colors, first-paragraph formatting in empty destinations and

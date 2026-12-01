@@ -89,6 +89,8 @@ have their own lifetime; clearing the page does not erase a downloaded file.
 The [authored DOCX](./content/word-windows-seed.docx) and [expected content](./content/word-windows-v1.json)
 exercise a nested numbered list, a horizontally merged cell and an inline PNG in one selection.
 The DOCX was generated for this test. Native Windows qualification requires a file saved by Word and a separate capture from each browser.
+The Free demo matrix also replays authored Office HTML with the PNG from this DOCX. It checks every content marker, including the list depth, merged cell, single image and its position, then undoes the paste.
+To repeat this replay in the installed Chrome and Edge browsers, run `pnpm exec playwright test --config e2e/paste-word-channels.config.ts` from the Free repository root.
 
 1. In desktop Word on Windows, open the seed, save a new local copy as `source.docx`, then reopen that copy.
    Record the Windows and Word builds and the SHA-256 from PowerShell's `Get-FileHash source.docx`.
