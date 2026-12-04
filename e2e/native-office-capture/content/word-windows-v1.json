@@ -1,0 +1,25 @@
+{
+  "id": "word-windows-v1",
+  "status": "authored-seed",
+  "captures": [],
+  "documents": [{
+    "file": "word-windows-seed.docx",
+    "blocks": [
+      { "id": "W01", "type": "paragraph", "text": "W01 Start" },
+      { "id": "W02", "type": "listItem", "list": { "kind": "ordered", "depth": 1, "marker": "decimal", "ordinal": 1 }, "text": "W02 Parent" },
+      { "id": "W03", "type": "listItem", "list": { "kind": "ordered", "depth": 2, "marker": "decimal", "ordinal": 1 }, "text": "W03 Child" },
+      { "id": "W04", "type": "tableCell", "cell": { "table": 1, "row": 1, "column": 1, "colspan": 2 }, "text": "W04 Merged" },
+      { "id": "W05", "type": "tableCell", "cell": { "table": 1, "row": 2, "column": 1 }, "text": "W05 Left" },
+      { "id": "W06", "type": "tableCell", "cell": { "table": 1, "row": 2, "column": 2 }, "text": "W06 Right" },
+      { "id": "W07", "type": "image", "src": "data", "width": 64, "height": 32, "alt": "W07 Blue rectangle" },
+      { "id": "W08", "type": "paragraph", "text": "W08 End" }
+    ]
+  }],
+  "scenarios": [{
+    "id": "word-windows-mixed",
+    "document": "word-windows-seed.docx",
+    "selection": "Ctrl+A in the body of the document saved by desktop Word, then Ctrl+C",
+    "blocks": ["W01", "W02", "W03", "W04", "W05", "W06", "W07", "W08"],
+    "outcome": { "notice": "observe" }
+  }]
+}

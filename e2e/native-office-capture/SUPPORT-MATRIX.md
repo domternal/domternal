@@ -37,6 +37,10 @@ current behavior and its limits.
 
 ## Unreleased development coverage
 
+The [mixed Word selection](./README.md#word-for-windows) has a Free editor replay and a Pro DOCX import check based on the same authored file. The Free replay checks both list levels, the merged cell, the embedded PNG at its original position, and Undo. The [desktop browser configuration](../paste-word-channels.config.ts) runs it in installed Chrome and Edge. The native Windows row below tracks the separate Word clipboard captures.
+
+On 2026-12-01, this replay passed in Google Chrome 158.0.8127.37 and Microsoft Edge 155.0.4283.62 on macOS 26.5.2 across the vanilla, React, Vue and Angular demos in both Classic and Notion mode. Each Edge case used a fresh browser profile.
+
 The October 15 development branch adds regression coverage for decorative image
 `alt=""`, upload status, supported Word class typography, full paragraph fills,
 translucent sRGB colors, first-paragraph formatting in empty destinations and
@@ -119,7 +123,8 @@ release advertises: the macOS rows below; every other source is unqualified.
 | Word desktop | Microsoft Word 16.113.3 (16.113.26092714) for Mac to Mozilla Firefox 155.0.1 (BuildID 20260903215306), macOS 26.5.2 (25F84) | Nineteen: `fixtures/word-*-firefox`, the same scenarios | **Historically qualified** for the same scenarios, with the limits below. The large document and `domternal-own-copy` are not captured. |
 | Google Docs | Google Docs web (2026-10-05, personal account, Pages format) to Google Chrome 153.0.8010.47 (Official Build) (arm64) as the operator recorded it, macOS 26.5.2 (25F84) | Twenty-eight: `fixtures/gdocs-*-chrome`, every `gdocs-*` [scenario](./content/google-docs-v1.json) of the basics, lists, tables and images documents except `gdocs-image-limit-50` and `gdocs-image-limit-51` | **Historically qualified** for the text, heading, inline formatting, link, alignment, spacing, indentation, empty paragraph, list, checklist, table and image scenarios, with the limits below. |
 | Google Docs | Google Docs web on macOS to Safari and Firefox; the large image, slow copy, 50 and 51 image, mixed and large document scenarios in every browser | None | Pending, a later release: the [content specification](./content/google-docs-v1.json), generated images and the [runbook](./GOOGLE-DOCS-RUNBOOK.md) are prepared. |
-| Word desktop | Windows to Chrome, Edge and Firefox | None | Unqualified; not inferred from the macOS rows. |
+| Word desktop | Windows to Chrome and Edge | [Authored DOCX and capture procedure](./README.md#word-for-windows) | Awaiting a Windows Word save and a native paste capture in each browser. |
+| Word desktop | Windows to Firefox | None | Unqualified. |
 | Word web | Each source browser to each destination | None | Unqualified; separate from desktop Word. |
 | LibreOffice Writer | Desktop application, exact OS and browser pair | None | Unqualified; not inferred from LibreOfficeKit behavior. |
 | Collabora/LibreOfficeKit | Web application and browser | None | Unqualified optional source profile. |

@@ -84,6 +84,27 @@ invalidates active extraction and revokes download URLs. The page retains no
 localStorage, IndexedDB or server copy. Browser internals and downloaded files
 have their own lifetime; clearing the page does not erase a downloaded file.
 
+## Word for Windows
+
+The [authored DOCX](./content/word-windows-seed.docx) and [expected content](./content/word-windows-v1.json)
+exercise a nested numbered list, a horizontally merged cell and an inline PNG in one selection.
+The DOCX was generated for this test. Native Windows qualification requires a file saved by Word and a separate capture from each browser.
+The Free demo matrix also replays authored Office HTML with the PNG from this DOCX. It checks every content marker, including the list depth, merged cell, single image and its position, then undoes the paste.
+To repeat this replay in the installed Chrome and Edge browsers, run `pnpm exec playwright test --config e2e/paste-word-channels.config.ts` from the Free repository root.
+
+1. In desktop Word on Windows, open the seed, save a new local copy as `source.docx`, then reopen that copy.
+   Record the Windows and Word builds and the SHA-256 from PowerShell's `Get-FileHash source.docx`.
+2. On the Windows machine, start `node e2e/native-office-capture/server.mjs` and open
+   `http://127.0.0.1:5896/` in Edge. Select `word-windows-mixed` and enter the saved file's hash.
+   In Word's document body, press Ctrl+A and Ctrl+C. Paste in the capture area, then download the result.
+   Repeat the copy and capture in Chrome. Keep both captures with their respective browser builds and the same saved DOCX.
+3. Use the existing capture review and `prepare-fixture.mjs` workflow with
+   `--specification e2e/native-office-capture/content/word-windows-v1.json --scenario word-windows-mixed`.
+   Check depth and numbering, cell order and span, image placement or its reported omission, and both surrounding paragraphs
+   under preserve and adapt. Record the observed handling of the image in each browser.
+4. Import that same saved DOCX in Pro and record which structures are retained, adapted or omitted.
+   Link the results by the saved file's hash. Record each tested Windows, Word and browser build in the support matrix.
+
 ## Initial scenarios and source matrix
 
 Use the same independently authored scenarios on each exact source/OS/browser

@@ -7,7 +7,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { HARD_LIMITS } from './capture.mjs';
-import { CaptureEvidenceError, namesDisplayUnit, semanticSpecification, verifyCaptureFixture } from './offline.mjs';
+import { CaptureEvidenceError, namesDisplayUnit, readPackageParts, semanticSpecification, verifyCaptureFixture } from './offline.mjs';
 import { scanFile } from '../../tests/privacy/scan.mjs';
 import { prepareFixture, specifiedExpectation, summarizeRedaction } from './prepare-fixture.mjs';
 import { inflateSync } from 'node:zlib';
@@ -21,6 +21,25 @@ const spec = JSON.parse(await readFile(join(here, 'content/word-mac-v1.json'), '
 const docs = JSON.parse(await readFile(join(here, 'content/google-docs-v1.json'), 'utf8'));
 const cleanupRequire = createRequire(new URL('../../packages/extension-paste-cleanup/package.json', import.meta.url));
 const digest = bytes => createHash('sha256').update(bytes).digest('hex');
+
+test('the Windows capture seed and the selection oracle describe the same document', async () => {
+  const windows = JSON.parse(await readFile(join(here, 'content/word-windows-v1.json'), 'utf8'));
+  const parts = readPackageParts(await readFile(join(here, 'content', windows.documents[0].file)));
+  const xml = parts.get('word/document.xml').toString();
+  const paragraphs = [...xml.matchAll(/<w:t(?: [^>]*)?>([^<]*)<\/w:t>/gu)].map(match => match[1]);
+  const { expected } = expectedBlocks(windows, 'word-windows-mixed');
+  assert.deepEqual(paragraphs, expected.filter(block => block.text).map(block => block.text));
+  assert.deepEqual([...xml.matchAll(/<w:ilvl w:val="(\d+)"/gu)].map(match => Number(match[1])), [0, 1]);
+  assert.match(xml, /<w:gridSpan w:val="2"/u);
+  assert.match(xml, /descr="W07 Blue rectangle"/u);
+  const media = [...parts].filter(([name]) => name.startsWith('word/media/'));
+  assert.equal(media.length, 1);
+  assert.deepEqual(media[0][1], renderImage({ width: 64, height: 32, rgb: [31, 78, 156] }));
+  const report = dryRun(windows);
+  assert.ok(report.matches, JSON.stringify(report.results));
+  assert.equal(report.qualification, false);
+  assert.ok((await readFile(join(here, 'index.html'), 'utf8')).includes('<option>word-windows-mixed</option>'));
+});
 
 test('the Word for Mac content specification is complete, unique and addressable', async () => {
   assert.equal(spec.status, 'authored-English-regression-variant');

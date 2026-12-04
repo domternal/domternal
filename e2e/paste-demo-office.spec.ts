@@ -4,6 +4,7 @@ import { join } from 'node:path';
 import { expect, type Page } from '@playwright/test';
 import type { Editor, JSONContent } from '@domternal/core';
 import type { SemanticExpected } from './native-office-capture/offline.mjs';
+import type { ContentSpecification } from './native-office-capture/semantics.mjs';
 import { test } from './fixtures.js';
 import { demoTargets, type DemoTarget } from './targets.js';
 
@@ -43,18 +44,40 @@ function readFixture(scenario: string): Fixture {
 }
 
 const captures = scenarios.map(readFixture);
+const windowsContent = join(__dirname, 'native-office-capture', 'content');
+const windowsSpec = JSON.parse(readFileSync(join(windowsContent, 'word-windows-v1.json'), 'utf8')) as ContentSpecification;
+
+/** Recreate the authored selection with Office HTML and the exact PNG embedded in its DOCX. */
+async function authoredWordSelection(): Promise<{ items: Item[]; src: string }> {
+  const { readPackageParts } = await import('./native-office-capture/offline.mjs');
+  const parts = readPackageParts(readFileSync(join(windowsContent, 'word-windows-seed.docx')));
+  const images = [...parts].filter(([name]) => name.startsWith('word/media/') && name.endsWith('.png'));
+  if (images.length !== 1 || images[0] === undefined) throw new Error('Expected one PNG in the Word seed');
+  const base64 = images[0][1].toString('base64');
+  const src = `data:image/png;base64,${base64}`;
+  const html = '<html xmlns:o="urn:schemas-microsoft-com:office:office"><head><meta name="ProgId" content="Word.Document"></head><body>'
+    + '<!--StartFragment--><p>W01 Start</p>'
+    + '<p style="mso-list:l0 level1 lfo1"><span style="mso-list:Ignore">1. </span>W02 Parent</p>'
+    + '<p style="mso-list:l0 level2 lfo1"><span style="mso-list:Ignore">1. </span>W03 Child</p>'
+    + '<table><tr><td colspan="2"><p>W04 Merged</p></td></tr><tr><td><p>W05 Left</p></td><td><p>W06 Right</p></td></tr></table>'
+    + `<p><img src="${src}" width="64" height="32" alt="W07 Blue rectangle"></p><p>W08 End</p><!--EndFragment--></body></html>`;
+  return { src, items: [
+    { kind: 'string', type: 'text/html', value: html },
+    { kind: 'file', name: 'image.png', type: 'image/png', lastModified: 0, base64 },
+  ] };
+}
 const warningMessages: Readonly<Record<string, string>> = {
   'hidden-text-removed': 'Hidden text from Word was not pasted.',
   'unsupported-formatting': 'Some formatting could not be preserved.',
 };
 
 async function open(page: Page, target: DemoTarget, mode: Mode, disabled = false): Promise<void> {
-  await page.goto(`${target.baseURL}/${disabled ? '?paste-cleanup=off' : ''}`);
+  await page.goto(`${target.baseURL}/${disabled ? '?paste-cleanup=off' : ''}`, { waitUntil: 'domcontentloaded' });
   if (mode === 'notion') {
     await page.locator(target.notionToggle).click();
     await page.locator(target.editorSelector).waitFor();
   }
-  await page.waitForFunction(() => Boolean((window as unknown as Partial<DemoWindow>).__DEMO_EDITOR__));
+  await page.waitForFunction(() => Boolean((window as unknown as Partial<DemoWindow>).__DEMO_EDITOR__), undefined, { polling: 100 });
 }
 
 async function seed(page: Page): Promise<JSONContent> {
@@ -76,12 +99,14 @@ async function paste(page: Page, items: Item[]): Promise<void> {
     }
     const event = new ClipboardEvent('paste', { clipboardData: data, bubbles: true, cancelable: true });
     if (event.clipboardData !== data) Object.defineProperty(event, 'clipboardData', { value: data });
-    (window as unknown as DemoWindow).__DEMO_EDITOR__.view.dom.dispatchEvent(event);
-    return { types: [...data.types], files: data.files.length };
+    const editor = (window as unknown as DemoWindow).__DEMO_EDITOR__;
+    const before = editor.state.doc;
+    editor.view.dom.dispatchEvent(event);
+    return { types: [...data.types], files: data.files.length, pending: before === editor.state.doc ? before.toJSON() as JSONContent : null };
   }, items);
   expect(transfer.files).toBe(items.filter(item => item.kind === 'file').length);
   for (const item of items) if (item.kind === 'string') expect(transfer.types).toContain(item.type);
-  await page.evaluate(() => new Promise(resolve => { requestAnimationFrame(() => { requestAnimationFrame(resolve); }); }));
+  if (transfer.pending !== null) await expect.poll(() => documentJSON(page)).not.toEqual(transfer.pending);
 }
 
 async function documentJSON(page: Page): Promise<JSONContent> {
@@ -109,7 +134,7 @@ async function checkCapture(page: Page, fixture: Fixture): Promise<void> {
     if (message === undefined) throw new Error(`Add the reviewed notice copy for ${code}`);
     return message;
   });
-  expect((await page.locator('.dm-paste-feedback li').allTextContents()).sort()).toEqual(details.sort());
+  await expect.poll(async () => (await page.locator('.dm-paste-feedback li').allTextContents()).sort()).toEqual(details.sort());
   // Chrome's picture of a Word selection is an alternate flavor, not an extra image to insert.
   await expect(page.locator('.ProseMirror img')).toHaveCount(fixture.expected.blocks.filter(block => block.type === 'image').length);
   // Successful Office cleanup is quiet unless there is something the user needs to review.
@@ -122,6 +147,20 @@ async function checkCapture(page: Page, fixture: Fixture): Promise<void> {
 for (const target of demoTargets) {
   test.describe(`${target.name}: Office paste in demos`, () => {
     for (const mode of ['classic', 'notion'] as const) {
+      test(`${mode}: authored Word selection keeps list depth, merged cells and the embedded picture on paste and Undo`, async ({ page }) => {
+        const { blocksFromEditorJSON, compareBlocks } = await import('./native-office-capture/semantics.mjs');
+        const { items, src } = await authoredWordSelection();
+        await open(page, target, mode);
+        const before = await seed(page);
+        await paste(page, items);
+        expect(compareBlocks(windowsSpec, 'word-windows-mixed', blocksFromEditorJSON(await documentJSON(page)))).toEqual([]);
+        const image = page.locator('.ProseMirror img');
+        await expect(image).toHaveCount(1);
+        await expect(image).toHaveAttribute('src', src);
+        expect(await page.evaluate(() => (window as unknown as DemoWindow).__DEMO_EDITOR__.commands.undo())).toBe(true);
+        expect(await documentJSON(page)).toEqual(before);
+      });
+
       for (const fixture of captures) {
         test(`${mode}: ${fixture.id} preserves its reviewed content and one Undo restores the document`, async ({ page }) => {
           await open(page, target, mode);

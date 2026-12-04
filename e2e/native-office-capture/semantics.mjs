@@ -18,7 +18,7 @@ import { fileURLToPath } from 'node:url';
 
 // The warning that names hidden text the copy held and cleanup left out.
 const HIDDEN_TEXT_REMOVED = 'hidden-text-removed';
-const IDENTIFIER = /\b([BLT][0-9]{2}[a-z]?|G[BILMT][0-9]{2}[a-z]?|G[0-9]{5})\b/u;
+const IDENTIFIER = /\b([BLTW][0-9]{2}[a-z]?|G[BILMT][0-9]{2}[a-z]?|G[0-9]{5})\b/u;
 const MARKS = Object.freeze({ bold: 'bold', italic: 'italic', underline: 'underline', strike: 'strike', subscript: 'subscript', superscript: 'superscript', highlight: 'highlight' });
 // Text styles that `adapt` removes, a highlight's background included; a result that keeps one in that policy is a finding.
 const ADAPTED_STYLES = Object.freeze(['fontFamily', 'fontSize', 'color', 'backgroundColor']);

@@ -30,6 +30,7 @@ export interface EnglishTextDerivation {
   readonly manifestSha256: string;
 }
 export class CaptureEvidenceError extends Error { readonly code: string }
+export function readPackageParts(input: Uint8Array): ReadonlyMap<string, Buffer>;
 export function noticeCodes(diagnostics: readonly { readonly code: string; readonly severity: string }[]): string[];
 export function readSemanticExpected(expected: unknown): SemanticExpected;
 export function editorOutcomes(oracle: PolicyOracle): readonly EditorOutcome[];
