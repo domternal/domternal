@@ -8,7 +8,7 @@ Inline mentions for the [Domternal](https://domternal.dev) editor. Connect `@` u
 mention's `id`, `label`, and `type`, supports synchronous and asynchronous search,
 and includes a DOM dropdown renderer you can replace with your own UI.
 
-[Documentation](https://domternal.dev/v1/nodes/mention/) · [Live examples](https://domternal.dev/examples/)
+[Documentation](https://domternal.dev/v1/nodes/mention/) · [Build a mention field in Vue](https://domternal.dev/tutorials/build-a-comment-box-with-mentions-in-vue/)
 
 ## Install
 

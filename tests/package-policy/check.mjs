@@ -96,6 +96,10 @@ export function publicMetadataFailures(manifest) {
     failures.push(`${label}: keywords is missing "typescript"`);
   }
 
+  if (label === '@domternal/extension-math' && !/optional KaTeX adapter/i.test(manifest.description)) {
+    failures.push(`${label}: description must identify the KaTeX adapter as optional`);
+  }
+
   const ownFramework = WRAPPER_KEYWORDS.get(label);
   if (ownFramework !== undefined) {
     if (!keywords.has(ownFramework)) {
@@ -110,7 +114,10 @@ export function publicMetadataFailures(manifest) {
   }
 
   if (
-    (label === '@domternal/core' || ownFramework !== undefined || label === '@domternal/theme') &&
+    (label === '@domternal/core' ||
+      ownFramework !== undefined ||
+      label === '@domternal/theme' ||
+      label.startsWith('@domternal/extension-')) &&
     !String(manifest.description).toLowerCase().includes('rich text editor')
   ) {
     failures.push(`${label}: description does not identify it as part of a rich text editor`);
@@ -118,6 +125,10 @@ export function publicMetadataFailures(manifest) {
 
   return failures;
 }
+
+const freeAssessment =
+  'Free use without a paid Order requires no registration, routine reports or 24-month headcount history.';
+const endUserScope = 'Your application can serve any number of end users.';
 
 /** README package inventory and durable product statements checked against the workspace. */
 export function publicReadmeFailures(readme, packages) {
@@ -167,6 +178,37 @@ export function publicReadmeFailures(readme, packages) {
     if (!readme.includes(claim)) failures.push(`README: ${label} no longer states "${claim}"`);
   }
 
+  const introduction = readme.split('## Packages')[0];
+  if (!introduction.includes('free for production use by organizations with fewer than 100 people')) {
+    failures.push('README: the introduction must explain which organizations can use Pro free in production');
+  }
+  const tierRows = [
+    /^\| Organizations with fewer than 100 people\s*\| Free\s*\| Free, production use included\s*\|$/m,
+    /^\| Organizations with 100 or more people\s*\| Free\s*\| Free evaluation\. Production requires Team or Enterprise outside the periods allowed by the agreement\.\s*\|$/m,
+  ];
+  if (tierRows.some((row) => !row.test(readme))) {
+    failures.push(
+      'README: the Pro table must give free production below 100 and apply the subscription terms starting at 100'
+    );
+  }
+
+  for (const claim of [
+    'contractors engaged for 20 hours a week or more',
+    'or who worked at least 260 hours for the group in the past three months',
+    'Affiliated companies count together.',
+    endUserScope,
+    freeAssessment,
+    'concrete grounds to suspect production use outside the license',
+  ]) {
+    if (!readme.includes(claim))
+      failures.push(`README: Pro headcount rule no longer states "${claim}"`);
+  }
+  if (/\bmainly for\b/i.test(readme)) {
+    failures.push(
+      'README: Pro headcount rule still counts contractors who work "mainly for" the organization'
+    );
+  }
+
   if (/every package is tree-shakeable/i.test(readme)) {
     failures.push('README: tree-shaking claim includes the complete theme stylesheet');
   }
@@ -200,13 +242,48 @@ export function publicContext7Failures(config, packages) {
     failures.push(`context7.json: package inventory no longer states "${packageClaim}"`);
   }
   for (const fact of [
-    'Domternal Pro is a separate commercially licensed suite',
     'private source repository',
+    'not open source',
+    'free for organizations with fewer than 100 people',
+    endUserScope,
+    'At 100 or more people, evaluation is free and production requires Team or Enterprise outside the periods allowed by the agreement.',
+    'The separate @domternal-pro/extension-export-fonts package uses OFL-1.1.',
+    freeAssessment,
+    'concrete grounds to suspect unlicensed production use',
+    'needs no license key',
     'requires no Domternal-operated editor cloud',
+    'Pro licensing sends no activation requests, license telemetry or usage metrics to Domternal.',
+    'In the public Domternal playground, running an AI command can send your instruction and document content through a Domternal-operated proxy.',
     'https://domternal.dev/free-vs-pro/',
     'https://domternal.dev/license-explained/',
   ]) {
     if (!joinedRules.includes(fact)) failures.push(`context7.json: rules are missing "${fact}"`);
+  }
+  // Pro needs no license key from 1.9.0. Wording of the old key model would
+  // teach assistants to generate license setup code that no longer exists.
+  for (const retired of ['commercially licensed', 'Commercial Key']) {
+    if (joinedRules.toLowerCase().includes(retired.toLowerCase())) {
+      failures.push(`context7.json: rules still describe the retired Pro key model ("${retired}")`);
+    }
+  }
+  const migrationRule = rules.find((rule) => rule.includes('configureProLicense')) ?? '';
+  for (const fact of [
+    'all Pro editor packages, including core, are 1.9.0 or later',
+    'setLicenseKey',
+    'getLicenseStatus',
+    'assertProProductionLicense',
+    'set or report legacy status',
+    'do not control feature access or add license markings',
+    'follow the licensing and migration instructions for that version',
+  ]) {
+    if (!migrationRule.includes(fact)) {
+      failures.push(`context7.json: the Pro migration rule is missing "${fact}"`);
+    }
+  }
+  if (/never generate license key setup|(?:have|has) no effect/i.test(migrationRule)) {
+    failures.push(
+      'context7.json: the Pro migration rule overstates the behavior of the compatibility APIs'
+    );
   }
   if (joinedRules.includes('the bundler strips the rest')) {
     failures.push(

@@ -8,7 +8,7 @@ powered by lowlight. `CodeBlockLowlight` adds language detection and Tab indenta
 to the core `CodeBlock`, while retaining its commands, input rules, and toolbar actions.
 The package also includes HTML export helpers.
 
-[Documentation](https://domternal.dev/v1/extensions/code-block-lowlight/) · [Live examples](https://domternal.dev/examples/)
+[Documentation](https://domternal.dev/v1/extensions/code-block-lowlight/) · [Try syntax highlighting](https://domternal.dev/playground/?preset=full)
 
 ## Install
 

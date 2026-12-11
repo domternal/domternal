@@ -8,7 +8,7 @@ ProseMirror. Use it directly in JavaScript or TypeScript, or through the Angular
 React, Vue and Vanilla wrappers. It provides the `Editor` class, composable
 extensions, chainable commands, document serialization and server-side helpers.
 
-[Documentation](https://domternal.dev/v1/guides/editor-api/) · [Getting started](https://domternal.dev/v1/getting-started/) · [Examples](https://domternal.dev/examples)
+[Documentation](https://domternal.dev/v1/guides/editor-api/) · [Getting started](https://domternal.dev/v1/getting-started/) · [Core editor examples](https://domternal.dev/playground/)
 
 ## Install
 
@@ -400,6 +400,8 @@ those translations are supplied.
 - [Content normalization and migrations](https://github.com/domternal/domternal/blob/main/packages/core/docs/content.md).
 - [URL and style policy](https://github.com/domternal/domternal/blob/main/packages/core/docs/url-and-style-policy.md): custom link controls and exporters.
 - [Clipboard coordination](https://github.com/domternal/domternal/blob/main/packages/core/docs/clipboard.md): experimental APIs for extension authors.
+
+Comments, version history, real-time collaboration, AI, columns, and Word import and export come from [Domternal Pro](https://domternal.dev/pro/). From Pro 1.9.0, production use is free for organizations with fewer than 100 people. Affiliated companies count together. Organizations with 100 or more people need a subscription for production use outside the periods allowed by the [License Agreement](https://domternal.dev/license/).
 
 ## License
 

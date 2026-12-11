@@ -7,7 +7,7 @@ Block handles, drag reordering, context menus, slash commands, and block-aware p
 for the [Domternal](https://domternal.dev) editor. Choose the extensions your app
 needs, or combine them for a Notion-style editing experience.
 
-[Documentation](https://domternal.dev/v1/extensions/block-controls/) · [Live examples](https://domternal.dev/examples/)
+[Documentation](https://domternal.dev/v1/extensions/block-controls/) · [Try the Notion-style example](https://domternal.dev/playground/?preset=notion)
 
 ## Install
 

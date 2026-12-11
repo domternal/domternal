@@ -1,7 +1,7 @@
 {
   "name": "@domternal/extension-table",
   "version": "1.8.2",
-  "description": "Table extension for Domternal editor",
+  "description": "MIT-licensed tables for the Domternal rich text editor: merge and split cells, column resize, row and column controls and cell styling",
   "author": "https://github.com/ThomasNowHere",
   "license": "MIT",
   "type": "module",

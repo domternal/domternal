@@ -109,6 +109,36 @@ test('public npm metadata is searchable without assigning another framework to a
     ),
     /rich text editor/
   );
+
+  /* Extensions are searched for on their own, so their descriptions name the
+     product as well, not the bare "Domternal editor" they once carried. */
+  const extension = {
+    name: '@domternal/extension-emoji',
+    description:
+      'MIT-licensed emoji picker and :shortcode: autocomplete for the Domternal rich text editor',
+    keywords: ['emoji', 'prosemirror', 'rich-text-editor', 'typescript', 'domternal'],
+  };
+  assert.deepEqual(publicMetadataFailures(extension), []);
+  assert.match(
+    publicMetadataFailures({
+      ...extension,
+      description: 'Emoji extension for Domternal editor',
+    }).find((failure) => failure.includes('description')),
+    /rich text editor/
+  );
+});
+
+test('the math package describes its optional KaTeX adapter', () => {
+  const math = {
+    name: '@domternal/extension-math',
+    keywords: ['domternal', 'prosemirror', 'rich-text-editor', 'typescript'],
+    description: 'LaTeX for the Domternal rich text editor with an optional KaTeX adapter',
+  };
+  assert.deepEqual(publicMetadataFailures(math), []);
+  const incorrect = { ...math, description: 'LaTeX for the Domternal rich text editor (KaTeX by default)' };
+  assert.deepEqual(publicMetadataFailures(incorrect), [
+    '@domternal/extension-math: description must identify the KaTeX adapter as optional',
+  ]);
 });
 
 test('the public README inventory follows discovered packages and distinguishes JavaScript from CSS', () => {
@@ -124,6 +154,8 @@ JavaScript exports are tree-shakeable; the optional theme ships as one complete 
 **17,000+ automated test executions**
 **150+ CSS custom properties**
 
+From Pro 1.9.0, the packages are free for production use by organizations with fewer than 100 people.
+
 ## Packages
 
 | Package | Description |
@@ -135,6 +167,15 @@ JavaScript exports are tree-shakeable; the optional theme ships as one complete 
 The table above lists all 3 current MIT packages.
 
 ## Domternal Pro
+
+| Organizations with fewer than 100 people | Free | Free, production use included |
+| Organizations with 100 or more people | Free | Free evaluation. Production requires Team or Enterprise outside the periods allowed by the agreement. |
+
+Your application can serve any number of end users.
+
+Free use without a paid Order requires no registration, routine reports or 24-month headcount history. A confirmation may be requested on concrete grounds to suspect production use outside the license.
+
+The count includes contractors engaged for 20 hours a week or more or who worked at least 260 hours for the group in the past three months. Affiliated companies count together.
 `;
   assert.deepEqual(publicReadmeFailures(readme, packages), []);
   assert.match(
@@ -169,22 +210,131 @@ The table above lists all 3 current MIT packages.
       /no longer states/
     );
   }
+  for (const [original, incorrect] of [
+    ['free for production use by organizations', 'available for production use by organizations'],
+    ['| Organizations with fewer than 100', '| Organizations with 100 or fewer'],
+    ['100 or more', 'more than 100'],
+    ['any number of end users', 'up to 100 end users'],
+    [
+      'Production requires Team or Enterprise outside the periods allowed by the agreement.',
+      'Production always requires a subscription.',
+    ],
+    ['20 hours a week', '21 hours a week'],
+    ['260 hours', '300 hours'],
+    ['past three months', 'past six months'],
+    [
+      'requires no registration, routine reports or 24-month headcount history',
+      'requires 24-month headcount records',
+    ],
+    ['concrete grounds to suspect production use outside the license', 'a routine annual check'],
+  ]) {
+    assert.ok(
+      publicReadmeFailures(readme.replace(original, incorrect), packages).length > 0,
+      incorrect
+    );
+  }
+  // The agreement counts contractors using the hours tests.
+  assert.deepEqual(
+    publicReadmeFailures(
+      readme.replace(
+        'includes contractors engaged for 20 hours a week or more',
+        'and contractors who work mainly for it'
+      ),
+      packages
+    ),
+    [
+      'README: Pro headcount rule no longer states "contractors engaged for 20 hours a week or more"',
+      'README: Pro headcount rule still counts contractors who work "mainly for" the organization',
+    ]
+  );
+  assert.deepEqual(
+    publicReadmeFailures(readme.replace(' Affiliated companies count together.', ''), packages),
+    ['README: Pro headcount rule no longer states "Affiliated companies count together."']
+  );
 });
 
-test('Context7 keeps framework, package, source and deployment facts precise', () => {
+test('Context7 keeps framework, package, source, licensing and deployment facts precise', () => {
   const packages = Array.from({ length: 17 }, (_, index) => ({
     manifest: { name: `@domternal/package-${String(index)}` },
   }));
+  const migration =
+    'When all Pro editor packages, including core, are 1.9.0 or later, the editor needs no license key. The compatibility APIs configureProLicense, setLicenseKey, getLicenseStatus and assertProProductionLicense can set or report legacy status. They do not control feature access or add license markings. For older packages follow the licensing and migration instructions for that version.';
   const config = {
     description:
       'Framework-agnostic editor with Angular, React, Vue and Vanilla packages. MIT licensed.',
     rules: [
       'JavaScript extension exports are tree-shakeable.',
-      'Domternal Free is the current set of 17 MIT-licensed @domternal packages. Domternal Pro is a separate commercially licensed suite distributed through public npm with a private source repository.',
+      'Domternal Free is the current set of 17 MIT-licensed @domternal packages. Domternal Pro is a separate suite distributed through public npm with a private source repository. It is not open source and is free for organizations with fewer than 100 people.',
+      'At 100 or more people, evaluation is free and production requires Team or Enterprise outside the periods allowed by the agreement.',
+      'Your application can serve any number of end users.',
+      'The separate @domternal-pro/extension-export-fonts package uses OFL-1.1.',
+      'Free use without a paid Order requires no registration, routine reports or 24-month headcount history. A confirmation may be requested on concrete grounds to suspect unlicensed production use.',
+      migration,
+      'Pro licensing sends no activation requests, license telemetry or usage metrics to Domternal.',
+      'In the public Domternal playground, running an AI command can send your instruction and document content through a Domternal-operated proxy.',
       'Domternal Pro requires no Domternal-operated editor cloud. See https://domternal.dev/free-vs-pro/ and https://domternal.dev/license-explained/.',
     ],
   };
   assert.deepEqual(publicContext7Failures(config, packages), []);
+  assert.match(
+    publicContext7Failures(
+      { ...config, rules: config.rules.filter((rule) => !rule.includes('no license key')) },
+      packages
+    )[0],
+    /needs no license key/
+  );
+  for (const [original, incorrect] of [
+    [
+      'all Pro editor packages, including core, are 1.9.0 or later',
+      'one Pro package is 1.9.0 or later',
+    ],
+    ['setLicenseKey', ''],
+    ['set or report legacy status', 'have no effect'],
+    ['do not control feature access or add license markings', 'control access'],
+    ['follow the licensing and migration instructions for that version', 'skip all setup'],
+  ]) {
+    const rules = config.rules.map((rule) => rule.replace(original, incorrect));
+    assert.ok(
+      publicContext7Failures({ ...config, rules }, packages).some((failure) =>
+        failure.includes('migration rule')
+      ),
+      incorrect
+    );
+  }
+  for (const phrase of ['The APIs have no effect.', 'Never generate license key setup.']) {
+    const rules = config.rules.map((rule) => (rule === migration ? rule + ' ' + phrase : rule));
+    assert.ok(
+      publicContext7Failures({ ...config, rules }, packages).some((failure) =>
+        failure.includes('overstates')
+      )
+    );
+  }
+  for (const [original, incorrect] of [
+    ['fewer than 100', '100 or fewer'],
+    ['100 or more', 'more than 100'],
+    ['OFL-1.1', 'Domternal Pro License Agreement'],
+    ['Pro licensing sends no activation requests, license telemetry or usage metrics to Domternal.', 'It sends nothing to Domternal.'],
+    ['In the public Domternal playground, running an AI command can send your instruction and document content through a Domternal-operated proxy.', 'The public AI demo processes document content entirely in the browser.'],
+    ['any number of end users', 'up to 100 end users'],
+    ['requires no registration', 'requires registration'],
+    ['concrete grounds to suspect unlicensed production use', 'a routine annual check'],
+  ]) {
+    const rules = config.rules.map((rule) => rule.replace(original, incorrect));
+    assert.ok(publicContext7Failures({ ...config, rules }, packages).length > 0, incorrect);
+  }
+  /* The key model must not come back next to the new facts: assistants would
+     go on generating license setup for packages that need none. */
+  for (const retired of [
+    'Domternal Pro is a commercially licensed suite.',
+    'Production use requires a Commercial Key.',
+  ]) {
+    assert.match(
+      publicContext7Failures({ ...config, rules: [...config.rules, retired] }, packages).find(
+        (failure) => failure.includes('retired')
+      ),
+      /retired Pro key model/
+    );
+  }
   assert.match(
     publicContext7Failures(
       {
@@ -236,9 +386,15 @@ test('a prerelease is refused rather than reduced to its release part', () => {
   assert.throws(() => versionRange('0.16.0+build.5'), /decided by hand/);
   for (const version of ['0.0.0-stage', '1.0.0-rc.1', '2.0.0-0', '0.16.0+build.5']) {
     assert.throws(() => runtimeDependencyRange(version), /decided by hand/);
-    assert.throws(() => preparePublishManifest({
-      name: '@domternal/core', version, dependencies: { '@domternal/pm': 'workspace:*' },
-    }), /decided by hand/);
+    assert.throws(
+      () =>
+        preparePublishManifest({
+          name: '@domternal/core',
+          version,
+          dependencies: { '@domternal/pm': 'workspace:*' },
+        }),
+      /decided by hand/
+    );
   }
 });
 
@@ -275,11 +431,16 @@ test('a core patch cannot retain an older PM release while peer compatibility ke
   assert.deepEqual(preparePublishManifest(prepared), { prepared, changes: [] });
 
   const peer = preparePublishManifest({
-    name: '@domternal/extension-image', version: '1.3.1',
-    peerDependencies: { '@domternal/core': versionRange('1.3.1'), '@domternal/pm': versionRange('1.3.1') },
+    name: '@domternal/extension-image',
+    version: '1.3.1',
+    peerDependencies: {
+      '@domternal/core': versionRange('1.3.1'),
+      '@domternal/pm': versionRange('1.3.1'),
+    },
   }).prepared;
   assert.deepEqual(peer.peerDependencies, {
-    '@domternal/core': '>=1.3.0 <2.0.0', '@domternal/pm': '>=1.3.0 <2.0.0',
+    '@domternal/core': '>=1.3.0 <2.0.0',
+    '@domternal/pm': '>=1.3.0 <2.0.0',
   });
 });
 

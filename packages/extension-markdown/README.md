@@ -7,7 +7,7 @@ Import and export GitHub-flavored Markdown in [Domternal](https://domternal.dev)
 
 Part of **Domternal Free**, MIT licensed. Supports headings, lists and task lists, blockquotes, code, tables, images, links, common marks and math when their corresponding extensions are installed. Parsing and serialization are also available without an editor instance.
 
-[Documentation](https://domternal.dev/v1/extensions/markdown/) · [Live examples](https://domternal.dev/examples) · [Source](https://github.com/domternal/domternal/tree/main/packages/extension-markdown/src)
+[Documentation](https://domternal.dev/v1/extensions/markdown/) · [Try Markdown paste](https://domternal.dev/playground/?preset=full) · [Source](https://github.com/domternal/domternal/tree/main/packages/extension-markdown/src)
 
 ## Install
 

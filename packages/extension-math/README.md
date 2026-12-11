@@ -7,7 +7,7 @@ Inline and block LaTeX equations for the [Domternal](https://domternal.dev) edit
 with input rules and an edit popover with live preview. Supply a rendering engine
 through the `MathRenderer` interface, or use the included KaTeX adapter.
 
-[Documentation](https://domternal.dev/v1/nodes/math/) · [Live examples](https://domternal.dev/examples/)
+[Documentation](https://domternal.dev/v1/nodes/math/) · [Try math](https://domternal.dev/playground/?preset=full)
 
 ## Install
 

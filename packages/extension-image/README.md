@@ -8,7 +8,7 @@ text wrapping, alt text and file paste/drop support. Store files through your ow
 upload handler or embed them as data URLs. Images are block nodes by default;
 inline images are optional.
 
-[Documentation](https://domternal.dev/v1/nodes/image/) · [Examples](https://domternal.dev/examples)
+[Documentation](https://domternal.dev/v1/nodes/image/) · [Try images](https://domternal.dev/playground/?preset=full)
 
 ## Install
 
