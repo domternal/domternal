@@ -8,8 +8,8 @@ body:
       value: |
         The nine Pro editor packages on npm use the Domternal Pro License Agreement. From
         Pro 1.9.0, production use is free for organizations with fewer than 100 people.
-        At 100 or more, evaluation is free and production needs a subscription outside the
-        periods allowed by the [agreement](https://domternal.dev/license/). The separate
+        At 100 or more, evaluation is free. Production requires a subscription unless a transition
+        period, grace period or written exception applies under the [agreement](https://domternal.dev/license/). The separate
         font package uses OFL-1.1. Public issues have no response target.
         Before submitting, please search
         [existing issues](https://github.com/domternal/domternal/issues?q=is%3Aissue+%5BPRO%5D).

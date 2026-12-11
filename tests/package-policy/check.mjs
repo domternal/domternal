@@ -184,7 +184,7 @@ export function publicReadmeFailures(readme, packages) {
   }
   const tierRows = [
     /^\| Organizations with fewer than 100 people\s*\| Free\s*\| Free, production use included\s*\|$/m,
-    /^\| Organizations with 100 or more people\s*\| Free\s*\| Free evaluation\. Production requires Team or Enterprise outside the periods allowed by the agreement\.\s*\|$/m,
+    /^\| Organizations with 100 or more people\s*\| Free\s*\| Free evaluation\. Production requires Team or Enterprise unless a transition period, grace period or written exception applies\.\s*\|$/m,
   ];
   if (tierRows.some((row) => !row.test(readme))) {
     failures.push(
@@ -194,6 +194,7 @@ export function publicReadmeFailures(readme, packages) {
 
   for (const claim of [
     'contractors engaged for 20 hours a week or more',
+    'This staffing rule excludes personnel of a provider that develops or operates the customer’s application.',
     'or who worked at least 260 hours for the group in the past three months',
     'Affiliated companies count together.',
     endUserScope,
@@ -246,7 +247,7 @@ export function publicContext7Failures(config, packages) {
     'not open source',
     'free for organizations with fewer than 100 people',
     endUserScope,
-    'At 100 or more people, evaluation is free and production requires Team or Enterprise outside the periods allowed by the agreement.',
+    'At 100 or more people, evaluation is free. Production requires Team or Enterprise unless a transition period, grace period or written exception applies.',
     'The separate @domternal-pro/extension-export-fonts package uses OFL-1.1.',
     freeAssessment,
     'concrete grounds to suspect unlicensed production use',

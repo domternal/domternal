@@ -187,12 +187,12 @@ See [Packages & Bundle Size](https://domternal.dev/v1/packages) for a full break
 
 The reference [self-hosted collaboration server](https://domternal.dev/v1/pro/self-hosting/) is a separate [MIT repository](https://github.com/domternal/self-hosting).
 
-|                                          | MIT editor (`@domternal/*`) | Domternal Pro editor packages (1.9.0 and later)                                                       |
-| ---------------------------------------- | --------------------------- | ----------------------------------------------------------------------------------------------------- |
-| Organizations with fewer than 100 people | Free                        | Free, production use included                                                                         |
-| Organizations with 100 or more people    | Free                        | Free evaluation. Production requires Team or Enterprise outside the periods allowed by the agreement. |
-| License                                  | MIT, open source            | Domternal Pro License Agreement, not open source                                                      |
-| License key                              | None                        | None                                                                                                  |
+|                                          | MIT editor (`@domternal/*`) | Domternal Pro editor packages (1.9.0 and later)                                                                                |
+| ---------------------------------------- | --------------------------- | ------------------------------------------------------------------------------------------------------------------------------ |
+| Organizations with fewer than 100 people | Free                        | Free, production use included                                                                                                  |
+| Organizations with 100 or more people    | Free                        | Free evaluation. Production requires Team or Enterprise unless a transition period, grace period or written exception applies. |
+| License                                  | MIT, open source            | Domternal Pro License Agreement, not open source                                                                               |
+| License key                              | None                        | None                                                                                                                           |
 
 Your application can serve any number of end users. Commercial applications, including SaaS, qualify for the same free tier. You can bundle Pro in the application you distribute to those users. Selling the editor itself or distributing it as a reusable SDK requires separate rights under the [distribution terms](https://domternal.dev/license/#5-scope-and-restrictions).
 
@@ -200,10 +200,12 @@ Organizations assess their own eligibility. Free use without a paid Order requir
 
 An existing small organization that reaches 100 people generally has a 90-day transition. An organization already at 100 or more when it first uses Pro needs a subscription before production use unless it has a written exception. The [license guide](https://domternal.dev/license-explained/) covers repeat crossings and renewal grace.
 
-The threshold counts people working for the organization and its affiliates, one per person. This includes employees, owners, partners, directors and officers who work in the business, staff supplied to work under its direction or assigned exclusively to it for at least 20 hours a week, and contractors engaged for 20 hours a week or more or who worked at least 260 hours for the group in the past three months. Affiliated companies count together. See the [headcount definition and exclusions](https://domternal.dev/license/#1-definitions).
+The threshold counts qualifying people once across the organization and its affiliates. This includes employees, owners, partners, directors and officers who work in the business, and contractors engaged for 20 hours a week or more or who worked at least 260 hours for the group in the past three months. Affiliated companies count together.
+
+Count staff a provider supplies to work under the group’s direction or assigns exclusively to the group for at least 20 hours a week. This staffing rule excludes personnel of a provider that develops or operates the customer’s application. See the [headcount definition and exclusions](https://domternal.dev/license/#1-definitions) and the [rules for client work](https://domternal.dev/license/#3-crossing-the-threshold).
 
 - [Installation and licensing](https://domternal.dev/v1/pro/licensing/) - install from public npm; no license key, account or registration
-- [Pricing](https://domternal.dev/pricing/) - free for organizations with fewer than 100 people; Team and Enterprise subscriptions for production use in larger ones
+- [Pricing](https://domternal.dev/pricing/) - compare Team and Enterprise subscription options
 - [Compare packages](https://domternal.dev/free-vs-pro/) and [License explained](https://domternal.dev/license-explained/) - what the MIT editor and Domternal Pro each include, and which terms apply to you
 - [Domternal playground](https://domternal.dev/pro/playground/) for live document workflow examples
 - [Support and reporting issues](https://domternal.dev/v1/pro/support/) - Pro defects are tracked in this repository through the [Pro bug report](https://github.com/domternal/domternal/issues/new?template=pro_bug_report.yml) template
@@ -211,9 +213,9 @@ The threshold counts people working for the organization and its affiliates, one
 ## Support and services
 
 - Report bugs in the MIT packages and in Domternal Pro through the [issue forms](https://github.com/domternal/domternal/issues/new/choose). Public issues have no response target.
-- If a bug requires a private example, remove personal data, passwords and other secrets before emailing [support@domternal.dev](mailto:support@domternal.dev). Never send health or other sensitive data. See [bug reports by email](https://domternal.dev/privacy/#bug-reports). Free use of Pro includes no individual support. A Team subscription includes email support with a first-response target of 3 business days, a target and not a guarantee; an Enterprise order states its own.
+- If a bug requires a private example, remove personal data, passwords and other secrets before emailing [support@domternal.dev](mailto:support@domternal.dev). Never send health or other sensitive data. See [bug reports by email](https://domternal.dev/privacy/#bug-reports). Free use of Pro includes no individual support. Team email support aims to provide a first substantive response within one business day. This target carries no guarantee. An Enterprise order sets its own support terms.
 - Report security vulnerabilities privately, as described in [SECURITY.md](SECURITY.md).
-- [Engineering services](https://domternal.dev/services/) are available separately from licensing and support, including a pilot, a fixed-scope integration or ongoing maintenance.
+- [Engineering services](https://domternal.dev/services/) are available separately from licensing and support, including a paid pilot, a fixed-scope integration or ongoing maintenance.
 
 ## Documentation
 

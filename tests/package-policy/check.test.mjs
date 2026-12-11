@@ -169,13 +169,14 @@ The table above lists all 3 current MIT packages.
 ## Domternal Pro
 
 | Organizations with fewer than 100 people | Free | Free, production use included |
-| Organizations with 100 or more people | Free | Free evaluation. Production requires Team or Enterprise outside the periods allowed by the agreement. |
+| Organizations with 100 or more people | Free | Free evaluation. Production requires Team or Enterprise unless a transition period, grace period or written exception applies. |
 
 Your application can serve any number of end users.
 
 Free use without a paid Order requires no registration, routine reports or 24-month headcount history. A confirmation may be requested on concrete grounds to suspect production use outside the license.
 
 The count includes contractors engaged for 20 hours a week or more or who worked at least 260 hours for the group in the past three months. Affiliated companies count together.
+This staffing rule excludes personnel of a provider that develops or operates the customer’s application.
 `;
   assert.deepEqual(publicReadmeFailures(readme, packages), []);
   assert.match(
@@ -216,10 +217,12 @@ The count includes contractors engaged for 20 hours a week or more or who worked
     ['100 or more', 'more than 100'],
     ['any number of end users', 'up to 100 end users'],
     [
-      'Production requires Team or Enterprise outside the periods allowed by the agreement.',
+      'Production requires Team or Enterprise unless a transition period, grace period or written exception applies.',
       'Production always requires a subscription.',
     ],
     ['20 hours a week', '21 hours a week'],
+    ['This staffing rule excludes personnel', 'This staffing rule includes personnel'],
+    ['grace period or written exception', 'grace period'],
     ['260 hours', '300 hours'],
     ['past three months', 'past six months'],
     [
@@ -265,7 +268,7 @@ test('Context7 keeps framework, package, source, licensing and deployment facts 
     rules: [
       'JavaScript extension exports are tree-shakeable.',
       'Domternal Free is the current set of 17 MIT-licensed @domternal packages. Domternal Pro is a separate suite distributed through public npm with a private source repository. It is not open source and is free for organizations with fewer than 100 people.',
-      'At 100 or more people, evaluation is free and production requires Team or Enterprise outside the periods allowed by the agreement.',
+      'At 100 or more people, evaluation is free. Production requires Team or Enterprise unless a transition period, grace period or written exception applies.',
       'Your application can serve any number of end users.',
       'The separate @domternal-pro/extension-export-fonts package uses OFL-1.1.',
       'Free use without a paid Order requires no registration, routine reports or 24-month headcount history. A confirmation may be requested on concrete grounds to suspect unlicensed production use.',
@@ -313,6 +316,7 @@ test('Context7 keeps framework, package, source, licensing and deployment facts 
     ['fewer than 100', '100 or fewer'],
     ['100 or more', 'more than 100'],
     ['OFL-1.1', 'Domternal Pro License Agreement'],
+    ['grace period or written exception', 'grace period'],
     ['Pro licensing sends no activation requests, license telemetry or usage metrics to Domternal.', 'It sends nothing to Domternal.'],
     ['In the public Domternal playground, running an AI command can send your instruction and document content through a Domternal-operated proxy.', 'The public AI demo processes document content entirely in the browser.'],
     ['any number of end users', 'up to 100 end users'],
