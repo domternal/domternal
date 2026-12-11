@@ -96,7 +96,10 @@ export function publicMetadataFailures(manifest) {
     failures.push(`${label}: keywords is missing "typescript"`);
   }
 
-  if (label === '@domternal/extension-math' && !/optional KaTeX adapter/i.test(manifest.description)) {
+  if (
+    label === '@domternal/extension-math' &&
+    !/optional KaTeX adapter/i.test(manifest.description)
+  ) {
     failures.push(`${label}: description must identify the KaTeX adapter as optional`);
   }
 
@@ -179,8 +182,12 @@ export function publicReadmeFailures(readme, packages) {
   }
 
   const introduction = readme.split('## Packages')[0];
-  if (!introduction.includes('free for production use by organizations with fewer than 100 people')) {
-    failures.push('README: the introduction must explain which organizations can use Pro free in production');
+  if (
+    !introduction.includes('free for production use by organizations with fewer than 100 people')
+  ) {
+    failures.push(
+      'README: the introduction must explain which organizations can use Pro free in production'
+    );
   }
   const tierRows = [
     /^\| Organizations with fewer than 100 people\s*\| Free\s*\| Free, production use included\s*\|$/m,

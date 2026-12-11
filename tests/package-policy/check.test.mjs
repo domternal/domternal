@@ -135,7 +135,10 @@ test('the math package describes its optional KaTeX adapter', () => {
     description: 'LaTeX for the Domternal rich text editor with an optional KaTeX adapter',
   };
   assert.deepEqual(publicMetadataFailures(math), []);
-  const incorrect = { ...math, description: 'LaTeX for the Domternal rich text editor (KaTeX by default)' };
+  const incorrect = {
+    ...math,
+    description: 'LaTeX for the Domternal rich text editor (KaTeX by default)',
+  };
   assert.deepEqual(publicMetadataFailures(incorrect), [
     '@domternal/extension-math: description must identify the KaTeX adapter as optional',
   ]);
@@ -317,8 +320,14 @@ test('Context7 keeps framework, package, source, licensing and deployment facts 
     ['100 or more', 'more than 100'],
     ['OFL-1.1', 'Domternal Pro License Agreement'],
     ['grace period or written exception', 'grace period'],
-    ['Pro licensing sends no activation requests, license telemetry or usage metrics to Domternal.', 'It sends nothing to Domternal.'],
-    ['In the public Domternal playground, running an AI command can send your instruction and document content through a Domternal-operated proxy.', 'The public AI demo processes document content entirely in the browser.'],
+    [
+      'Pro licensing sends no activation requests, license telemetry or usage metrics to Domternal.',
+      'It sends nothing to Domternal.',
+    ],
+    [
+      'In the public Domternal playground, running an AI command can send your instruction and document content through a Domternal-operated proxy.',
+      'The public AI demo processes document content entirely in the browser.',
+    ],
     ['any number of end users', 'up to 100 end users'],
     ['requires no registration', 'requires registration'],
     ['concrete grounds to suspect unlicensed production use', 'a routine annual check'],
