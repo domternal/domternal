@@ -3,7 +3,8 @@
  * Table extension for Domternal editor
  *
  * Built on prosemirror-tables. Provides 4 nodes (Table, TableRow, TableCell, TableHeader),
- * 16 commands, Tab/Arrow keyboard navigation, and CellSelection support.
+ * 18 commands, Tab/Arrow keyboard navigation, and CellSelection support.
+ * Register TableLayout separately for three more layout commands.
  */
 
 export { Table, type TableOptions } from './Table.js';

@@ -52,8 +52,12 @@ async function open(page: Page, framework: string, mode: string, immediate = fal
     if (/getSnapshot.*cached|Maximum update depth|Two different copies/.test(message.text())) failures.push(message.text());
   });
   await page.goto(`${fixtureUrl}/tutorial-lifecycle/?framework=${framework}&mode=${mode}&immediate=${String(immediate)}`);
-  await page.waitForFunction(() => window.__tutorialLifecycle.ready);
-  await expect.poll(() => page.evaluate(() => window.__tutorialLifecycle.snapshot().activeEditors)).toBe(1);
+  // Vite can reload the first page while preparing fixture dependencies.
+  // Wait for both conditions in one navigation-aware browser predicate.
+  await page.waitForFunction(() =>
+    Object.hasOwn(window, '__tutorialLifecycle') &&
+    window.__tutorialLifecycle.ready && window.__tutorialLifecycle.snapshot().activeEditors === 1,
+  );
 }
 
 async function snapshot(page: Page): Promise<Snapshot> {
