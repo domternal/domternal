@@ -157,7 +157,7 @@ JavaScript exports are tree-shakeable; the optional theme ships as one complete 
 **17,000+ automated test executions**
 **150+ CSS custom properties**
 
-From Pro 1.9.0, the packages are free for production use by organizations with fewer than 100 people.
+The Pro 1.x packages from 1.9.0 are free for production use by organizations with fewer than 50 people. Earlier releases keep the terms they shipped with. Future major versions may have different terms.
 
 ## Packages
 
@@ -171,8 +171,8 @@ The table above lists all 3 current MIT packages.
 
 ## Domternal Pro
 
-| Organizations with fewer than 100 people | Free | Free, production use included |
-| Organizations with 100 or more people | Free | Free evaluation. Production requires Team or Enterprise unless a transition period, grace period or written exception applies. |
+| Organizations with fewer than 50 people | Free | Free, production use included |
+| Organizations with 50 or more people | Free | Free evaluation. Production requires Team or Enterprise unless a transition period, grace period or written exception applies. |
 
 Your application can serve any number of end users.
 
@@ -215,9 +215,10 @@ This staffing rule excludes personnel of a provider that develops or operates th
     );
   }
   for (const [original, incorrect] of [
+    ['Future major versions may have different terms.', ''],
     ['free for production use by organizations', 'available for production use by organizations'],
-    ['| Organizations with fewer than 100', '| Organizations with 100 or fewer'],
-    ['100 or more', 'more than 100'],
+    ['| Organizations with fewer than 50', '| Organizations with 50 or fewer'],
+    ['50 or more', 'more than 50'],
     ['any number of end users', 'up to 100 end users'],
     [
       'Production requires Team or Enterprise unless a transition period, grace period or written exception applies.',
@@ -264,14 +265,14 @@ test('Context7 keeps framework, package, source, licensing and deployment facts 
     manifest: { name: `@domternal/package-${String(index)}` },
   }));
   const migration =
-    'When all Pro editor packages, including core, are 1.9.0 or later, the editor needs no license key. The compatibility APIs configureProLicense, setLicenseKey, getLicenseStatus and assertProProductionLicense can set or report legacy status. They do not control feature access or add license markings. For older packages follow the licensing and migration instructions for that version.';
+    'When all Pro editor packages, including core, are 1.9.0 or later in the 1.x line, the editor needs no license key. The compatibility APIs configureProLicense, setLicenseKey, getLicenseStatus and assertProProductionLicense can set or report legacy status. They do not control feature access or add license markings. For older packages follow the licensing and migration instructions for that version.';
   const config = {
     description:
       'Framework-agnostic editor with Angular, React, Vue and Vanilla packages. MIT licensed.',
     rules: [
       'JavaScript extension exports are tree-shakeable.',
-      'Domternal Free is the current set of 17 MIT-licensed @domternal packages. Domternal Pro is a separate suite distributed through public npm with a private source repository. It is not open source and is free for organizations with fewer than 100 people.',
-      'At 100 or more people, evaluation is free. Production requires Team or Enterprise unless a transition period, grace period or written exception applies.',
+      'Domternal Free is the current set of 17 MIT-licensed @domternal packages. Domternal Pro is a separate suite distributed through public npm with a private source repository. It is not open source. Pro 1.x from 1.9.0 is free for organizations with fewer than 50 people. Earlier releases keep the terms they shipped with. Future major versions may have different terms.',
+      'At 50 or more people, evaluation is free. Production requires Team or Enterprise unless a transition period, grace period or written exception applies.',
       'Your application can serve any number of end users.',
       'The separate @domternal-pro/extension-export-fonts package uses OFL-1.1.',
       'Free use without a paid Order requires no registration, routine reports or 24-month headcount history. A confirmation may be requested on concrete grounds to suspect unlicensed production use.',
@@ -291,8 +292,8 @@ test('Context7 keeps framework, package, source, licensing and deployment facts 
   );
   for (const [original, incorrect] of [
     [
-      'all Pro editor packages, including core, are 1.9.0 or later',
-      'one Pro package is 1.9.0 or later',
+      'all Pro editor packages, including core, are 1.9.0 or later in the 1.x line',
+      'one Pro package is 1.9.0 or later in the 1.x line',
     ],
     ['setLicenseKey', ''],
     ['set or report legacy status', 'have no effect'],
@@ -316,8 +317,10 @@ test('Context7 keeps framework, package, source, licensing and deployment facts 
     );
   }
   for (const [original, incorrect] of [
-    ['fewer than 100', '100 or fewer'],
-    ['100 or more', 'more than 100'],
+    ['fewer than 50', '50 or fewer'],
+    ['Pro 1.x from 1.9.0', 'every release'],
+    ['Future major versions may have different terms.', ''],
+    ['50 or more', 'more than 50'],
     ['OFL-1.1', 'Domternal Pro License Agreement'],
     ['grace period or written exception', 'grace period'],
     [

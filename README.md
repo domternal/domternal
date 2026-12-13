@@ -13,7 +13,7 @@ A rich text editor toolkit built on [ProseMirror](https://prosemirror.net/), wit
 
 **[Try the editor](https://domternal.dev/pro/playground/)** with document workflows, or open the **[Core editor examples](https://domternal.dev/playground/)** to explore the MIT packages.
 
-**[Domternal Pro](https://domternal.dev/pro/)** adds comments, version history, real-time collaboration, AI, columns, Word import, and Word and PDF export. From [Pro 1.9.0](#domternal-pro), the packages are free for production use by organizations with fewer than 100 people.
+**[Domternal Pro](https://domternal.dev/pro/)** adds comments, version history, real-time collaboration, AI, columns, Word import, and Word and PDF export. The [Pro 1.x packages from 1.9.0](#domternal-pro) are free for production use by organizations with fewer than 50 people.
 
 ## Features
 
@@ -183,14 +183,14 @@ See [Packages & Bundle Size](https://domternal.dev/v1/packages) for a full break
 
 ## Domternal Pro
 
-[Domternal Pro](https://domternal.dev/pro/) adds [comments](https://domternal.dev/v1/pro/comments/), [version history](https://domternal.dev/v1/pro/version-history/), real-time [collaboration](https://domternal.dev/v1/pro/collaboration/), [AI](https://domternal.dev/v1/pro/ai/), [columns](https://domternal.dev/v1/pro/columns/), and [Word import](https://domternal.dev/v1/pro/import/) and [export](https://domternal.dev/v1/pro/export/). The nine Pro editor packages install from public npm under the [Domternal Pro License Agreement](https://domternal.dev/license/). From Pro 1.9.0 they need no license key. Earlier releases keep the terms they shipped with. The separate `@domternal-pro/extension-export-fonts` package uses the SIL Open Font License 1.1.
+[Domternal Pro](https://domternal.dev/pro/) adds [comments](https://domternal.dev/v1/pro/comments/), [version history](https://domternal.dev/v1/pro/version-history/), real-time [collaboration](https://domternal.dev/v1/pro/collaboration/), [AI](https://domternal.dev/v1/pro/ai/), [columns](https://domternal.dev/v1/pro/columns/), and [Word import](https://domternal.dev/v1/pro/import/) and [export](https://domternal.dev/v1/pro/export/). The nine Pro editor packages install from public npm under the [Domternal Pro License Agreement](https://domternal.dev/license/). Pro 1.x from 1.9.0 needs no license key. Earlier releases keep the terms they shipped with. Future major versions may have different terms. The separate `@domternal-pro/extension-export-fonts` package uses the SIL Open Font License 1.1.
 
 The reference [self-hosted collaboration server](https://domternal.dev/v1/pro/self-hosting/) is a separate [MIT repository](https://github.com/domternal/self-hosting).
 
-|                                          | MIT editor (`@domternal/*`) | Domternal Pro editor packages (1.9.0 and later)                                                                                |
+|                                          | MIT editor (`@domternal/*`) | Domternal Pro editor packages (1.x from 1.9.0)                                                                                |
 | ---------------------------------------- | --------------------------- | ------------------------------------------------------------------------------------------------------------------------------ |
-| Organizations with fewer than 100 people | Free                        | Free, production use included                                                                                                  |
-| Organizations with 100 or more people    | Free                        | Free evaluation. Production requires Team or Enterprise unless a transition period, grace period or written exception applies. |
+| Organizations with fewer than 50 people  | Free                        | Free, production use included                                                                                                  |
+| Organizations with 50 or more people     | Free                        | Free evaluation. Production requires Team or Enterprise unless a transition period, grace period or written exception applies. |
 | License                                  | MIT, open source            | Domternal Pro License Agreement, not open source                                                                               |
 | License key                              | None                        | None                                                                                                                           |
 
@@ -198,7 +198,7 @@ Your application can serve any number of end users. Commercial applications, inc
 
 Organizations assess their own eligibility. Free use without a paid Order requires no registration, routine reports or 24-month headcount history. If Domternal has concrete grounds to suspect production use outside the license, it may request a short confirmation under the [verification terms](https://domternal.dev/license/#12-verification).
 
-An existing small organization that reaches 100 people generally has a 90-day transition. An organization already at 100 or more when it first uses Pro needs a subscription before production use unless it has a written exception. The [license guide](https://domternal.dev/license-explained/) covers repeat crossings and renewal grace.
+An existing small organization that reaches 50 people generally has a 90-day transition. An organization already at 50 or more when it first uses Pro needs a subscription before production use unless it has a written exception. The [license guide](https://domternal.dev/license-explained/) covers repeat crossings and renewal grace.
 
 The threshold counts qualifying people once across the organization and its affiliates. This includes employees, owners, partners, directors and officers who work in the business, and contractors engaged for 20 hours a week or more or who worked at least 260 hours for the group in the past three months. Affiliated companies count together.
 
@@ -215,7 +215,7 @@ Count staff a provider supplies to work under the group’s direction or assigns
 - Report bugs in the MIT packages and in Domternal Pro through the [issue forms](https://github.com/domternal/domternal/issues/new/choose). Public issues have no response target.
 - If a bug requires a private example, remove personal data, passwords and other secrets before emailing [support@domternal.dev](mailto:support@domternal.dev). Never send health or other sensitive data. See [bug reports by email](https://domternal.dev/privacy/#bug-reports). Free use of Pro includes no individual support. Team email support aims to provide a first substantive response within one business day. This target carries no guarantee. An Enterprise order sets its own support terms.
 - Report security vulnerabilities privately, as described in [SECURITY.md](SECURITY.md).
-- [Engineering services](https://domternal.dev/services/) are available separately from licensing and support, including a paid pilot, a fixed-scope integration or ongoing maintenance.
+- For paid engineering work, [plan an integration](https://domternal.dev/services/?need=integration#enquiry) or [discuss a custom feature](https://domternal.dev/services/?need=custom#enquiry). This work is separate from licensing and support.
 
 ## Documentation
 

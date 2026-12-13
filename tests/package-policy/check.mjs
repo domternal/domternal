@@ -183,23 +183,25 @@ export function publicReadmeFailures(readme, packages) {
 
   const introduction = readme.split('## Packages')[0];
   if (
-    !introduction.includes('free for production use by organizations with fewer than 100 people')
+    !introduction.includes('free for production use by organizations with fewer than 50 people')
   ) {
     failures.push(
       'README: the introduction must explain which organizations can use Pro free in production'
     );
   }
   const tierRows = [
-    /^\| Organizations with fewer than 100 people\s*\| Free\s*\| Free, production use included\s*\|$/m,
-    /^\| Organizations with 100 or more people\s*\| Free\s*\| Free evaluation\. Production requires Team or Enterprise unless a transition period, grace period or written exception applies\.\s*\|$/m,
+    /^\| Organizations with fewer than 50 people\s*\| Free\s*\| Free, production use included\s*\|$/m,
+    /^\| Organizations with 50 or more people\s*\| Free\s*\| Free evaluation\. Production requires Team or Enterprise unless a transition period, grace period or written exception applies\.\s*\|$/m,
   ];
   if (tierRows.some((row) => !row.test(readme))) {
     failures.push(
-      'README: the Pro table must give free production below 100 and apply the subscription terms starting at 100'
+      'README: the Pro table must give free production below 50 and apply the subscription terms starting at 50'
     );
   }
 
   for (const claim of [
+    'Earlier releases keep the terms they shipped with.',
+    'Future major versions may have different terms.',
     'contractors engaged for 20 hours a week or more',
     'This staffing rule excludes personnel of a provider that develops or operates the customer’s application.',
     'or who worked at least 260 hours for the group in the past three months',
@@ -252,9 +254,11 @@ export function publicContext7Failures(config, packages) {
   for (const fact of [
     'private source repository',
     'not open source',
-    'free for organizations with fewer than 100 people',
+    'Pro 1.x from 1.9.0 is free for organizations with fewer than 50 people',
+    'Earlier releases keep the terms they shipped with.',
+    'Future major versions may have different terms.',
     endUserScope,
-    'At 100 or more people, evaluation is free. Production requires Team or Enterprise unless a transition period, grace period or written exception applies.',
+    'At 50 or more people, evaluation is free. Production requires Team or Enterprise unless a transition period, grace period or written exception applies.',
     'The separate @domternal-pro/extension-export-fonts package uses OFL-1.1.',
     freeAssessment,
     'concrete grounds to suspect unlicensed production use',
@@ -276,7 +280,7 @@ export function publicContext7Failures(config, packages) {
   }
   const migrationRule = rules.find((rule) => rule.includes('configureProLicense')) ?? '';
   for (const fact of [
-    'all Pro editor packages, including core, are 1.9.0 or later',
+    'all Pro editor packages, including core, are 1.9.0 or later in the 1.x line',
     'setLicenseKey',
     'getLicenseStatus',
     'assertProProductionLicense',
