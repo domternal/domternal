@@ -179,7 +179,9 @@ Your application can serve any number of end users.
 Free use without a paid Order requires no registration, routine reports or 24-month headcount history. A confirmation may be requested on concrete grounds to suspect production use outside the license.
 
 The count includes contractors engaged for 20 hours a week or more or who worked at least 260 hours for the group in the past three months. Affiliated companies count together.
-This staffing rule excludes personnel of a provider that develops or operates the customer’s application.
+An organization already at 50 or more when it first uses Pro under License 2.0 gets no transition.
+This staffing rule excludes personnel who independently deliver a defined application under the provider’s direction.
+Invoicing through a company alone changes nothing.
 `;
   assert.deepEqual(publicReadmeFailures(readme, packages), []);
   assert.match(
@@ -225,7 +227,10 @@ This staffing rule excludes personnel of a provider that develops or operates th
       'Production always requires a subscription.',
     ],
     ['20 hours a week', '21 hours a week'],
+    ['first uses Pro under License 2.0', 'first uses Pro'],
     ['This staffing rule excludes personnel', 'This staffing rule includes personnel'],
+    ['independently deliver', 'deliver'],
+    ['Invoicing through a company alone changes nothing.', ''],
     ['grace period or written exception', 'grace period'],
     ['260 hours', '300 hours'],
     ['past three months', 'past six months'],
