@@ -11,13 +11,13 @@
 ### Docs
 
 - Refresh the quick start, package examples and upgrade guidance for 1.8.3. Clarify how PasteCleanup handles clipboard images and partial tables.
-- Explain [Pro eligibility](https://github.com/domternal/domternal/blob/main/docs/pro-eligibility.md) for Pro 1.x from 1.9.0, including client work and both group thresholds. The Free packages remain MIT-licensed.
+- Clarify [who can use Pro 1.x for free from 1.9.0](https://domternal.dev/license-explained/), including client work and both group thresholds. The Free packages remain MIT-licensed.
 - Correct the table command count and show that merging and splitting cells are available in Free across all four demos.
 
 ### Internal
 
 - Cover pasting mixed selections from Word and undoing the paste in desktop browsers. Check the repeated table header during printing and handle fixture reloads in the tutorial lifecycle tests.
-- Check package descriptions, READMEs, the Pro eligibility guide, the Pro issue form and Context7 guidance for consistency.
+- Check package descriptions, READMEs, the Pro issue form and Context7 guidance for consistency.
 
 ## 1.8.2 (2026-11-19)
 

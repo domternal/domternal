@@ -11,8 +11,6 @@ Domternal is an [MIT-licensed](LICENSE) rich text editor toolkit built on [Prose
 
 **[Try the MIT editor](https://domternal.dev/playground/)** · **[Quick start](#quick-start)** · **[Documentation](https://domternal.dev/v1/getting-started/)** · **[Explore Pro](#domternal-pro)**
 
-The separate [Domternal Pro](#domternal-pro) 1.x packages from 1.9.0 are free for production use by organizations with fewer than 50 people and under €1 million in annual revenue. Both limits apply to the same group, including affiliates.
-
 ## Quick start
 
 For an editor with a toolbar, follow the guide for your application.
@@ -109,7 +107,7 @@ Affiliated companies count together. Your application can serve any number of en
 
 **Building for a client?** If the client determines what the application does or you build it solely for them, assess the client's group. Before production, give the client the terms, confirm coverage and keep a record of their authorized acceptance. See [Section 3(e)](https://domternal.dev/license/#section-3-e) for client work, SaaS and branding.
 
-[Check eligibility](https://domternal.dev/pricing/#eligibility) · [Count people and revenue](docs/pro-eligibility.md) · [Compare Free and Pro](https://domternal.dev/free-vs-pro/) · [View pricing](https://domternal.dev/pricing/)
+[Check eligibility](https://domternal.dev/pricing/#eligibility) · [Count people and revenue](https://domternal.dev/license-explained/#headcount) · [Compare Free and Pro](https://domternal.dev/free-vs-pro/) · [View pricing](https://domternal.dev/pricing/)
 
 ## Professional services
 
@@ -121,7 +119,7 @@ The team behind Domternal can integrate the editor into your application, migrat
 
 - Report bugs in the MIT packages or Pro through the [public issue forms](https://github.com/domternal/domternal/issues/new/choose). Public issues have no response target.
 - For a private report, remove personal data, passwords and other secrets before emailing [support@domternal.dev](mailto:support@domternal.dev). Never send health or other sensitive data. See [bug reports by email](https://domternal.dev/privacy/#bug-reports).
-- Free Pro use excludes individual support. Team email support aims for a first substantive response within one business day, without a guarantee. Enterprise support follows your order. See [Pro support](https://domternal.dev/v1/pro/support/).
+- Free Pro use excludes individual support. See [Pro support](https://domternal.dev/v1/pro/support/) for Team and Enterprise coverage and response times.
 - Report security vulnerabilities privately through [SECURITY.md](SECURITY.md).
 
 ## Version compatibility

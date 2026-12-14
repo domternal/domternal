@@ -90,40 +90,37 @@ See the [translation guide](locales/README.md) for catalog changes and the
 
 ### Repository gates
 
-Run individual checks while working on the corresponding part of the repository.
+After [building the workspace](#development), run the checks relevant to your change.
 
 | Command | What it checks |
-|---|---|
-| `pnpm test:api-surface` | A change to a published entry's exports that its committed snapshot does not record, an entry whose surface cannot be read at all, or a snapshot left behind by a package that no longer exists. Run `node tests/api-surface/dump.mjs` and commit the result when the change is intended. |
-| `pnpm test:single-prosemirror` | Any identity-compared package locked at more than one version, in this lockfile or in a nested project's. |
-| `pnpm test:source-boundaries` | Direct imports of shared ProseMirror modules outside `@domternal/pm` and relative module augmentations in shipped source. |
-| `pnpm test:frozen-contract` | A registration passing the wrong export for its module, or the table in `prosemirrorSingleton.ts` drifting from the one CI enforces. |
-| `pnpm test:pm-ranges` | `@domternal/pm` and a library that peers on ProseMirror declaring ranges no single copy can satisfy. |
-| `pnpm test:dedupe-reachable` | A `resolve.dedupe` entry the project root cannot reach, which Vite 8 ignores in silence. |
-| `pnpm test:externals` | A package that could inline a module which has to stay shared, and a relative import the walk could not follow. |
-| `pnpm test:ssr-import` | A built entry that does not evaluate in plain Node. One top-level `document` or `window` breaks every server-rendered consumer before their first render, and nothing else here ever loads a bundle. The ESM and CommonJS halves load in separate processes, because no consumer imports both and a package that guards its own identity through `globalThis` would otherwise warn on a clean tree: split like that, such a warning has no innocent cause left and fails the gate. |
-| `pnpm test:subpath-reexports` | A re-export subpath such as `@domternal/core/clipboard` that stops being a thin re-export of its package's main bundle. Built as its own entry it would carry a second copy of every registry it names, so a registration made through it would never reach the Editor. The gate reads the built ESM and CommonJS files and runs probes in separate processes that register through the subpath and observe the Editor's own paste and copy. A third probe asserts that an ESM Editor and the CommonJS subpath stay separate, so no join between copies can appear unnoticed. |
-| `pnpm test:package-policy` | Checks coordinated versions, Node and peer ranges, and the transformed manifests consumers install. Internal runtime dependencies require the release patch. It also checks package descriptions, READMEs, the [Pro eligibility guide](docs/pro-eligibility.md), the Pro issue form and `context7.json` for consistent licensing guidance. |
-| `pnpm test:package-artifacts` | A tarball missing a file it must carry, carrying one nothing allows, growing past its budget, or exporting a path that is not inside it. |
-| `pnpm test:release-readiness` | A package listed in `scripts/release-readiness.json` that the publish path would not refuse before rewriting its manifest, a missing or malformed list, an entry naming no package in this workspace, a listed package marked `private`, which would drop it from the gates that skip private packages, and a package script other than `prepublishOnly` that runs the publish transform. Listed packages are built, packed and checked like every other package; only publishing them is refused. |
-| `pnpm test:hidden-attribute` | A stylesheet that would take the `hidden` attribute away, or a `display` rule outside the scope the restoring rule covers. |
-| `pnpm test:css-vars` | A CSS variable referenced without a fallback and never defined, anywhere in `packages/*/src`, including references and definitions written from TypeScript. |
-| `pnpm test:theme-tokens` | The light and dark themes must define the same set of tokens so switching themes and printing reset every override. |
-| `pnpm test:bundle-size` | A published entry growing past its budget, or shipping with no budget at all. |
-| `pnpm test:third-party-notices` | A shipped tarball missing the notices it has to carry, or a bundled dependency that no notice declares. |
-| `pnpm test:types-consumer` | A published declaration graph an external consumer cannot compile, checked from both an ESM and a CommonJS fixture against the built dists. |
-| `pnpm test:mixed-version` | Loading content from the published 1.2.0 packages and editing a shared Yjs document with old and current clients. |
-| `pnpm test:i18n` | Message definitions, UI text, catalog completeness and generated translations. See the [localization checks](tests/i18n/README.md). |
-| `pnpm test:coverage-reports` | Coverage report configuration and output for packages with test scripts. Run `pnpm test:coverage` first. |
-| `pnpm test:evidence` | A preserved historical evidence tool whose bytes no longer match its `MANIFEST.json` or the digest its report records, a committed evidence report the maintained tool in `tests/evidence/` no longer reproduces or serializes byte for byte, a report over the 2 MiB ceiling, and any script, workflow or test that executes a historical tool or Python. A redaction of committed evidence must be declared in its `MANIFEST.json` (version 2) with every file it changed, where the unredacted originals are and every digest it replaced or withheld; the gate holds it with the redacted bytes alone, because the originals of the 2026-10-03 redaction were removed from the repository history on the owner's request. `pnpm evidence:replay --archive <dir>` repeats the full comparison locally against the stored inputs; it needs the evidence archive and is not a CI gate. |
-| `pnpm test:privacy` | An e-mail address, a home or drive path, a file URL naming a person's folder or another host, Office author data inside a package or capture bundle, or the login, host name or Git e-mail of the machine running the check, in any tracked file, also when escaped or inside a Word package or an image. Documentation and tests use placeholders: reserved domains such as `example.com`, users such as `me` or `$USER`, and `$HOME`; the allowed forms and their reasons are listed at the top of `tests/privacy/check.mjs`. A finding prints the file, line and category, never the text. |
-| `pnpm test:ci-wiring` | A gate `package.json` declares that CI never runs, whether it was forgotten, commented out or left with `if: false`, a mandatory gate (`test:privacy`) removed together with its step or hollowed out, a package the validation step never names, and a Lint or e2e type-check step placed before the Build step whose output they read. |
+| --- | --- |
+| `pnpm test:api-surface` | Public exports match the committed snapshots. For intentional changes, run `pnpm test:api-surface:update` and review the diff. |
+| `pnpm test:types-consumer` | External ESM and CommonJS consumers can compile against the built declarations. |
+| `pnpm test:ssr-import` | Published entries load in Node without browser globals. |
+| `pnpm test:subpath-reexports` | Subpaths share their main entry's registries within each module format. |
+| `pnpm test:mixed-version` | Current clients can load content and share Yjs documents with 1.2.0 clients. |
+| `pnpm test:i18n` | Message definitions, UI text, catalogs and generated translations pass the [localization checks](tests/i18n/README.md). |
+| `pnpm test:hidden-attribute` | Theme styles respect the HTML `hidden` attribute. |
+| `pnpm test:css-vars` | CSS variables used without fallbacks have definitions. |
+| `pnpm test:theme-tokens` | Light and dark themes define the same tokens. |
+| `pnpm test:single-prosemirror` | Each lockfile resolves one version of each identity-sensitive ProseMirror and Yjs package. |
+| `pnpm test:source-boundaries` | Packages import shared ProseMirror modules through `@domternal/pm` and use package names for module augmentation. |
+| `pnpm test:frozen-contract` | Each ProseMirror registration uses the expected export for its module. |
+| `pnpm test:pm-ranges` | ProseMirror dependency and peer ranges allow a shared version. |
+| `pnpm test:dedupe-reachable` | Vite can resolve each `resolve.dedupe` entry from its project root. Skipped locally when no dedupe list is present. |
+| `pnpm test:externals` | Bundles keep shared dependencies external and relative imports resolve. |
+| `pnpm test:package-policy` | Versions, dependency ranges, manifests, package descriptions and public licensing guidance agree. |
+| `pnpm test:package-artifacts` | Packed files, export paths and archive sizes meet package policy. |
+| `pnpm test:bundle-size` | Published entries have size budgets and stay within them. |
+| `pnpm test:third-party-notices` | Packages include the required notices for bundled dependencies. |
+| `pnpm test:release-readiness` | The readiness list is valid and blocks publication of unreleased packages. |
+| `pnpm test:coverage-reports` | Packages with tests produce coverage reports. Run `pnpm test:coverage` first. |
+| `pnpm test:evidence` | Historical tools, reports and declared redactions match the recorded evidence. |
+| `pnpm test:privacy` | Tracked files and metadata contain no private identifiers or local paths. Use placeholders such as `example.com` and `$HOME`. |
+| `pnpm test:ci-wiring` | CI includes the required checks and builds packages before lint and E2E type checks. |
 
-A gate that fails prints what to do about it. If you are adding one, give it unit tests and prove it fails by breaking the thing it guards, then putting it back. Add it to CI in the same commit: `pnpm test:ci-wiring` will otherwise fail, which is the point of it.
-
-One of them runs only locally, and CI runs just its unit tests: `test:dedupe-reachable` does its real work only on a machine that has the nested `domternal.dev` checkout, where the only `resolve.dedupe` list lives, and prints `SKIPPED` without it. `pnpm test:ci-wiring` counts it apart for that reason, and fails if CI runs the full check, which would be a green line it has not earned. `test:pm-ranges` runs in full in CI: it compares `@domternal/pm` with every installed package that takes ProseMirror as a peer, and the y-prosemirror that `@domternal/core` installs for its collaboration tests is one, so it does real work after any full install, a fresh clone included.
-
-Two more runs cover ground the gates do not. `pnpm lint` finishes with an ESLint pass over `tests/`, `scripts/` and `e2e/`, which no package owns, and `pnpm typecheck:e2e` type-checks the matrix suite against `e2e/tsconfig.json`. That config resolves `@domternal/*` to the built `dist` declarations, and the ESLint pass reads `e2e/` through it, so both need a prior `pnpm build`: in a fresh checkout they otherwise fail with unresolved-module (`TS2307`) and `no-unsafe-*` errors. CI runs its Build step before them, and `pnpm test:ci-wiring` keeps that order. Coverage floors live in each package's `vitest.config.ts` and are enforced by `pnpm test:coverage`.
+When adding a check, include a test that demonstrates the failure it catches.
+Add the check to [CI](.github/workflows/ci.yml) in the same commit.
 
 ### E2E tests
 
@@ -134,33 +131,8 @@ in the corresponding demo's `e2e/` directory.
 
 ## Releases
 
-Releases are handled by the maintainer, along with the `CHANGELOG.md` entry and
-every version bump.
-
-A package listed in `scripts/release-readiness.json` is developed and checked
-like every other package, but publishing it is refused: its `prepublishOnly`
-runs the package's build, if it has one, then stops with `[release-readiness]`
-before the manifest is rewritten. Only a release pull request removes or
-changes an entry, and the pull request that removes one also updates the README
-and `context7.json` wording that still describes that package as unreleased. A
-release empties `unreleased` and never deletes the file: a missing or malformed
-list refuses every publish.
-
-1. Start from the verified release commit with a clean working tree. The publish
-   script rewrites each package's `package.json` and `postpublish` restores it
-   from Git, which can discard local edits.
-2. Check that `pnpm config get ignore-scripts` does not return `true`. Never use
-   `--ignore-scripts` or publish a `.tgz`. Both bypass the readiness check and
-   the manifest transform. While the list has entries, `pnpm -r publish` can
-   leave a partial release when it reaches the first blocked package.
-3. Run `pnpm publish` in each package's own directory. Publish `@domternal/pm`
-   first. Substitute the release version in `npm view "@domternal/pm@<version>" version`
-   and confirm npm returns it before publishing `@domternal/core`. Core requires at
-   least that patch of PM at runtime. Continue with theme, Angular, React, Vue,
-   Vanilla and finally the extensions.
-4. If publishing stops, check which versions reached npm and inspect
-   `git diff -- package.json` in the affected package. Restore the release
-   manifest before retrying an unpublished version.
+Only the project maintainer manages releases, updates package versions and the
+changelog, and publishes packages to npm.
 
 ## License of contributions
 
