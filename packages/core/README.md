@@ -401,7 +401,7 @@ those translations are supplied.
 - [URL and style policy](https://github.com/domternal/domternal/blob/main/packages/core/docs/url-and-style-policy.md): custom link controls and exporters.
 - [Clipboard coordination](https://github.com/domternal/domternal/blob/main/packages/core/docs/clipboard.md): experimental APIs for extension authors.
 
-Comments, version history, real-time collaboration, AI, columns, and Word import and export come from [Domternal Pro](https://domternal.dev/pro/). Production use of Pro 1.x from 1.9.0 is free for organizations with fewer than 50 people. Affiliated companies count together. Organizations with 50 or more people may evaluate Pro for free. Production use requires a subscription unless a transition period, grace period or written exception applies under the [License Agreement](https://domternal.dev/license/). Earlier releases keep their original terms. Future major versions may have different terms.
+Comments, version history, real-time collaboration, AI, columns, and Word import and export come from [Domternal Pro](https://domternal.dev/pro/). Production use of Pro 1.x from 1.9.0 is free for organizations with fewer than 50 people and under €1 million in annual revenue. Affiliated companies count together. Evaluation is free for everyone. At or above either limit, production use requires a subscription unless a transition period, grace period or written exception applies under the [License Agreement](https://domternal.dev/license/). Earlier releases keep their original terms. Future major versions may have different terms.
 
 Need an extension for a specific document workflow? [Discuss custom development](https://domternal.dev/services/?need=custom#enquiry).
 

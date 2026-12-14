@@ -9,7 +9,7 @@
  */
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import semver from 'semver';
@@ -144,6 +144,20 @@ test('the math package describes its optional KaTeX adapter', () => {
   ]);
 });
 
+test('MIT package READMEs that describe Pro production rights require both free limits', () => {
+  for (const { directory, manifest } of discoverPublishablePackages()) {
+    const readme = readFileSync(join(directory, 'README.md'), 'utf8');
+    if (!readme.includes('Production use of Pro')) continue;
+    for (const claim of [
+      'fewer than 50 people and under €1 million in annual revenue',
+      'Affiliated companies count together.',
+      'At or above either limit, production use requires a subscription unless',
+    ]) {
+      assert.ok(readme.includes(claim), `${manifest.name} README is missing "${claim}"`);
+    }
+  }
+});
+
 test('the public README inventory follows discovered packages and distinguishes JavaScript from CSS', () => {
   const packages = [
     { manifest: { name: '@domternal/core' } },
@@ -157,7 +171,7 @@ JavaScript exports are tree-shakeable; the optional theme ships as one complete 
 **17,000+ automated test executions**
 **150+ CSS custom properties**
 
-The Pro 1.x packages from 1.9.0 are free for production use by organizations with fewer than 50 people. Earlier releases keep the terms they shipped with. Future major versions may have different terms.
+The Pro 1.x packages from 1.9.0 are free for production use by organizations with fewer than 50 people and under €1 million in annual revenue. Earlier releases keep the terms they shipped with. Future major versions may have different terms.
 
 ## Packages
 
@@ -171,15 +185,16 @@ The table above lists all 3 current MIT packages.
 
 ## Domternal Pro
 
-| Organizations with fewer than 50 people | Free | Free, production use included |
-| Organizations with 50 or more people | Free | Free evaluation. Production requires Team or Enterprise unless a transition period, grace period or written exception applies. |
+| Organizations with fewer than 50 people and under €1 million in annual revenue | Free | Free, production use included |
+| Organizations with 50 or more people or at least €1 million in annual revenue | Free | Free evaluation. Production requires Team or Enterprise unless a transition period, grace period or written exception applies. |
 
 Your application can serve any number of end users.
 
-Free use without a paid Order requires no registration, routine reports or 24-month headcount history. A confirmation may be requested on concrete grounds to suspect production use outside the license.
+Free use without a paid Order requires no registration, routine reports, financial statements or 24-month headcount history. A confirmation may be requested on concrete grounds to suspect production use outside the license.
 
 The count includes contractors engaged for 20 hours a week or more or who worked at least 260 hours for the group in the past three months. Affiliated companies count together.
-An organization already at 50 or more when it first uses Pro under License 2.0 gets no transition.
+Reaching the other limit does not restart the transition. A new transition requires at least 180 consecutive days below both limits immediately before crossing again.
+An organization already at or above either limit when it first uses Pro under License 2.0 gets no transition.
 This staffing rule excludes personnel who independently deliver a defined application under the provider’s direction.
 Invoicing through a company alone changes nothing.
 `;
@@ -221,6 +236,10 @@ Invoicing through a company alone changes nothing.
     ['free for production use by organizations', 'available for production use by organizations'],
     ['| Organizations with fewer than 50', '| Organizations with 50 or fewer'],
     ['50 or more', 'more than 50'],
+    ['and under €1 million', 'or under €1 million'],
+    ['under €1 million', 'at most €1 million'],
+    ['or at least €1 million', 'and at least €1 million'],
+    ['at least €1 million', 'over €1 million'],
     ['any number of end users', 'up to 100 end users'],
     [
       'Production requires Team or Enterprise unless a transition period, grace period or written exception applies.',
@@ -228,6 +247,8 @@ Invoicing through a company alone changes nothing.
     ],
     ['20 hours a week', '21 hours a week'],
     ['first uses Pro under License 2.0', 'first uses Pro'],
+    ['does not restart', 'restarts'],
+    ['below both limits', 'below either limit'],
     ['This staffing rule excludes personnel', 'This staffing rule includes personnel'],
     ['independently deliver', 'deliver'],
     ['Invoicing through a company alone changes nothing.', ''],
@@ -235,7 +256,7 @@ Invoicing through a company alone changes nothing.
     ['260 hours', '300 hours'],
     ['past three months', 'past six months'],
     [
-      'requires no registration, routine reports or 24-month headcount history',
+      'requires no registration, routine reports, financial statements or 24-month headcount history',
       'requires 24-month headcount records',
     ],
     ['concrete grounds to suspect production use outside the license', 'a routine annual check'],
@@ -255,13 +276,13 @@ Invoicing through a company alone changes nothing.
       packages
     ),
     [
-      'README: Pro headcount rule no longer states "contractors engaged for 20 hours a week or more"',
+      'README: Pro eligibility rule no longer states "contractors engaged for 20 hours a week or more"',
       'README: Pro headcount rule still counts contractors who work "mainly for" the organization',
     ]
   );
   assert.deepEqual(
     publicReadmeFailures(readme.replace(' Affiliated companies count together.', ''), packages),
-    ['README: Pro headcount rule no longer states "Affiliated companies count together."']
+    ['README: Pro eligibility rule no longer states "Affiliated companies count together."']
   );
 });
 
@@ -276,11 +297,11 @@ test('Context7 keeps framework, package, source, licensing and deployment facts 
       'Framework-agnostic editor with Angular, React, Vue and Vanilla packages. MIT licensed.',
     rules: [
       'JavaScript extension exports are tree-shakeable.',
-      'Domternal Free is the current set of 17 MIT-licensed @domternal packages. Domternal Pro is a separate suite distributed through public npm with a private source repository. It is not open source. Pro 1.x from 1.9.0 is free for organizations with fewer than 50 people. Earlier releases keep the terms they shipped with. Future major versions may have different terms.',
-      'At 50 or more people, evaluation is free. Production requires Team or Enterprise unless a transition period, grace period or written exception applies.',
+      'Domternal Free is the current set of 17 MIT-licensed @domternal packages. Domternal Pro is a separate suite distributed through public npm with a private source repository. It is not open source. Pro 1.x from 1.9.0 is free for organizations with fewer than 50 people and under €1 million in annual revenue. Earlier releases keep the terms they shipped with. Future major versions may have different terms.',
+      'Organizations with 50 or more people or at least €1 million in annual revenue may evaluate Pro for free. Production requires Team or Enterprise unless a transition period, grace period or written exception applies.',
       'Your application can serve any number of end users.',
       'The separate @domternal-pro/extension-export-fonts package uses OFL-1.1.',
-      'Free use without a paid Order requires no registration, routine reports or 24-month headcount history. A confirmation may be requested on concrete grounds to suspect unlicensed production use.',
+      'Free use without a paid Order requires no registration, routine reports, financial statements or 24-month headcount history. A confirmation may be requested on concrete grounds to suspect unlicensed production use.',
       migration,
       'Pro licensing sends no activation requests, license telemetry or usage metrics to Domternal.',
       'In the public Domternal playground, running an AI command can send your instruction and document content through a Domternal-operated proxy.',
@@ -326,6 +347,10 @@ test('Context7 keeps framework, package, source, licensing and deployment facts 
     ['Pro 1.x from 1.9.0', 'every release'],
     ['Future major versions may have different terms.', ''],
     ['50 or more', 'more than 50'],
+    ['and under €1 million', 'or under €1 million'],
+    ['under €1 million', 'at most €1 million'],
+    ['or at least €1 million', 'and at least €1 million'],
+    ['at least €1 million', 'over €1 million'],
     ['OFL-1.1', 'Domternal Pro License Agreement'],
     ['grace period or written exception', 'grace period'],
     [

@@ -130,7 +130,7 @@ export function publicMetadataFailures(manifest) {
 }
 
 const freeAssessment =
-  'Free use without a paid Order requires no registration, routine reports or 24-month headcount history.';
+  'Free use without a paid Order requires no registration, routine reports, financial statements or 24-month headcount history.';
 const endUserScope = 'Your application can serve any number of end users.';
 
 /** README package inventory and durable product statements checked against the workspace. */
@@ -183,19 +183,21 @@ export function publicReadmeFailures(readme, packages) {
 
   const introduction = readme.split('## Packages')[0];
   if (
-    !introduction.includes('free for production use by organizations with fewer than 50 people')
+    !introduction.includes(
+      'free for production use by organizations with fewer than 50 people and under €1 million in annual revenue'
+    )
   ) {
     failures.push(
       'README: the introduction must explain which organizations can use Pro free in production'
     );
   }
   const tierRows = [
-    /^\| Organizations with fewer than 50 people\s*\| Free\s*\| Free, production use included\s*\|$/m,
-    /^\| Organizations with 50 or more people\s*\| Free\s*\| Free evaluation\. Production requires Team or Enterprise unless a transition period, grace period or written exception applies\.\s*\|$/m,
+    /^\| Organizations with fewer than 50 people and under €1 million in annual revenue\s*\| Free\s*\| Free, production use included\s*\|$/m,
+    /^\| Organizations with 50 or more people or at least €1 million in annual revenue\s*\| Free\s*\| Free evaluation\. Production requires Team or Enterprise unless a transition period, grace period or written exception applies\.\s*\|$/m,
   ];
   if (tierRows.some((row) => !row.test(readme))) {
     failures.push(
-      'README: the Pro table must give free production below 50 and apply the subscription terms starting at 50'
+      'README: the Pro table must require both free limits and apply the subscription rules at either limit'
     );
   }
 
@@ -203,7 +205,9 @@ export function publicReadmeFailures(readme, packages) {
     'Earlier releases keep the terms they shipped with.',
     'Future major versions may have different terms.',
     'contractors engaged for 20 hours a week or more',
-    'when it first uses Pro under License 2.0 gets no transition',
+    'at or above either limit when it first uses Pro under License 2.0 gets no transition',
+    'Reaching the other limit does not restart the transition.',
+    'at least 180 consecutive days below both limits immediately before crossing again.',
     'This staffing rule excludes personnel who independently deliver a defined application under the provider’s direction.',
     'Invoicing through a company alone changes nothing.',
     'or who worked at least 260 hours for the group in the past three months',
@@ -213,7 +217,7 @@ export function publicReadmeFailures(readme, packages) {
     'concrete grounds to suspect production use outside the license',
   ]) {
     if (!readme.includes(claim))
-      failures.push(`README: Pro headcount rule no longer states "${claim}"`);
+      failures.push(`README: Pro eligibility rule no longer states "${claim}"`);
   }
   if (/\bmainly for\b/i.test(readme)) {
     failures.push(
@@ -256,11 +260,11 @@ export function publicContext7Failures(config, packages) {
   for (const fact of [
     'private source repository',
     'not open source',
-    'Pro 1.x from 1.9.0 is free for organizations with fewer than 50 people',
+    'Pro 1.x from 1.9.0 is free for organizations with fewer than 50 people and under €1 million in annual revenue',
     'Earlier releases keep the terms they shipped with.',
     'Future major versions may have different terms.',
     endUserScope,
-    'At 50 or more people, evaluation is free. Production requires Team or Enterprise unless a transition period, grace period or written exception applies.',
+    'Organizations with 50 or more people or at least €1 million in annual revenue may evaluate Pro for free. Production requires Team or Enterprise unless a transition period, grace period or written exception applies.',
     'The separate @domternal-pro/extension-export-fonts package uses OFL-1.1.',
     freeAssessment,
     'concrete grounds to suspect unlicensed production use',
