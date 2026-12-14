@@ -6,6 +6,7 @@ import { fileURLToPath } from 'node:url';
 const fixtureRoot = fileURLToPath(new URL('.', import.meta.url));
 const workspaceRoot = fileURLToPath(new URL('../..', import.meta.url));
 const reactRequire = createRequire(join(workspaceRoot, 'apps/demo-react/package.json'));
+const wrapperRequire = createRequire(join(workspaceRoot, 'packages/react/package.json'));
 const vueRequire = createRequire(join(workspaceRoot, 'apps/demo-vue/package.json'));
 const pmRequire = createRequire(join(workspaceRoot, 'packages/pm/package.json'));
 const coreRequire = createRequire(join(workspaceRoot, 'packages/core/package.json'));
@@ -38,6 +39,7 @@ aliases.push(
   { find: 'react', replacement: dirname(reactRequire.resolve('react/package.json')) },
   { find: 'react-dom', replacement: dirname(reactRequire.resolve('react-dom/package.json')) },
   { find: 'vue', replacement: join(dirname(vueRequire.resolve('vue/package.json')), 'dist/vue.runtime.esm-bundler.js') },
+  { find: 'fast-json-stable-stringify', replacement: wrapperRequire.resolve('fast-json-stable-stringify') },
   { find: 'lowlight', replacement: reactRequire.resolve('lowlight') },
   { find: '@floating-ui/dom', replacement: coreRequire.resolve('@floating-ui/dom') },
   { find: 'linkifyjs', replacement: coreRequire.resolve('linkifyjs') },
@@ -52,7 +54,8 @@ export default {
   optimizeDeps: {
     entries: ['**/index.html'],
     exclude: aliases.filter(({ find }) => find.startsWith('@domternal/')).map(({ find }) => find),
-    include: ['react', 'react-dom', 'react-dom/client', 'react/jsx-runtime', 'vue', 'lowlight',
+    // Prebundle the shared serializer before a lazy wrapper import can reload other workers' pages.
+    include: ['react', 'react-dom', 'react-dom/client', 'react/jsx-runtime', 'vue', 'fast-json-stable-stringify', 'lowlight',
       '@floating-ui/dom', 'linkifyjs', 'hast-util-to-html', ...pmPackages],
   },
   server: { host: '127.0.0.1', port: 5793, strictPort: true, fs: { allow: [workspaceRoot] } },
