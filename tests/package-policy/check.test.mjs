@@ -158,6 +158,12 @@ test('MIT package READMEs that describe Pro production rights require both free 
   }
 });
 
+const transferExamples = [
+  'An organization already at or above either limit when it first uses Pro under License 2.0 gets no initial transition.',
+  'When acquiring a continuing business or independently operating division, count its applicable predecessor revenue once. Exclude sales in both directions with the buyer’s current group, even before transfer. Use the predecessor’s functional currency or, if none, its books’ currency. Convert non-euro revenue once at the historical average rate for the pre-transfer portion included, even before the buyer existed.',
+  'Once a Section 16(b) assignment takes effect, a successor already Large on first use may continue the same covered production use only for the predecessor’s remaining transition, including any valid extension for a timely request. Earlier Section 3(d) deadlines still apply. The assignment neither restarts the period nor covers unrelated use.',
+];
+
 test('the public README inventory follows discovered packages and distinguishes JavaScript from CSS', () => {
   const packages = [
     { manifest: { name: '@domternal/core' } },
@@ -197,7 +203,7 @@ Use euros for annual revenue even when paying in USD. If no year has closed or t
 Set the estimate and exchange rate on first use or entry into the group, on the first UTC day after each calendar quarter and on material changes in outlook.
 If a change of control or business transfer triggers a crossing, check the earliest transition started in the preceding 180 days.
 Reaching the other limit does not restart the transition. A new transition requires at least 180 consecutive days below both limits immediately before crossing again.
-An organization already at or above either limit when it first uses Pro under License 2.0 gets no transition.
+${transferExamples.join('\n')}
 This staffing rule excludes personnel who independently deliver a defined application under the provider’s direction.
 Invoicing through a company alone changes nothing.
 `;
@@ -248,6 +254,13 @@ Invoicing through a company alone changes nothing.
     ['fewer than 90 days', '90 days or fewer'],
     ['after each calendar quarter', 'after each calendar year'],
     ['the earliest transition', 'the latest transition'],
+    ['both directions', 'one direction'],
+    ['predecessor’s functional currency', 'buyer’s functional currency'],
+    ['pre-transfer portion included', 'full year'],
+    ['a Section 16(b) assignment takes effect', 'an acquisition is announced'],
+    ['the same covered production use', 'any production use'],
+    ['remaining transition', 'new transition'],
+    ['Earlier Section 3(d) deadlines still apply.', ''],
     [
       'Production requires Team or Enterprise unless a transition period, grace period or written exception applies.',
       'Production always requires a subscription.',
@@ -307,6 +320,7 @@ test('Context7 keeps framework, package, source, licensing and deployment facts 
       'Domternal Free is the current set of 17 MIT-licensed @domternal packages. Domternal Pro is a separate suite distributed through public npm with a private source repository. It is not open source. Pro 1.x from 1.9.0 is free for organizations with fewer than 50 people and under €1 million in annual revenue. Earlier releases keep the terms they shipped with. Future major versions may have different terms.',
       'Organizations with 50 or more people or at least €1 million in annual revenue may evaluate Pro for free. Production requires Team or Enterprise unless a transition period, grace period or written exception applies.',
       'Your application can serve any number of end users.',
+      ...transferExamples,
       'The separate @domternal-pro/extension-export-fonts package uses OFL-1.1.',
       'Free use without a paid Order requires no registration, routine reports, financial statements or 24-month headcount history. A confirmation may be requested on concrete grounds to suspect unlicensed production use.',
       migration,
@@ -359,6 +373,10 @@ test('Context7 keeps framework, package, source, licensing and deployment facts 
     ['or at least €1 million', 'and at least €1 million'],
     ['at least €1 million', 'over €1 million'],
     ['OFL-1.1', 'Domternal Pro License Agreement'],
+    ['no initial transition', 'a new transition'],
+    ['even before transfer', 'only after transfer'],
+    ['historical average', 'latest rate'],
+    ['nor covers unrelated use', 'and covers unrelated use'],
     ['grace period or written exception', 'grace period'],
     [
       'Pro licensing sends no activation requests, license telemetry or usage metrics to Domternal.',

@@ -132,6 +132,15 @@ export function publicMetadataFailures(manifest) {
 const freeAssessment =
   'Free use without a paid Order requires no registration, routine reports, financial statements or 24-month headcount history.';
 const endUserScope = 'Your application can serve any number of end users.';
+const transferRules = [
+  'at or above either limit when it first uses Pro under License 2.0 gets no initial transition',
+  'Exclude sales in both directions with the buyer’s current group, even before transfer.',
+  'Use the predecessor’s functional currency or, if none, its books’ currency.',
+  'Convert non-euro revenue once at the historical average rate for the pre-transfer portion included, even before the buyer existed.',
+  'Once a Section 16(b) assignment takes effect, a successor already Large on first use',
+  'may continue the same covered production use only for the predecessor’s remaining transition, including any valid extension for a timely request.',
+  'Earlier Section 3(d) deadlines still apply. The assignment neither restarts the period nor covers unrelated use.',
+];
 
 /** README package inventory and durable product statements checked against the workspace. */
 export function publicReadmeFailures(readme, packages) {
@@ -205,7 +214,7 @@ export function publicReadmeFailures(readme, packages) {
     'Earlier releases keep the terms they shipped with.',
     'Future major versions may have different terms.',
     'contractors engaged for 20 hours a week or more',
-    'at or above either limit when it first uses Pro under License 2.0 gets no transition',
+    ...transferRules,
     'Reaching the other limit does not restart the transition.',
     'at least 180 consecutive days below both limits immediately before crossing again.',
     'This staffing rule excludes personnel who independently deliver a defined application under the provider’s direction.',
@@ -270,6 +279,7 @@ export function publicContext7Failures(config, packages) {
     endUserScope,
     'Organizations with 50 or more people or at least €1 million in annual revenue may evaluate Pro for free. Production requires Team or Enterprise unless a transition period, grace period or written exception applies.',
     'The separate @domternal-pro/extension-export-fonts package uses OFL-1.1.',
+    ...transferRules,
     freeAssessment,
     'concrete grounds to suspect unlicensed production use',
     'needs no license key',
