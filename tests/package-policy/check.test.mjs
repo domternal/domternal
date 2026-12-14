@@ -193,6 +193,9 @@ Your application can serve any number of end users.
 Free use without a paid Order requires no registration, routine reports, financial statements or 24-month headcount history. A confirmation may be requested on concrete grounds to suspect production use outside the license.
 
 The count includes contractors engaged for 20 hours a week or more or who worked at least 260 hours for the group in the past three months. Affiliated companies count together.
+Use euros for annual revenue even when paying in USD. If no year has closed or the only completed year had fewer than 90 days, estimate the next 12 months in good faith.
+Set the estimate and exchange rate on first use or entry into the group, on the first UTC day after each calendar quarter and on material changes in outlook.
+If a change of control or business transfer triggers a crossing, check the earliest transition started in the preceding 180 days.
 Reaching the other limit does not restart the transition. A new transition requires at least 180 consecutive days below both limits immediately before crossing again.
 An organization already at or above either limit when it first uses Pro under License 2.0 gets no transition.
 This staffing rule excludes personnel who independently deliver a defined application under the provider’s direction.
@@ -241,6 +244,10 @@ Invoicing through a company alone changes nothing.
     ['or at least €1 million', 'and at least €1 million'],
     ['at least €1 million', 'over €1 million'],
     ['any number of end users', 'up to 100 end users'],
+    ['Use euros for annual revenue', 'Use dollars for annual revenue'],
+    ['fewer than 90 days', '90 days or fewer'],
+    ['after each calendar quarter', 'after each calendar year'],
+    ['the earliest transition', 'the latest transition'],
     [
       'Production requires Team or Enterprise unless a transition period, grace period or written exception applies.',
       'Production always requires a subscription.',
