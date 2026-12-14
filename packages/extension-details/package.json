@@ -1,7 +1,7 @@
 {
   "name": "@domternal/extension-details",
   "version": "1.8.2",
-  "description": "Details/accordion extension for Domternal editor",
+  "description": "MIT-licensed collapsible details and accordion blocks for the Domternal rich text editor",
   "author": "https://github.com/ThomasNowHere",
   "license": "MIT",
   "type": "module",

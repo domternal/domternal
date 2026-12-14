@@ -2,4 +2,7 @@ blank_issues_enabled: false
 contact_links:
   - name: Domternal Pro support
     url: https://domternal.dev/v1/pro/support/
-    about: Email support for subscribers and help involving private customer data.
+    about: Email support for subscribers. Anyone may report a bug privately. Remove personal data and secrets from examples before sending.
+  - name: Engineering services
+    url: https://domternal.dev/services/
+    about: Paid integration, migration, custom features and long-term engineering for your application.

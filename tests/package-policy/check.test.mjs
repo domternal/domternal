@@ -9,7 +9,7 @@
  */
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import semver from 'semver';
@@ -109,7 +109,60 @@ test('public npm metadata is searchable without assigning another framework to a
     ),
     /rich text editor/
   );
+
+  /* Extensions are searched for on their own, so their descriptions name the
+     product as well, not the bare "Domternal editor" they once carried. */
+  const extension = {
+    name: '@domternal/extension-emoji',
+    description:
+      'MIT-licensed emoji picker and :shortcode: autocomplete for the Domternal rich text editor',
+    keywords: ['emoji', 'prosemirror', 'rich-text-editor', 'typescript', 'domternal'],
+  };
+  assert.deepEqual(publicMetadataFailures(extension), []);
+  assert.match(
+    publicMetadataFailures({
+      ...extension,
+      description: 'Emoji extension for Domternal editor',
+    }).find((failure) => failure.includes('description')),
+    /rich text editor/
+  );
 });
+
+test('the math package describes its optional KaTeX adapter', () => {
+  const math = {
+    name: '@domternal/extension-math',
+    keywords: ['domternal', 'prosemirror', 'rich-text-editor', 'typescript'],
+    description: 'LaTeX for the Domternal rich text editor with an optional KaTeX adapter',
+  };
+  assert.deepEqual(publicMetadataFailures(math), []);
+  const incorrect = {
+    ...math,
+    description: 'LaTeX for the Domternal rich text editor (KaTeX by default)',
+  };
+  assert.deepEqual(publicMetadataFailures(incorrect), [
+    '@domternal/extension-math: description must identify the KaTeX adapter as optional',
+  ]);
+});
+
+test('MIT package READMEs that describe Pro production rights require both free limits', () => {
+  for (const { directory, manifest } of discoverPublishablePackages()) {
+    const readme = readFileSync(join(directory, 'README.md'), 'utf8');
+    if (!readme.includes('Production use of Pro')) continue;
+    for (const claim of [
+      'fewer than 50 people and under €1 million in annual revenue',
+      'Affiliated companies count together.',
+      'At or above either limit, production use requires a subscription unless',
+    ]) {
+      assert.ok(readme.includes(claim), `${manifest.name} README is missing "${claim}"`);
+    }
+  }
+});
+
+const transferExamples = [
+  'An organization already at or above either limit when it first uses Pro under License 2.0 gets no initial transition.',
+  'When acquiring a continuing business or independently operating division, count its applicable predecessor revenue once. Exclude sales in both directions with the buyer’s current group, even before transfer. Use the predecessor’s functional currency or, if none, its books’ currency. Convert non-euro revenue once at the historical average rate for the pre-transfer portion included, even before the buyer existed.',
+  'Once a Section 16(b) assignment takes effect, a successor already Large on first use may continue the same covered production use only for the predecessor’s remaining transition, including any valid extension for a timely request. Earlier Section 3(d) deadlines still apply. The assignment neither restarts the period nor covers unrelated use.',
+];
 
 test('the public README inventory follows discovered packages and distinguishes JavaScript from CSS', () => {
   const packages = [
@@ -124,6 +177,8 @@ JavaScript exports are tree-shakeable; the optional theme ships as one complete 
 **17,000+ automated test executions**
 **150+ CSS custom properties**
 
+The Pro 1.x packages from 1.9.0 are free for production use by organizations with fewer than 50 people and under €1 million in annual revenue. Earlier releases keep the terms they shipped with. Future major versions may have different terms.
+
 ## Packages
 
 | Package | Description |
@@ -135,6 +190,22 @@ JavaScript exports are tree-shakeable; the optional theme ships as one complete 
 The table above lists all 3 current MIT packages.
 
 ## Domternal Pro
+
+| Organizations with fewer than 50 people and under €1 million in annual revenue | Free | Free, production use included |
+| Organizations with 50 or more people or at least €1 million in annual revenue | Free | Free evaluation. Production requires Team or Enterprise unless a transition period, grace period or written exception applies. |
+
+Your application can serve any number of end users.
+
+Free use without a paid Order requires no registration, routine reports, financial statements or 24-month headcount history. A confirmation may be requested on concrete grounds to suspect production use outside the license.
+
+The count includes contractors engaged for 20 hours a week or more or who worked at least 260 hours for the group in the past three months. Affiliated companies count together.
+Use euros for annual revenue even when paying in USD. If no year has closed or the only completed year had fewer than 90 days, estimate the next 12 months in good faith.
+Set the estimate and exchange rate on first use or entry into the group, on the first UTC day after each calendar quarter and on material changes in outlook.
+If a change of control or business transfer triggers a crossing, check the earliest transition started in the preceding 180 days.
+Reaching the other limit does not restart the transition. A new transition requires at least 180 consecutive days below both limits immediately before crossing again.
+${transferExamples.join('\n')}
+This staffing rule excludes personnel who independently deliver a defined application under the provider’s direction.
+Invoicing through a company alone changes nothing.
 `;
   assert.deepEqual(publicReadmeFailures(readme, packages), []);
   assert.match(
@@ -169,22 +240,172 @@ The table above lists all 3 current MIT packages.
       /no longer states/
     );
   }
+  for (const [original, incorrect] of [
+    ['Future major versions may have different terms.', ''],
+    ['free for production use by organizations', 'available for production use by organizations'],
+    ['| Organizations with fewer than 50', '| Organizations with 50 or fewer'],
+    ['50 or more', 'more than 50'],
+    ['and under €1 million', 'or under €1 million'],
+    ['under €1 million', 'at most €1 million'],
+    ['or at least €1 million', 'and at least €1 million'],
+    ['at least €1 million', 'over €1 million'],
+    ['any number of end users', 'up to 100 end users'],
+    ['Use euros for annual revenue', 'Use dollars for annual revenue'],
+    ['fewer than 90 days', '90 days or fewer'],
+    ['after each calendar quarter', 'after each calendar year'],
+    ['the earliest transition', 'the latest transition'],
+    ['both directions', 'one direction'],
+    ['predecessor’s functional currency', 'buyer’s functional currency'],
+    ['pre-transfer portion included', 'full year'],
+    ['a Section 16(b) assignment takes effect', 'an acquisition is announced'],
+    ['the same covered production use', 'any production use'],
+    ['remaining transition', 'new transition'],
+    ['Earlier Section 3(d) deadlines still apply.', ''],
+    [
+      'Production requires Team or Enterprise unless a transition period, grace period or written exception applies.',
+      'Production always requires a subscription.',
+    ],
+    ['20 hours a week', '21 hours a week'],
+    ['first uses Pro under License 2.0', 'first uses Pro'],
+    ['does not restart', 'restarts'],
+    ['below both limits', 'below either limit'],
+    ['This staffing rule excludes personnel', 'This staffing rule includes personnel'],
+    ['independently deliver', 'deliver'],
+    ['Invoicing through a company alone changes nothing.', ''],
+    ['grace period or written exception', 'grace period'],
+    ['260 hours', '300 hours'],
+    ['past three months', 'past six months'],
+    [
+      'requires no registration, routine reports, financial statements or 24-month headcount history',
+      'requires 24-month headcount records',
+    ],
+    ['concrete grounds to suspect production use outside the license', 'a routine annual check'],
+  ]) {
+    assert.ok(
+      publicReadmeFailures(readme.replace(original, incorrect), packages).length > 0,
+      incorrect
+    );
+  }
+  // The agreement counts contractors using the hours tests.
+  assert.deepEqual(
+    publicReadmeFailures(
+      readme.replace(
+        'includes contractors engaged for 20 hours a week or more',
+        'and contractors who work mainly for it'
+      ),
+      packages
+    ),
+    [
+      'README: Pro eligibility rule no longer states "contractors engaged for 20 hours a week or more"',
+      'README: Pro headcount rule still counts contractors who work "mainly for" the organization',
+    ]
+  );
+  assert.deepEqual(
+    publicReadmeFailures(readme.replace(' Affiliated companies count together.', ''), packages),
+    ['README: Pro eligibility rule no longer states "Affiliated companies count together."']
+  );
 });
 
-test('Context7 keeps framework, package, source and deployment facts precise', () => {
+test('Context7 keeps framework, package, source, licensing and deployment facts precise', () => {
   const packages = Array.from({ length: 17 }, (_, index) => ({
     manifest: { name: `@domternal/package-${String(index)}` },
   }));
+  const migration =
+    'When all Pro editor packages, including core, are 1.9.0 or later in the 1.x line, the editor needs no license key. The compatibility APIs configureProLicense, setLicenseKey, getLicenseStatus and assertProProductionLicense can set or report legacy status. They do not control feature access or add license markings. For older packages follow the licensing and migration instructions for that version.';
   const config = {
     description:
       'Framework-agnostic editor with Angular, React, Vue and Vanilla packages. MIT licensed.',
     rules: [
       'JavaScript extension exports are tree-shakeable.',
-      'Domternal Free is the current set of 17 MIT-licensed @domternal packages. Domternal Pro is a separate commercially licensed suite distributed through public npm with a private source repository.',
+      'Domternal Free is the current set of 17 MIT-licensed @domternal packages. Domternal Pro is a separate suite distributed through public npm with a private source repository. It is not open source. Pro 1.x from 1.9.0 is free for organizations with fewer than 50 people and under €1 million in annual revenue. Earlier releases keep the terms they shipped with. Future major versions may have different terms.',
+      'Organizations with 50 or more people or at least €1 million in annual revenue may evaluate Pro for free. Production requires Team or Enterprise unless a transition period, grace period or written exception applies.',
+      'Your application can serve any number of end users.',
+      ...transferExamples,
+      'The separate @domternal-pro/extension-export-fonts package uses OFL-1.1.',
+      'Free use without a paid Order requires no registration, routine reports, financial statements or 24-month headcount history. A confirmation may be requested on concrete grounds to suspect unlicensed production use.',
+      migration,
+      'Pro licensing sends no activation requests, license telemetry or usage metrics to Domternal.',
+      'In the public Domternal playground, running an AI command can send your instruction and document content through a Domternal-operated proxy.',
       'Domternal Pro requires no Domternal-operated editor cloud. See https://domternal.dev/free-vs-pro/ and https://domternal.dev/license-explained/.',
     ],
   };
   assert.deepEqual(publicContext7Failures(config, packages), []);
+  assert.match(
+    publicContext7Failures(
+      { ...config, rules: config.rules.filter((rule) => !rule.includes('no license key')) },
+      packages
+    )[0],
+    /needs no license key/
+  );
+  for (const [original, incorrect] of [
+    [
+      'all Pro editor packages, including core, are 1.9.0 or later in the 1.x line',
+      'one Pro package is 1.9.0 or later in the 1.x line',
+    ],
+    ['setLicenseKey', ''],
+    ['set or report legacy status', 'have no effect'],
+    ['do not control feature access or add license markings', 'control access'],
+    ['follow the licensing and migration instructions for that version', 'skip all setup'],
+  ]) {
+    const rules = config.rules.map((rule) => rule.replace(original, incorrect));
+    assert.ok(
+      publicContext7Failures({ ...config, rules }, packages).some((failure) =>
+        failure.includes('migration rule')
+      ),
+      incorrect
+    );
+  }
+  for (const phrase of ['The APIs have no effect.', 'Never generate license key setup.']) {
+    const rules = config.rules.map((rule) => (rule === migration ? rule + ' ' + phrase : rule));
+    assert.ok(
+      publicContext7Failures({ ...config, rules }, packages).some((failure) =>
+        failure.includes('overstates')
+      )
+    );
+  }
+  for (const [original, incorrect] of [
+    ['fewer than 50', '50 or fewer'],
+    ['Pro 1.x from 1.9.0', 'every release'],
+    ['Future major versions may have different terms.', ''],
+    ['50 or more', 'more than 50'],
+    ['and under €1 million', 'or under €1 million'],
+    ['under €1 million', 'at most €1 million'],
+    ['or at least €1 million', 'and at least €1 million'],
+    ['at least €1 million', 'over €1 million'],
+    ['OFL-1.1', 'Domternal Pro License Agreement'],
+    ['no initial transition', 'a new transition'],
+    ['even before transfer', 'only after transfer'],
+    ['historical average', 'latest rate'],
+    ['nor covers unrelated use', 'and covers unrelated use'],
+    ['grace period or written exception', 'grace period'],
+    [
+      'Pro licensing sends no activation requests, license telemetry or usage metrics to Domternal.',
+      'It sends nothing to Domternal.',
+    ],
+    [
+      'In the public Domternal playground, running an AI command can send your instruction and document content through a Domternal-operated proxy.',
+      'The public AI demo processes document content entirely in the browser.',
+    ],
+    ['any number of end users', 'up to 100 end users'],
+    ['requires no registration', 'requires registration'],
+    ['concrete grounds to suspect unlicensed production use', 'a routine annual check'],
+  ]) {
+    const rules = config.rules.map((rule) => rule.replace(original, incorrect));
+    assert.ok(publicContext7Failures({ ...config, rules }, packages).length > 0, incorrect);
+  }
+  /* The key model must not come back next to the new facts: assistants would
+     go on generating license setup for packages that need none. */
+  for (const retired of [
+    'Domternal Pro is a commercially licensed suite.',
+    'Production use requires a Commercial Key.',
+  ]) {
+    assert.match(
+      publicContext7Failures({ ...config, rules: [...config.rules, retired] }, packages).find(
+        (failure) => failure.includes('retired')
+      ),
+      /retired Pro key model/
+    );
+  }
   assert.match(
     publicContext7Failures(
       {
@@ -236,9 +457,15 @@ test('a prerelease is refused rather than reduced to its release part', () => {
   assert.throws(() => versionRange('0.16.0+build.5'), /decided by hand/);
   for (const version of ['0.0.0-stage', '1.0.0-rc.1', '2.0.0-0', '0.16.0+build.5']) {
     assert.throws(() => runtimeDependencyRange(version), /decided by hand/);
-    assert.throws(() => preparePublishManifest({
-      name: '@domternal/core', version, dependencies: { '@domternal/pm': 'workspace:*' },
-    }), /decided by hand/);
+    assert.throws(
+      () =>
+        preparePublishManifest({
+          name: '@domternal/core',
+          version,
+          dependencies: { '@domternal/pm': 'workspace:*' },
+        }),
+      /decided by hand/
+    );
   }
 });
 
@@ -275,11 +502,16 @@ test('a core patch cannot retain an older PM release while peer compatibility ke
   assert.deepEqual(preparePublishManifest(prepared), { prepared, changes: [] });
 
   const peer = preparePublishManifest({
-    name: '@domternal/extension-image', version: '1.3.1',
-    peerDependencies: { '@domternal/core': versionRange('1.3.1'), '@domternal/pm': versionRange('1.3.1') },
+    name: '@domternal/extension-image',
+    version: '1.3.1',
+    peerDependencies: {
+      '@domternal/core': versionRange('1.3.1'),
+      '@domternal/pm': versionRange('1.3.1'),
+    },
   }).prepared;
   assert.deepEqual(peer.peerDependencies, {
-    '@domternal/core': '>=1.3.0 <2.0.0', '@domternal/pm': '>=1.3.0 <2.0.0',
+    '@domternal/core': '>=1.3.0 <2.0.0',
+    '@domternal/pm': '>=1.3.0 <2.0.0',
   });
 });
 

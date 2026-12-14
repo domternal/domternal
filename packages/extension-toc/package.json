@@ -1,7 +1,7 @@
 {
   "name": "@domternal/extension-toc",
   "version": "1.8.2",
-  "description": "Notion-style Table of Contents for Domternal: floating right-rail outline with collapsed/expanded states + insertable inline /toc block, both fed by a shared heading-discovery data layer",
+  "description": "MIT-licensed Notion-style table of contents for the Domternal rich text editor: a floating outline and an inline /toc block",
   "author": "https://github.com/ThomasNowHere",
   "license": "MIT",
   "type": "module",

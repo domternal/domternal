@@ -7,7 +7,7 @@ A live table of contents for the [Domternal](https://domternal.dev) editor, with
 active-heading tracking, smooth scrolling, and URL hash navigation. Use the
 floating outline, an insertable contents block, or the heading data for your own UI.
 
-[Documentation](https://domternal.dev/v1/extensions/table-of-contents/) · [Live examples](https://domternal.dev/examples/)
+[Documentation](https://domternal.dev/v1/extensions/table-of-contents/) · [Try the outline in the Notion-style example](https://domternal.dev/playground/?preset=notion)
 
 ## Install
 

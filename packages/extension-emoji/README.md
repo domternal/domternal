@@ -8,7 +8,7 @@ conversion, optional emoticons, and an autocomplete dropdown. Includes two emoji
 datasets, frequency tracking, and a DOM suggestion renderer. Use structured emoji
 nodes or insert plain Unicode text.
 
-[Documentation](https://domternal.dev/v1/nodes/emoji/) · [Live examples](https://domternal.dev/examples/)
+[Documentation](https://domternal.dev/v1/nodes/emoji/) · [Try emoji in the Notion-style example](https://domternal.dev/playground/?preset=notion)
 
 ## Install
 

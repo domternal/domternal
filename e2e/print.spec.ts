@@ -1736,23 +1736,27 @@ for (const target of demoTargets) {
         '</tbody></table>',
     );
 
-    await page.emulateMedia({ media: 'print' });
+    // Prepare the same header a real print uses. The original first row
+    // remains hidden in tbody once the extension inserts the repeated copy.
+    await beginPrint(page);
     const register = await page.evaluate((editor) => {
-      return Array.from(document.querySelectorAll(`${editor} tbody > tr`)).map((row) =>
-        Array.from(row.children)
-          .map((cell) => {
-            const box = cell.getBoundingClientRect();
-            return `${String(Math.round(box.left))}-${String(Math.round(box.right))}`;
-          })
-          .join('|'),
-      );
+      const table = document.querySelector(`${editor} table`);
+      const edges = (selector: string): (readonly [number, number])[] =>
+        Array.from(table?.querySelector(selector)?.children ?? [], (cell) => {
+          const box = cell.getBoundingClientRect();
+          return [Math.round(box.left), Math.round(box.right)] as const;
+        });
+      return {
+        header: edges('thead.dm-print-table-head > tr'),
+        data: edges('tbody > tr:last-child'),
+      };
     }, EDITOR);
+    await withoutPrintHeaders(page);
     await page.emulateMedia({ media: null });
 
-    expect(register.length).toBe(2);
-    expect(register[0]).toBe(register[1]);
-    // Three real columns, not one collapsed one.
-    expect(register[0]?.split('|').length).toBe(3);
+    expect(register.header).toHaveLength(3);
+    for (const [left, right] of register.header) expect(right).toBeGreaterThan(left);
+    expect(register.header).toEqual(register.data);
   });
 
   test(`${target.name}: the header promotion stays off the screen`, async ({ page }) => {

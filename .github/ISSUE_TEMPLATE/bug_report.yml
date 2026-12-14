@@ -61,7 +61,8 @@ body:
     attributes:
       label: Minimal reproduction (optional but very helpful)
       description: |
-        Fork the starter for your framework, reproduce the bug, and paste the link:
+        Fork the starter for your framework, set its `@domternal/*` versions in package.json
+        to the release you are reporting against, reproduce the bug, and paste the link:
         [React](https://stackblitz.com/edit/domternal-react-full-example) ·
         [Vue](https://stackblitz.com/edit/domternal-vue-full-example) ·
         [Angular](https://stackblitz.com/edit/domternal-angular-full-example) ·

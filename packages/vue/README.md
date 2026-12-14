@@ -103,3 +103,7 @@ supported custom markers, with the same schema on every collaborative writer.
 - [Theming](https://domternal.dev/v1/guides/theming/) and [localization with `i18n`](https://domternal.dev/v1/guides/i18n/#vue)
 - [Optional clipboard HTML cleanup](https://domternal.dev/v1/extensions/paste-cleanup/)
 - [Custom Vue node views](https://domternal.dev/v1/guides/vue/#custom-node-views)
+
+Comments, version history, real-time collaboration, AI, columns, and Word import and export come from [Domternal Pro](https://domternal.dev/pro/). Production use of Pro 1.x from 1.9.0 is free for organizations with fewer than 50 people and under €1 million in annual revenue. Affiliated companies count together. Evaluation is free for everyone. At or above either limit, production use requires a subscription unless a transition period, grace period or written exception applies under the [License Agreement](https://domternal.dev/license/). Earlier releases keep their original terms. Future major versions may have different terms.
+
+Need help fitting the editor into your Vue app? [Discuss a paid integration](https://domternal.dev/services/?need=integration#enquiry).

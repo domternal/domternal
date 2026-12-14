@@ -1,7 +1,7 @@
 {
   "name": "@domternal/extension-code-block-lowlight",
   "version": "1.8.2",
-  "description": "Code block with syntax highlighting via lowlight for Domternal editor",
+  "description": "MIT-licensed syntax-highlighted code blocks for the Domternal rich text editor, powered by lowlight",
   "author": "https://github.com/ThomasNowHere",
   "license": "MIT",
   "type": "module",

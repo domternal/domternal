@@ -6,14 +6,18 @@ body:
   - type: markdown
     attributes:
       value: |
-        The Pro packages are published on the public npm registry under a commercial
-        license; their defects are tracked here so there is one place to search.
+        The nine Pro editor packages on npm use the Domternal Pro License Agreement. From
+        Pro 1.9.0, production use is free for organizations with fewer than 100 people.
+        At 100 or more, evaluation is free. Production requires a subscription unless a transition
+        period, grace period or written exception applies under the [agreement](https://domternal.dev/license/). The separate
+        font package uses OFL-1.1. Public issues have no response target.
         Before submitting, please search
         [existing issues](https://github.com/domternal/domternal/issues?q=is%3Aissue+%5BPRO%5D).
 
         **Do not paste confidential content.** Reduce the reproduction to synthetic content
-        first. If it only reproduces with a real document, with your data, or with a
-        collaboration update, email support@domternal.dev instead of filing here.
+        first. If the bug requires a private document or collaboration update, remove
+        personal data, passwords and other secrets before emailing support@domternal.dev.
+        Never send health or other sensitive data. See [bug reports by email](https://domternal.dev/privacy/#bug-reports).
 
         **Security vulnerabilities do not belong here.** Email security@domternal.dev. See
         [Support](https://domternal.dev/v1/pro/support/).
@@ -31,6 +35,7 @@ body:
         - '@domternal-pro/extension-ai'
         - '@domternal-pro/extension-columns'
         - '@domternal-pro/extension-export'
+        - '@domternal-pro/extension-import'
         - '@domternal-pro/extension-export-fonts'
         - '@domternal-pro/core'
         - Not sure

@@ -1,7 +1,7 @@
 {
   "name": "@domternal/extension-math",
   "version": "1.8.2",
-  "description": "LaTeX math (inline + block) for Domternal editor with a pluggable renderer (KaTeX by default)",
+  "description": "MIT-licensed LaTeX math for the Domternal rich text editor: inline and block equations with a pluggable renderer and an optional KaTeX adapter",
   "author": "https://github.com/ThomasNowHere",
   "license": "MIT",
   "type": "module",

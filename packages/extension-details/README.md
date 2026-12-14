@@ -8,7 +8,7 @@ an accessible disclosure button, an editable summary, and content that can conta
 paragraphs, lists, or other registered block nodes. Documents serialize to semantic
 `<details>` and `<summary>` HTML.
 
-[Documentation](https://domternal.dev/v1/nodes/details/) · [Live examples](https://domternal.dev/examples/)
+[Documentation](https://domternal.dev/v1/nodes/details/) · [Try collapsible details](https://domternal.dev/playground/?preset=full)
 
 ## Install
 

@@ -96,6 +96,13 @@ export function publicMetadataFailures(manifest) {
     failures.push(`${label}: keywords is missing "typescript"`);
   }
 
+  if (
+    label === '@domternal/extension-math' &&
+    !/optional KaTeX adapter/i.test(manifest.description)
+  ) {
+    failures.push(`${label}: description must identify the KaTeX adapter as optional`);
+  }
+
   const ownFramework = WRAPPER_KEYWORDS.get(label);
   if (ownFramework !== undefined) {
     if (!keywords.has(ownFramework)) {
@@ -110,7 +117,10 @@ export function publicMetadataFailures(manifest) {
   }
 
   if (
-    (label === '@domternal/core' || ownFramework !== undefined || label === '@domternal/theme') &&
+    (label === '@domternal/core' ||
+      ownFramework !== undefined ||
+      label === '@domternal/theme' ||
+      label.startsWith('@domternal/extension-')) &&
     !String(manifest.description).toLowerCase().includes('rich text editor')
   ) {
     failures.push(`${label}: description does not identify it as part of a rich text editor`);
@@ -118,6 +128,19 @@ export function publicMetadataFailures(manifest) {
 
   return failures;
 }
+
+const freeAssessment =
+  'Free use without a paid Order requires no registration, routine reports, financial statements or 24-month headcount history.';
+const endUserScope = 'Your application can serve any number of end users.';
+const transferRules = [
+  'at or above either limit when it first uses Pro under License 2.0 gets no initial transition',
+  'Exclude sales in both directions with the buyer’s current group, even before transfer.',
+  'Use the predecessor’s functional currency or, if none, its books’ currency.',
+  'Convert non-euro revenue once at the historical average rate for the pre-transfer portion included, even before the buyer existed.',
+  'Once a Section 16(b) assignment takes effect, a successor already Large on first use',
+  'may continue the same covered production use only for the predecessor’s remaining transition, including any valid extension for a timely request.',
+  'Earlier Section 3(d) deadlines still apply. The assignment neither restarts the period nor covers unrelated use.',
+];
 
 /** README package inventory and durable product statements checked against the workspace. */
 export function publicReadmeFailures(readme, packages) {
@@ -167,6 +190,54 @@ export function publicReadmeFailures(readme, packages) {
     if (!readme.includes(claim)) failures.push(`README: ${label} no longer states "${claim}"`);
   }
 
+  const introduction = readme.split('## Packages')[0];
+  if (
+    !introduction.includes(
+      'free for production use by organizations with fewer than 50 people and under €1 million in annual revenue'
+    )
+  ) {
+    failures.push(
+      'README: the introduction must explain which organizations can use Pro free in production'
+    );
+  }
+  const tierRows = [
+    /^\| Organizations with fewer than 50 people and under €1 million in annual revenue\s*\| Free\s*\| Free, production use included\s*\|$/m,
+    /^\| Organizations with 50 or more people or at least €1 million in annual revenue\s*\| Free\s*\| Free evaluation\. Production requires Team or Enterprise unless a transition period, grace period or written exception applies\.\s*\|$/m,
+  ];
+  if (tierRows.some((row) => !row.test(readme))) {
+    failures.push(
+      'README: the Pro table must require both free limits and apply the subscription rules at either limit'
+    );
+  }
+
+  for (const claim of [
+    'Earlier releases keep the terms they shipped with.',
+    'Future major versions may have different terms.',
+    'contractors engaged for 20 hours a week or more',
+    ...transferRules,
+    'Reaching the other limit does not restart the transition.',
+    'at least 180 consecutive days below both limits immediately before crossing again.',
+    'This staffing rule excludes personnel who independently deliver a defined application under the provider’s direction.',
+    'Invoicing through a company alone changes nothing.',
+    'or who worked at least 260 hours for the group in the past three months',
+    'Affiliated companies count together.',
+    'Use euros for annual revenue even when paying in USD.',
+    'the only completed year had fewer than 90 days',
+    'on the first UTC day after each calendar quarter and on material changes',
+    'the earliest transition started in the preceding 180 days',
+    endUserScope,
+    freeAssessment,
+    'concrete grounds to suspect production use outside the license',
+  ]) {
+    if (!readme.includes(claim))
+      failures.push(`README: Pro eligibility rule no longer states "${claim}"`);
+  }
+  if (/\bmainly for\b/i.test(readme)) {
+    failures.push(
+      'README: Pro headcount rule still counts contractors who work "mainly for" the organization'
+    );
+  }
+
   if (/every package is tree-shakeable/i.test(readme)) {
     failures.push('README: tree-shaking claim includes the complete theme stylesheet');
   }
@@ -200,13 +271,51 @@ export function publicContext7Failures(config, packages) {
     failures.push(`context7.json: package inventory no longer states "${packageClaim}"`);
   }
   for (const fact of [
-    'Domternal Pro is a separate commercially licensed suite',
     'private source repository',
+    'not open source',
+    'Pro 1.x from 1.9.0 is free for organizations with fewer than 50 people and under €1 million in annual revenue',
+    'Earlier releases keep the terms they shipped with.',
+    'Future major versions may have different terms.',
+    endUserScope,
+    'Organizations with 50 or more people or at least €1 million in annual revenue may evaluate Pro for free. Production requires Team or Enterprise unless a transition period, grace period or written exception applies.',
+    'The separate @domternal-pro/extension-export-fonts package uses OFL-1.1.',
+    ...transferRules,
+    freeAssessment,
+    'concrete grounds to suspect unlicensed production use',
+    'needs no license key',
     'requires no Domternal-operated editor cloud',
+    'Pro licensing sends no activation requests, license telemetry or usage metrics to Domternal.',
+    'In the public Domternal playground, running an AI command can send your instruction and document content through a Domternal-operated proxy.',
     'https://domternal.dev/free-vs-pro/',
     'https://domternal.dev/license-explained/',
   ]) {
     if (!joinedRules.includes(fact)) failures.push(`context7.json: rules are missing "${fact}"`);
+  }
+  // Pro needs no license key from 1.9.0. Wording of the old key model would
+  // teach assistants to generate license setup code that no longer exists.
+  for (const retired of ['commercially licensed', 'Commercial Key']) {
+    if (joinedRules.toLowerCase().includes(retired.toLowerCase())) {
+      failures.push(`context7.json: rules still describe the retired Pro key model ("${retired}")`);
+    }
+  }
+  const migrationRule = rules.find((rule) => rule.includes('configureProLicense')) ?? '';
+  for (const fact of [
+    'all Pro editor packages, including core, are 1.9.0 or later in the 1.x line',
+    'setLicenseKey',
+    'getLicenseStatus',
+    'assertProProductionLicense',
+    'set or report legacy status',
+    'do not control feature access or add license markings',
+    'follow the licensing and migration instructions for that version',
+  ]) {
+    if (!migrationRule.includes(fact)) {
+      failures.push(`context7.json: the Pro migration rule is missing "${fact}"`);
+    }
+  }
+  if (/never generate license key setup|(?:have|has) no effect/i.test(migrationRule)) {
+    failures.push(
+      'context7.json: the Pro migration rule overstates the behavior of the compatibility APIs'
+    );
   }
   if (joinedRules.includes('the bundler strips the rest')) {
     failures.push(

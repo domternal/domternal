@@ -1,6 +1,6 @@
 # Domternal
 
-[![Domternal Editor](https://domternal.dev/readme/readme-banner.png?v=4)](https://domternal.dev)
+[![Domternal Editor](https://domternal.dev/readme/readme-banner.png?v=5)](https://domternal.dev)
 
 A rich text editor toolkit built on [ProseMirror](https://prosemirror.net/), with a headless core and first-class **Angular**, **React**, **Vue**, and **Vanilla** components. Take the core alone and drive the DOM yourself, add the toolbar and theme for a finished editor, or mount the components for your framework. Notion-style block editing, drag handle, slash menu and floating outline are included. JavaScript exports are tree-shakeable; the optional theme ships as one complete CSS stylesheet.
 
@@ -11,7 +11,9 @@ A rich text editor toolkit built on [ProseMirror](https://prosemirror.net/), wit
 
 **[Website](https://domternal.dev)** · **[Getting Started](https://domternal.dev/v1/getting-started)** · **[Packages & Bundle Size](https://domternal.dev/v1/packages)**
 
-**[Live examples](https://domternal.dev/playground)** - full editors for Angular, React, Vue, and Vanilla, editable in the browser
+**[Try the editor](https://domternal.dev/pro/playground/)** with document workflows, or open the **[Core editor examples](https://domternal.dev/playground/)** to explore the MIT packages.
+
+**[Domternal Pro](https://domternal.dev/pro/)** adds comments, version history, real-time collaboration, AI, columns, Word import, and Word and PDF export. The [Pro 1.x packages from 1.9.0](#domternal-pro) are free for production use by organizations with fewer than 50 people and under €1 million in annual revenue.
 
 ## Features
 
@@ -131,53 +133,12 @@ Upgrade installed `@domternal/*` packages together to **1.8.2**. Wrappers requir
 core `>=1.8.0 <2.0.0`, and extensions require both core and pm as peers in that
 range. Core 1.8.2 requires pm `>=1.8.2 <2.0.0` at runtime.
 
-Version 1.8.2 indents every selected line on Tab in a code block, keeps typed
-dollar amounts as text with the math extension, opens mention, emoji and slash
-suggestions at the start of a line made with Shift+Enter, keeps the React editor
-when a new extensions array holds the same extensions and makes table row and
-column handles act on their own line in tables with merged cells.
-
-Version 1.8.1 fixes server-side HTML and JSON generation in Node.js ES modules,
-repairs JSON content that lacks required blocks, draws list markers in Firefox and
-starts the Angular editor read-only when its form control is already disabled.
-
-Version 1.8.0 lets application-owned [read-only previews](packages/core/README.md#read-only-previews)
-reuse the configured `TextColor` screen-readability policy. It also accounts for
-supported ancestor opacity, including completed task labels. The feature remains
-opt-in: authored colors, document JSON, HTML and print output stay unchanged.
-
-Version 1.7.0 adds [`annotateDocumentNotes`](packages/core/docs/content.md#static-note-presentation)
-for application-owned static previews. Pass a full-document snapshot to keep
-footnote and endnote labels consistent across rendered fragments, and optionally
-pass the editor's presentation service for translated headings and accessible
-reference labels. The helper changes presentation only; existing JSON and schema
-configuration remain unchanged. An explicit snapshot keeps missing or duplicate
-identities unresolved instead of inventing local numbers.
-
-Version 1.6.0 introduced opt-in [image transforms](packages/extension-image/README.md#crop-rotate-and-mirror-images),
-[document notes](packages/core/README.md#editable-document-notes) and
-[table layout settings](packages/extension-table/README.md#optional-table-layout-settings),
-plus compound and local PNG [list labels](packages/core/README.md#optional-list-labels).
-Enable the corresponding schema options on every collaborative writer before storing
-that content. The original `ListLabel` helpers keep their counter/text contract;
-use the additive `ExtendedListLabel` APIs for the new label kinds.
-That release also introduced `createSchema` and optional print resource preparation, with matching
-Core, Table and theme support for eligible multirow print headers. DOCX/PDF
-adapters for supported models live in the separate Pro Import and Pro Export
-packages; this Free release does not publish those adapters.
-
-Version 1.5.1 fixed Paste Cleanup image byte accounting and configuration guidance.
-
-Version 1.5.0 adds optional `ListLabels`, bounded Word stylesheet typography,
-literal block backgrounds and a formatting choice for each paste. Use matching
-Core and theme packages for block fills and image upload feedback. `ListLabels`
-is not part of StarterKit: enable the same extension on all collaborative writers
-before storing custom labels. Existing schemas remain unchanged when it is omitted.
-
-The opt-in text contrast and optional translation definitions introduced in 1.4.0
-remain available; the default contrast policy preserves authored colors.
-PasteCleanup, explicit list markers, content diagnostics and coordinated clipboard
-handling were introduced in 1.3.0; Core 1.2.0 lacks those APIs.
+Features that change the document schema are opt-in:
+[image transforms](packages/extension-image/README.md#crop-rotate-and-mirror-images),
+[document notes](packages/core/README.md#editable-document-notes),
+[table layout settings](packages/extension-table/README.md#optional-table-layout-settings)
+and custom [list labels](packages/core/README.md#optional-list-labels). Enable the
+same schema options on every collaborative writer before storing that content.
 
 The migration requirements for content validation and transaction callbacks
 introduced in 1.3.0 still apply. Loading JSON normalizes unsupported heading levels,
@@ -188,6 +149,8 @@ migration. Review the [1.3.0 breaking changes](CHANGELOG.md#breaking) and the
 [Core migration guidance](packages/core/docs/content.md) before upgrading; use
 `onContentDiagnostic` to observe repairs and `normalizeContentAttributes` for
 an explicit migration of a live document.
+
+See the [changelog](CHANGELOG.md) for what each release added and fixed.
 
 ## Packages
 
@@ -214,17 +177,59 @@ an explicit migration of a live document.
 
 The table above lists all 18 current MIT packages in this workspace, including `@domternal/extension-paste-cleanup`, introduced in 1.3.0. npm search may still show `@domternal/extension-block-menu` as a historical, deprecated 0.x entry. It is not an additional current package. Briefly published 1.0.x builds were withdrawn from the registry; import `@domternal/extension-block-controls` directly.
 
-PasteCleanup normalizes pasted HTML, rebuilds lists from explicit Office list metadata, and keeps a bounded set of inherited inline formatting. Reviewed native captures qualify Word 16.113.3 for Mac copied in Safari 26.5.2, Chrome 154 and Firefox 155, and Google Docs web copied in Chrome 153 on macOS. Those captures were replayed through synthetic paste events; the current English regression fixtures are authored derivatives, not new native captures. Google Docs in Safari and Firefox, Word for Windows, Word on the web, LibreOffice and Collabora remain unqualified. See the [support matrix](e2e/native-office-capture/SUPPORT-MATRIX.md) for exact limits. DOCX file import is available separately in [Domternal Pro](https://domternal.dev/v1/pro/import/).
+PasteCleanup normalizes pasted HTML, rebuilds lists from explicit Office list metadata, and keeps a bounded set of inherited inline formatting. Reviewed native captures qualify Word 16.113.3 for Mac copied in Safari 26.5.2, Chrome 154 and Firefox 155, and Google Docs web copied in Chrome 153 on macOS. Those captures were replayed through synthetic paste events; the current English regression fixtures are authored derivatives, not new native captures. Google Docs in Safari and Firefox, Word for Windows, Word on the web, LibreOffice and Collabora remain unqualified. See the [support matrix](e2e/native-office-capture/SUPPORT-MATRIX.md) for exact limits. DOCX file import is available separately in [Domternal Pro](https://domternal.dev/v1/pro/import/), under the [Pro licensing terms](#domternal-pro).
 
 See [Packages & Bundle Size](https://domternal.dev/v1/packages) for a full breakdown of what each package includes and how tree-shaking works.
 
 ## Domternal Pro
 
-[Domternal Pro](https://domternal.dev/pro) adds the collaborative layer on top of these MIT packages, published as `@domternal-pro/*` on the public npm registry under a commercial license: real-time [collaboration](https://domternal.dev/v1/pro/collaboration) with live carets and presence, [comments](https://domternal.dev/v1/pro/comments), [version history](https://domternal.dev/v1/pro/version-history), an [AI assistant](https://domternal.dev/v1/pro/ai), [columns](https://domternal.dev/v1/pro/columns), [Word document import](https://domternal.dev/v1/pro/import), [Word and PDF export](https://domternal.dev/v1/pro/export), and a [self-hosted collaboration server](https://domternal.dev/v1/pro/self-hosting).
+[Domternal Pro](https://domternal.dev/pro/) adds [comments](https://domternal.dev/v1/pro/comments/), [version history](https://domternal.dev/v1/pro/version-history/), real-time [collaboration](https://domternal.dev/v1/pro/collaboration/), [AI](https://domternal.dev/v1/pro/ai/), [columns](https://domternal.dev/v1/pro/columns/), and [Word import](https://domternal.dev/v1/pro/import/) and [export](https://domternal.dev/v1/pro/export/). The nine Pro editor packages install from public npm under the [Domternal Pro License Agreement](https://domternal.dev/license/). Pro 1.x from 1.9.0 needs no license key. Earlier releases keep the terms they shipped with. Future major versions may have different terms. The separate `@domternal-pro/extension-export-fonts` package uses the SIL Open Font License 1.1.
 
-- [Installation and licensing](https://domternal.dev/v1/pro/licensing) - install from npm, evaluate without a key, activate with a Commercial Key
-- [Pricing](https://domternal.dev/pricing) - plans and what each one includes
-- [Support and reporting issues](https://domternal.dev/v1/pro/support) - Pro defects are tracked in this repository through the [Pro bug report](https://github.com/domternal/domternal/issues/new?template=pro_bug_report.yml) template
+The reference [self-hosted collaboration server](https://domternal.dev/v1/pro/self-hosting/) is a separate [MIT repository](https://github.com/domternal/self-hosting).
+
+|                                                                                | MIT editor (`@domternal/*`) | Domternal Pro editor packages (1.x from 1.9.0)                                                                                |
+| ------------------------------------------------------------------------------ | --------------------------- | ------------------------------------------------------------------------------------------------------------------------------ |
+| Organizations with fewer than 50 people and under €1 million in annual revenue | Free                        | Free, production use included                                                                                                  |
+| Organizations with 50 or more people or at least €1 million in annual revenue  | Free                        | Free evaluation. Production requires Team or Enterprise unless a transition period, grace period or written exception applies. |
+| License                                                                        | MIT, open source            | Domternal Pro License Agreement, not open source                                                                               |
+| License key                                                                    | None                        | None                                                                                                                           |
+
+Your application can serve any number of end users. Commercial applications, including SaaS, qualify for the same free tier. You can bundle Pro in the application you distribute to those users. Selling the editor itself or distributing it as a reusable SDK requires separate rights under the [distribution terms](https://domternal.dev/license/#5-scope-and-restrictions).
+
+Organizations assess their own eligibility. Affiliated companies count together. Apply both limits to the same group. Free use without a paid Order requires no registration, routine reports, financial statements or 24-month headcount history. If Domternal has concrete grounds to suspect production use outside the license, it may request a short confirmation under the [verification terms](https://domternal.dev/license/#12-verification).
+
+If an eligible organization reaches either limit while using Pro under License 2.0, free production continues through the 90th day after crossing. Reaching the other limit does not restart the transition. A new transition requires at least 180 consecutive days below both limits immediately before crossing again. If a change of control or business transfer triggers a crossing, check the earliest transition started in the preceding 180 days by your organization, a current affiliate (even before affiliation) or the predecessor for that business. Only the time remaining, including any valid extension, carries over.
+
+An organization already at or above either limit when it first uses Pro under License 2.0 gets no initial transition, even if it used an earlier release under License 1.0. It needs a subscription before production use unless an exception applies. First use includes evaluation of any Pro package under License 2.0. Upgrades never reset that date.
+
+Once a Section 16(b) assignment takes effect, a successor already Large on first use may continue the same covered production use only for the predecessor’s remaining transition, including any valid extension for a timely request. Earlier Section 3(d) deadlines still apply. The assignment neither restarts the period nor covers unrelated use.
+
+A complete written Order request received by the original deadline can protect use pending acceptance for up to 30 additional UTC days under Section 3(b). The [license guide](https://domternal.dev/license-explained/) covers repeat crossings and renewal grace.
+
+Use euros for annual revenue even when paying in USD. Use each current group member’s separate accounts in its functional currency or, if none, the currency of its regular books. Count worldwide gross revenue from ordinary activities, including operating grants even when offset against expenses. Deduct returns, discounts, taxes collected for others and sales between current members only once, including sales before acquisition. Exclude genuine equity funding, borrowed principal and unrestricted gifts without consideration.
+
+When acquiring a continuing business or independently operating division, count its applicable predecessor revenue once. Exclude sales in both directions with the buyer’s current group, even before transfer. Use the predecessor’s functional currency or, if none, its books’ currency. Convert non-euro revenue once at the historical average rate for the pre-transfer portion included, even before the buyer existed.
+
+Use each member’s latest completed financial year from the UTC day after it closes. Use full years as reported, including leap and regular 52- or 53-week years. Otherwise multiply by 365 and divide by actual days, subject to the exception below.
+
+If no year has closed or the only completed year had fewer than 90 days, estimate the next 12 months in good faith. Set the estimate and exchange rate on first use or entry into the group, on the first UTC day after each calendar quarter and on material changes in outlook. Apply the actual revenue minimum as soon as known or reasonably apparent. Use the preceding 12 months or the period since formation if shorter, including the full 12 months of a continuing business even if it predates the buyer. A reasonable good-faith estimate protects earlier use, but errors can result in fees for uncovered production use. See [Section 1](https://domternal.dev/license/#1-definitions) for conversion, acquisitions and corrections.
+
+For headcount, count each qualifying person once across the group. This includes employees, owners, partners, directors and officers who work in the business, and contractors engaged for 20 hours a week or more or who worked at least 260 hours for the group in the past three months.
+
+Count staff a provider supplies to work under the group’s direction or assigns exclusively to the group for at least 20 hours a week. This staffing rule excludes personnel who independently deliver a defined application under the provider’s direction. A contractor responsible for delivering a defined result independently is excluded even if the hours test is met, subject to the staffing rule. Invoicing through a company alone changes nothing. Count developer places separately. See the [definitions and exclusions](https://domternal.dev/license/#1-definitions) and the [rules for client work](https://domternal.dev/license/#3-crossing-the-threshold).
+
+- [Installation and licensing](https://domternal.dev/v1/pro/licensing/) - install from public npm; no license key, account or registration
+- [Pricing](https://domternal.dev/pricing/) - compare Team and Enterprise subscription options
+- [Compare packages](https://domternal.dev/free-vs-pro/) and [License explained](https://domternal.dev/license-explained/) - what the MIT editor and Domternal Pro each include, and which terms apply to you
+- [Domternal playground](https://domternal.dev/pro/playground/) for live document workflow examples
+- [Support and reporting issues](https://domternal.dev/v1/pro/support/) - Pro defects are tracked in this repository through the [Pro bug report](https://github.com/domternal/domternal/issues/new?template=pro_bug_report.yml) template
+
+## Support and services
+
+- Report bugs in the MIT packages and in Domternal Pro through the [issue forms](https://github.com/domternal/domternal/issues/new/choose). Public issues have no response target.
+- If a bug requires a private example, remove personal data, passwords and other secrets before emailing [support@domternal.dev](mailto:support@domternal.dev). Never send health or other sensitive data. See [bug reports by email](https://domternal.dev/privacy/#bug-reports). Free use of Pro includes no individual support. Team email support aims to provide a first substantive response within one business day. This target carries no guarantee. An Enterprise order sets its own support terms.
+- Report security vulnerabilities privately, as described in [SECURITY.md](SECURITY.md).
+- For paid engineering work, [plan an integration](https://domternal.dev/services/?need=integration#enquiry) or [discuss a custom feature](https://domternal.dev/services/?need=custom#enquiry). This work is separate from licensing and support.
 
 ## Documentation
 
@@ -246,8 +251,10 @@ pnpm lint       # Run linter
 pnpm typecheck  # Type check
 ```
 
-Requires Node.js >= 22 and pnpm >= 10.
+Requires Node.js >= 22 and pnpm 10 (10.34.4 or later, below 11). Run `corepack enable` to use the pinned version. If your Node installation omits Corepack, including on Node 25 and later, [install Corepack](https://github.com/nodejs/corepack#manual-installs) first.
 
 ## License
 
 The source code is available under the [MIT License](LICENSE). Use of the Domternal name and logo is governed by the [Trademark Usage Policy](TRADEMARKS.md).
+
+The [Pro editor packages](#domternal-pro) are published separately under the Domternal Pro License Agreement. Their companion font package, `@domternal-pro/extension-export-fonts`, is licensed under OFL-1.1.

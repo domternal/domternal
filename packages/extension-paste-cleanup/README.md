@@ -5,7 +5,7 @@
 
 Clean clipboard HTML before it enters a [Domternal](https://domternal.dev) editor. Keep supported source formatting or adapt it to your editor's theme, with notices when content is removed or a paste is blocked.
 
-Part of **Domternal Free**, introduced in **1.3.0**. Add it explicitly alongside StarterKit; it works with Vanilla, React, Vue and Angular editors. It handles clipboard HTML, including supported Word and Google Docs shapes. It does not import DOCX files or promise full source-document fidelity. DOCX file import is available separately in [Domternal Pro](https://domternal.dev/v1/pro/import/).
+Part of **Domternal Free**, introduced in **1.3.0**. Add it explicitly alongside StarterKit; it works with Vanilla, React, Vue and Angular editors. It handles clipboard HTML, including supported Word and Google Docs shapes. It does not import DOCX files or promise full source-document fidelity. DOCX file import is available separately in [Domternal Pro](https://domternal.dev/v1/pro/import/). Production use of Pro 1.x from 1.9.0 is free for organizations with fewer than 50 people and under €1 million in annual revenue. Affiliated companies count together. Evaluation is free for everyone. At or above either limit, production use requires a subscription unless a transition period, grace period or written exception applies under the [License Agreement](https://domternal.dev/license/). Earlier releases keep their original terms. Future major versions may have different terms.
 
 [Documentation](https://domternal.dev/v1/extensions/paste-cleanup/) · [Source](https://github.com/domternal/domternal/tree/main/packages/extension-paste-cleanup/src) · [Support matrix](https://github.com/domternal/domternal/blob/main/e2e/native-office-capture/SUPPORT-MATRIX.md)
 
@@ -97,7 +97,7 @@ PasteCleanup.configure({
 The choice stays fixed during asynchronous image preparation, and both result callbacks
 report that choice. Returning `undefined`, throwing, or returning an invalid asynchronous
 value keeps the configured default. Drops and standalone normalization use `formatting`.
-The [Vanilla demo](https://github.com/domternal/domternal/tree/main/apps/demo-vanilla) includes this application-owned control.
+The [Vanilla demo](https://github.com/domternal/domternal/tree/main/apps/demo-vanilla) includes this application-owned control. Try a clipboard selection from Word or Google Docs in the [full editor example](https://domternal.dev/playground/?preset=full).
 
 Bare rows and cells inside an HTML clipboard fragment are rebuilt as tables when the receiving editor supports them. Visible text between separate row groups stays between separate tables in source order. Orphan column tags cannot consume following text, and authored complete or nested tables keep their structure. Fragment recovery uses the normal input, node, depth and cell limits; warning offsets still refer to the original clipboard HTML.
 

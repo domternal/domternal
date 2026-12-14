@@ -1,7 +1,7 @@
 {
   "name": "@domternal/extension-mention",
   "version": "1.8.2",
-  "description": "Mention extension for Domternal editor",
+  "description": "MIT-licensed @mention autocomplete for the Domternal rich text editor, with multiple triggers and async suggestions",
   "author": "https://github.com/ThomasNowHere",
   "license": "MIT",
   "type": "module",

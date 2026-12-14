@@ -8,7 +8,7 @@ Editable tables for [Domternal](https://domternal.dev), built on
 columns, cell styling, selection and keyboard navigation. The built-in table
 view supplies row/column handles and a cell toolbar.
 
-[Documentation](https://domternal.dev/v1/nodes/table/) · [Examples](https://domternal.dev/examples)
+[Documentation](https://domternal.dev/v1/nodes/table/) · [Try tables](https://domternal.dev/playground/?preset=full)
 
 ## Install
 
