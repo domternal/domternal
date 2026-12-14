@@ -124,8 +124,8 @@ export interface DomternalEditorOptions {
  *
  * **Events dispatched** (CustomEvent, `detail` shape in brackets):
  * - `create` - `{ editor: Editor }` - emitted once after Editor instantiation
- * - `update` - `{ editor: Editor }` - emitted on every content change
- * - `selectionchange` - `{ editor: Editor }` - emitted on selection-only updates
+ * - `update` carries `{ editor: Editor }` for document changes unless updates are suppressed
+ * - `selectionchange` carries `{ editor: Editor }` when the selection changes
  * - `focus` - `{ editor: Editor; event: FocusEvent }`
  * - `blur` - `{ editor: Editor; event: FocusEvent }`
  * - `destroy` - `null` - emitted just before destroy completes
@@ -240,8 +240,8 @@ export class DomternalEditor extends EventTarget {
   // === Mutators ===
 
   /**
-   * Replace editor content. Does NOT emit `update` event by default
-   * (mirrors `Editor.setContent` behavior); pass `emitUpdate=true` to fire.
+   * Replace content without emitting `update` by default. Pass `true` to emit it.
+   * The underlying `Editor.setContent` emits updates by default.
    *
    * No-op if the wrapper has been destroyed.
    */

@@ -8,24 +8,24 @@ Inline mentions for the [Domternal](https://domternal.dev) editor. Connect `@` u
 mention's `id`, `label`, and `type`, supports synchronous and asynchronous search,
 and includes a DOM dropdown renderer you can replace with your own UI.
 
-[Documentation](https://domternal.dev/v1/nodes/mention/) · [Build a mention field in Vue](https://domternal.dev/tutorials/build-a-comment-box-with-mentions-in-vue/)
+[Documentation](https://domternal.dev/v1/nodes/mention/) · [Build a mention field in Vue](https://domternal.dev/tutorials/build-a-comment-box-with-mentions-in-vue/) · [Source](https://github.com/domternal/domternal/tree/main/packages/extension-mention/src)
 
 ## Install
 
-The package declares Node.js 22 or later for tooling.
+Use Node.js 22 or later for tooling.
 
 ```bash
 pnpm add @domternal/core @domternal/pm @domternal/extension-mention @domternal/theme
 ```
 
 Requires `@domternal/core` and `@domternal/pm` `>=1.8.0 <2.0.0`.
-Use version 1.8.2 for all installed Domternal Free packages.
+Use version 1.8.3 for all installed Domternal Free packages.
 The theme styles mentions and the suggestion dropdown; custom styles are also supported.
 
 ## Quick start
 
-Add a host, then run the TypeScript after it is mounted in a browser app that
-supports CSS imports:
+Add the mount element to your page. Run the TypeScript example after the element
+exists, using a bundler that supports CSS imports.
 
 ```html
 <div class="dm-editor"><div id="editor"></div></div>
@@ -76,7 +76,7 @@ import type { MentionStorage } from '@domternal/extension-mention';
 editor.chain().focus().insertMention({ id: '1', label: 'Alice', type: 'user' }).run();
 editor.commands.deleteMention('1');
 
-const mentionStorage = editor.storage.mention as MentionStorage;
+const mentionStorage = editor.storage['mention'] as MentionStorage;
 const mentions = mentionStorage.findMentions();
 ```
 
@@ -114,3 +114,7 @@ examples, async providers, rendering, and the exported headless plugin helpers.
 See the [localization guide](https://domternal.dev/v1/guides/i18n/) for combining
 catalogs. Missing messages fall back to English; provider-supplied names and labels
 remain unchanged.
+
+## License
+
+[MIT](https://github.com/domternal/domternal/blob/main/LICENSE).

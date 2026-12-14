@@ -8,20 +8,22 @@ Shared ProseMirror dependencies for [Domternal](https://domternal.dev). Each
 including its TypeScript types. Domternal packages use these entry points to share
 the same ProseMirror classes and plugins.
 
+[Documentation](https://domternal.dev/v1/guides/single-prosemirror-copy/) · [Entry points](#entry-points) · [Source](https://github.com/domternal/domternal/tree/main/packages/pm/src)
+
 ## Install
 
 `@domternal/core` already depends on this package. Add it directly when your own
 code imports from `@domternal/pm/*`, or when an extension's peer dependencies
-require it:
+require it.
 
 ```bash
 pnpm add @domternal/pm
 ```
 
-The package declares Node.js 22 or later for tooling and has no peer dependencies.
-Use version 1.8.2 for all installed Domternal Free packages. Free 1.8.x extensions
+Use Node.js 22 or later for tooling. This package has no peer dependencies.
+Use version 1.8.3 for all installed Domternal Free packages. Free 1.8.x extensions
 require `@domternal/core` and `@domternal/pm` peers in `>=1.8.0 <2.0.0`.
-Core 1.8.2 requires PM `>=1.8.2 <2.0.0` at runtime.
+Core 1.8.3 requires PM `>=1.8.3 <2.0.0` at runtime.
 
 ## Usage
 
@@ -43,12 +45,12 @@ export const documentChangeLogger = new Plugin({
 ```
 
 Register a plugin through an extension's `addProseMirrorPlugins()` hook or
-`editor.registerPlugin()`. See [custom extensions](https://domternal.dev/v1/guides/configuration/#add-prosemirror-plugins)
+`editor.registerPlugin(documentChangeLogger)`. See [custom extensions](https://domternal.dev/v1/guides/configuration/#add-prosemirror-plugins)
 and [dynamic plugins](https://domternal.dev/v1/guides/editor-api/#dynamic-plugin-management).
 
 ## Entry points
 
-Every subpath supports ESM, CommonJS, and TypeScript:
+Every subpath supports ESM, CommonJS and TypeScript.
 
 | Import | Re-exports |
 | --- | --- |
@@ -75,3 +77,7 @@ Other dependencies and linked workspaces can still introduce duplicates.
 The [single-copy guide](https://domternal.dev/v1/guides/single-prosemirror-copy/)
 explains runtime diagnostics and the package-manager and bundler fixes, including
 collaboration integrations.
+
+## License
+
+[MIT](https://github.com/domternal/domternal/blob/main/LICENSE).

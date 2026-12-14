@@ -39,31 +39,40 @@ import type {
   ClipboardResolverAdapter, ClipboardAssetRecoveryReport,
 } from '@domternal/extension-paste-cleanup';
 
-declare const assetStore: ClipboardResolverAdapter;
-declare const recordAssetRecovery: (report: ClipboardAssetRecoveryReport) => void;
-
-PasteCleanup.configure({
-  imageAssets: {
-    mode: 'resolver',
-    resolver: assetStore,
-    sourcePolicy: { allowedOrigins: ['https://images.example.com'] },
-    onRecovery: recordAssetRecovery,
-    // Add match(context) for explicit references in mixed source HTML.
-  },
-});
+export function createImageCleanup(
+  assetStore: ClipboardResolverAdapter,
+  recordAssetRecovery: (report: ClipboardAssetRecoveryReport) => void,
+) {
+  return PasteCleanup.configure({
+    allowDataImages: true,
+    imageAssets: {
+      mode: 'resolver',
+      resolver: assetStore,
+      sourcePolicy: { allowedOrigins: ['https://images.example.com'] },
+      onRecovery: recordAssetRecovery,
+      // Add match(context) for explicit file references in mixed HTML.
+    },
+  });
+}
 ```
+
+Replace the example origin with your image host. Pass your adapter and recovery
+callback to `createImageCleanup` and add the returned extension to the editor's
+`extensions` alongside `Image.configure({ allowBase64: false })` to store
+supported inline images through the adapter.
 
 ## Allowed source URLs
 
-`sourcePolicy.allowedOrigins` is a required declaration of exact HTTP(S) origins.
-It allows at most 32 entries, 2,048 UTF-16 units per entry and 8,192 in total.
+`sourcePolicy.allowedOrigins` requires 1 to 32 exact HTTP(S) origins.
+Each entry can use up to 2,048 UTF-16 units, with 8,192 units in total.
 Origins can have a trailing slash but cannot contain paths, credentials, queries,
 fragments or wildcards. Normalization handles host casing, default ports and
 international domain names. Subdomains and different ports are separate origins.
 HTTP requires an explicit entry, for example for local development. Resolver
-URLs are limited to 8,192 units each; temporary, relative, credential-bearing,
-local-file and executable references are refused before insertion. These checks
-do not certify a server's durability or the bytes it later serves.
+URLs are limited to 8,192 units each. Relative URLs, credentials and schemes
+such as `blob:`, `file:` and `javascript:` are rejected. An expiring HTTPS URL
+on an allowed origin can pass these checks. Return a durable URL and ensure
+your application keeps the image available when the document is reopened.
 
 ## Adapter methods and resource registration
 

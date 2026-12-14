@@ -4,12 +4,12 @@
  * The transform is the only code between a working tree and npm, and npm is a
  * place nothing can be taken back from: a wrong compatibility range or a dangling export
  * condition is public the moment it lands. So its behaviour is pinned here on
- * hand-written manifests rather than only on the seventeen real ones, which all
+ * hand-written manifests rather than only on the real workspace manifests, which all
  * happen to be correct and would therefore prove nothing about the failures.
  */
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import semver from 'semver';
@@ -20,6 +20,7 @@ import {
   lockstepViolations,
   packageFailures,
   peerRangeFailures,
+  proReferenceFailures,
   publicMetadataFailures,
   publicContext7Failures,
   publicReadmeFailures,
@@ -144,25 +145,24 @@ test('the math package describes its optional KaTeX adapter', () => {
   ]);
 });
 
-test('MIT package READMEs that describe Pro production rights require both free limits', () => {
-  for (const { directory, manifest } of discoverPublishablePackages()) {
-    const readme = readFileSync(join(directory, 'README.md'), 'utf8');
-    if (!readme.includes('Production use of Pro')) continue;
-    for (const claim of [
-      'fewer than 50 people and under €1 million in annual revenue',
-      'Affiliated companies count together.',
-      'At or above either limit, production use requires a subscription unless',
-    ]) {
-      assert.ok(readme.includes(claim), `${manifest.name} README is missing "${claim}"`);
-    }
+test('Pro issue forms and package summaries link to current terms without repeating thresholds', () => {
+  const links =
+    '[agreement](https://domternal.dev/license/) and [guide](https://domternal.dev/license-explained/)';
+  const check = (text) => proReferenceFailures('pro_bug_report.yml', text);
+  assert.deepEqual(check('Reduce the reproduction to synthetic content. ' + links), []);
+  for (const claim of [
+    'From Pro 1.9.0, production use is free for organizations with fewer than 100 people.',
+    'At 50 employees, contact sales.',
+    'Production use of Pro 1.x is free for everyone.',
+    'Under €1 million in annual revenue.',
+    'Free for fewer than 50\n  people.',
+  ]) {
+    assert.match(check(links + ' ' + claim)[0], /repeating thresholds/);
+  }
+  for (const slug of ['license', 'license-explained']) {
+    assert.match(check(links.replace('/' + slug + '/', '/obsolete/'))[0], /missing link/);
   }
 });
-
-const transferExamples = [
-  'An organization already at or above either limit when it first uses Pro under License 2.0 gets no initial transition.',
-  'When acquiring a continuing business or independently operating division, count its applicable predecessor revenue once. Exclude sales in both directions with the buyer’s current group, even before transfer. Use the predecessor’s functional currency or, if none, its books’ currency. Convert non-euro revenue once at the historical average rate for the pre-transfer portion included, even before the buyer existed.',
-  'Once a Section 16(b) assignment takes effect, a successor already Large on first use may continue the same covered production use only for the predecessor’s remaining transition, including any valid extension for a timely request. Earlier Section 3(d) deadlines still apply. The assignment neither restarts the period nor covers unrelated use.',
-];
 
 test('the public README inventory follows discovered packages and distinguishes JavaScript from CSS', () => {
   const packages = [
@@ -177,7 +177,7 @@ JavaScript exports are tree-shakeable; the optional theme ships as one complete 
 **17,000+ automated test executions**
 **150+ CSS custom properties**
 
-The Pro 1.x packages from 1.9.0 are free for production use by organizations with fewer than 50 people and under €1 million in annual revenue. Earlier releases keep the terms they shipped with. Future major versions may have different terms.
+[Explore Pro](#domternal-pro)
 
 ## Packages
 
@@ -191,21 +191,15 @@ The table above lists all 3 current MIT packages.
 
 ## Domternal Pro
 
+| Organization | MIT packages | Pro 1.x from 1.9.0 |
+| --- | --- | --- |
 | Organizations with fewer than 50 people and under €1 million in annual revenue | Free | Free, production use included |
 | Organizations with 50 or more people or at least €1 million in annual revenue | Free | Free evaluation. Production requires Team or Enterprise unless a transition period, grace period or written exception applies. |
 
-Your application can serve any number of end users.
-
-Free use without a paid Order requires no registration, routine reports, financial statements or 24-month headcount history. A confirmation may be requested on concrete grounds to suspect production use outside the license.
-
-The count includes contractors engaged for 20 hours a week or more or who worked at least 260 hours for the group in the past three months. Affiliated companies count together.
-Use euros for annual revenue even when paying in USD. If no year has closed or the only completed year had fewer than 90 days, estimate the next 12 months in good faith.
-Set the estimate and exchange rate on first use or entry into the group, on the first UTC day after each calendar quarter and on material changes in outlook.
-If a change of control or business transfer triggers a crossing, check the earliest transition started in the preceding 180 days.
-Reaching the other limit does not restart the transition. A new transition requires at least 180 consecutive days below both limits immediately before crossing again.
-${transferExamples.join('\n')}
-This staffing rule excludes personnel who independently deliver a defined application under the provider’s direction.
-Invoicing through a company alone changes nothing.
+Your application can serve any number of end users. Affiliated companies count together.
+If the client determines what the application does or you build it solely for them, assess the client's group.
+Earlier releases keep the terms they shipped with. Future major versions may have different terms.
+[Agreement](https://domternal.dev/license/) · [Guide](https://domternal.dev/license-explained/#headcount) · [Client work](https://domternal.dev/license/#section-3-e) · [Calculator](https://domternal.dev/pricing/#eligibility)
 `;
   assert.deepEqual(publicReadmeFailures(readme, packages), []);
   assert.match(
@@ -242,7 +236,8 @@ Invoicing through a company alone changes nothing.
   }
   for (const [original, incorrect] of [
     ['Future major versions may have different terms.', ''],
-    ['free for production use by organizations', 'available for production use by organizations'],
+    ['#domternal-pro', '#wrong-section'],
+    ["assess the client's group", "assess the agency's group"],
     ['| Organizations with fewer than 50', '| Organizations with 50 or fewer'],
     ['50 or more', 'more than 50'],
     ['and under €1 million', 'or under €1 million'],
@@ -250,56 +245,22 @@ Invoicing through a company alone changes nothing.
     ['or at least €1 million', 'and at least €1 million'],
     ['at least €1 million', 'over €1 million'],
     ['any number of end users', 'up to 100 end users'],
-    ['Use euros for annual revenue', 'Use dollars for annual revenue'],
-    ['fewer than 90 days', '90 days or fewer'],
-    ['after each calendar quarter', 'after each calendar year'],
-    ['the earliest transition', 'the latest transition'],
-    ['both directions', 'one direction'],
-    ['predecessor’s functional currency', 'buyer’s functional currency'],
-    ['pre-transfer portion included', 'full year'],
-    ['a Section 16(b) assignment takes effect', 'an acquisition is announced'],
-    ['the same covered production use', 'any production use'],
-    ['remaining transition', 'new transition'],
-    ['Earlier Section 3(d) deadlines still apply.', ''],
     [
       'Production requires Team or Enterprise unless a transition period, grace period or written exception applies.',
       'Production always requires a subscription.',
     ],
-    ['20 hours a week', '21 hours a week'],
-    ['first uses Pro under License 2.0', 'first uses Pro'],
-    ['does not restart', 'restarts'],
-    ['below both limits', 'below either limit'],
-    ['This staffing rule excludes personnel', 'This staffing rule includes personnel'],
-    ['independently deliver', 'deliver'],
-    ['Invoicing through a company alone changes nothing.', ''],
     ['grace period or written exception', 'grace period'],
-    ['260 hours', '300 hours'],
-    ['past three months', 'past six months'],
-    [
-      'requires no registration, routine reports, financial statements or 24-month headcount history',
-      'requires 24-month headcount records',
-    ],
-    ['concrete grounds to suspect production use outside the license', 'a routine annual check'],
+    ['https://domternal.dev/license/)', 'https://domternal.dev/terms/)'],
+    ['license-explained/#headcount', 'license-explained/#wrong-section'],
+    ['#section-3-e', '#section-3-b'],
+    ['#eligibility', '#request'],
+    ['1.9.0', '1.8.0'],
   ]) {
     assert.ok(
       publicReadmeFailures(readme.replace(original, incorrect), packages).length > 0,
       incorrect
     );
   }
-  // The agreement counts contractors using the hours tests.
-  assert.deepEqual(
-    publicReadmeFailures(
-      readme.replace(
-        'includes contractors engaged for 20 hours a week or more',
-        'and contractors who work mainly for it'
-      ),
-      packages
-    ),
-    [
-      'README: Pro eligibility rule no longer states "contractors engaged for 20 hours a week or more"',
-      'README: Pro headcount rule still counts contractors who work "mainly for" the organization',
-    ]
-  );
   assert.deepEqual(
     publicReadmeFailures(readme.replace(' Affiliated companies count together.', ''), packages),
     ['README: Pro eligibility rule no longer states "Affiliated companies count together."']
@@ -320,9 +281,10 @@ test('Context7 keeps framework, package, source, licensing and deployment facts 
       'Domternal Free is the current set of 17 MIT-licensed @domternal packages. Domternal Pro is a separate suite distributed through public npm with a private source repository. It is not open source. Pro 1.x from 1.9.0 is free for organizations with fewer than 50 people and under €1 million in annual revenue. Earlier releases keep the terms they shipped with. Future major versions may have different terms.',
       'Organizations with 50 or more people or at least €1 million in annual revenue may evaluate Pro for free. Production requires Team or Enterprise unless a transition period, grace period or written exception applies.',
       'Your application can serve any number of end users.',
-      ...transferExamples,
+      'Affiliated companies count together.',
+      "If the client determines what the application does or you build it solely for them, assess the client's group. See https://domternal.dev/license/#section-3-e.",
+      'See https://domternal.dev/license/#1-definitions and https://domternal.dev/license/#3-crossing-the-threshold.',
       'The separate @domternal-pro/extension-export-fonts package uses OFL-1.1.',
-      'Free use without a paid Order requires no registration, routine reports, financial statements or 24-month headcount history. A confirmation may be requested on concrete grounds to suspect unlicensed production use.',
       migration,
       'Pro licensing sends no activation requests, license telemetry or usage metrics to Domternal.',
       'In the public Domternal playground, running an AI command can send your instruction and document content through a Domternal-operated proxy.',
@@ -373,10 +335,11 @@ test('Context7 keeps framework, package, source, licensing and deployment facts 
     ['or at least €1 million', 'and at least €1 million'],
     ['at least €1 million', 'over €1 million'],
     ['OFL-1.1', 'Domternal Pro License Agreement'],
-    ['no initial transition', 'a new transition'],
-    ['even before transfer', 'only after transfer'],
-    ['historical average', 'latest rate'],
-    ['nor covers unrelated use', 'and covers unrelated use'],
+    ['Affiliated companies count together.', 'Affiliated companies count separately.'],
+    ["assess the client's group", "assess the agency's group"],
+    ['#1-definitions', '#other-section'],
+    ['#3-crossing-the-threshold', '#other-section'],
+    ['#section-3-e', '#section-3-b'],
     ['grace period or written exception', 'grace period'],
     [
       'Pro licensing sends no activation requests, license telemetry or usage metrics to Domternal.',
@@ -387,8 +350,6 @@ test('Context7 keeps framework, package, source, licensing and deployment facts 
       'The public AI demo processes document content entirely in the browser.',
     ],
     ['any number of end users', 'up to 100 end users'],
-    ['requires no registration', 'requires registration'],
-    ['concrete grounds to suspect unlicensed production use', 'a routine annual check'],
   ]) {
     const rules = config.rules.map((rule) => rule.replace(original, incorrect));
     assert.ok(publicContext7Failures({ ...config, rules }, packages).length > 0, incorrect);

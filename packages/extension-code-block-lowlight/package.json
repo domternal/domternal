@@ -1,6 +1,6 @@
 {
   "name": "@domternal/extension-code-block-lowlight",
-  "version": "1.8.2",
+  "version": "1.8.3",
   "description": "MIT-licensed syntax-highlighted code blocks for the Domternal rich text editor, powered by lowlight",
   "author": "https://github.com/ThomasNowHere",
   "license": "MIT",

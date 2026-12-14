@@ -157,15 +157,17 @@ paragraphs without an extra empty paragraph. The wrapper consumes `maxNodes` and
 Content before the first block stays as written and can join the paragraph at
 the caret.
 
-Table parts that start the pasted HTML without a table around them, such as
-bare rows, bare cells, or rows after a caption or column group, are parsed
-again as a table's content and put in a table, as a browser and ProseMirror's
-own clipboard parse read them. Their cells stay cells instead of running
-together, and they paste into a paragraph or cell by cell into a table. In an editor without tables they paste
-their texts instead of being refused as a table. The table counts toward
-`maxTableCells`, `maxNodes` and `maxDepth`. Content after the parts, such as a
-paragraph, stays after the table, instead of being dropped by clipboard parsing.
-Table parts after other content are left as the HTML parser reads them.
+Cleanup reconstructs a table when the HTML starts with bare rows or cells,
+including rows after a caption or column group. The same applies at the start
+of a recognized `StartFragment` / `EndFragment` selection, even if the clipboard
+envelope contains a paragraph before the selection. Without those markers,
+bare rows after a paragraph follow ordinary HTML parsing and can lose their
+cell boundaries.
+
+The reconstructed table can paste into a paragraph or cell by cell into an
+existing table. Editors without table support receive the text. Subsequent
+content stays after the table. The table counts toward `maxTableCells`,
+`maxNodes` and `maxDepth`.
 
 ## Destination checks
 

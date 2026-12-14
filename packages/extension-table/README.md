@@ -8,17 +8,17 @@ Editable tables for [Domternal](https://domternal.dev), built on
 columns, cell styling, selection and keyboard navigation. The built-in table
 view supplies row/column handles and a cell toolbar.
 
-[Documentation](https://domternal.dev/v1/nodes/table/) · [Try tables](https://domternal.dev/playground/?preset=full)
+[Documentation](https://domternal.dev/v1/nodes/table/) · [Try tables](https://domternal.dev/playground/?preset=full) · [Source](https://github.com/domternal/domternal/tree/main/packages/extension-table/src)
 
 ## Install
 
-The package declares Node.js 22 or later for tooling.
+Use Node.js 22 or later for tooling.
 
 ```bash
 pnpm add @domternal/core @domternal/pm @domternal/extension-table @domternal/theme
 ```
 
-Core and pm are peers with the range `>=1.8.0 <2.0.0`. Use version 1.8.2 for all
+Core and pm are peers with the range `>=1.8.0 <2.0.0`. Use version 1.8.3 for all
 installed Domternal Free packages. The example uses the optional theme for table
 layout and UI; you can supply your own styles instead.
 
@@ -91,6 +91,7 @@ editor.commands.setCellAttribute('textAlign', 'center');
 | Toggle headers | `toggleHeaderRow`, `toggleHeaderColumn`, `toggleHeaderCell` |
 | Select or navigate cells | `setCellSelection`, `goToNextCell`, `goToPreviousCell` |
 | Style cells | `setCellAttribute` |
+| Repair table structure | `fixTables` |
 
 Merge requires a compatible cell selection. Commands return `false` when the
 current selection or table does not support the operation. Use `editor.can()`
@@ -103,16 +104,25 @@ pressing Backspace or Delete removes the table.
 
 ## Optional table layout settings
 
-Free 1.6.0 adds opt-in `TableLayout`. Add it beside `Table` to store explicit row
-heights, cell padding/borders and page-break preferences. Without it, the existing
-table schema is unchanged.
-Enable it on every collaborative writer before storing these attributes.
+Since Free 1.6.0, you can register `TableLayout` alongside `Table` to store row
+heights, cell padding, borders and page-break preferences. The default table
+schema stays unchanged. Enable the extension on every collaborative writer
+before storing these attributes.
+
+Use the same HTML host as in the quick start and replace the initialization
+code with this example. Inserting a table puts the selection in its first cell.
 
 ```ts
+import { Editor, StarterKit } from '@domternal/core';
 import { Table, TableLayout } from '@domternal/extension-table';
+import '@domternal/theme';
 
-const extensions = [StarterKit, Table, TableLayout];
+const editor = new Editor({
+  element: document.getElementById('editor')!,
+  extensions: [StarterKit, Table, TableLayout],
+});
 
+editor.commands.insertTable({ rows: 3, cols: 3, withHeaderRow: true });
 editor.commands.setTableLayout({ breakBefore: 'page' });
 editor.commands.setTableRowLayout({ height: 48, heightRule: 'atLeast', allowSplit: false });
 editor.commands.setTableCellLayout({
@@ -144,6 +154,8 @@ That implementation uses native Word settings and bounded PDF approximations.
 With `allowSplit: false`, its PDF output keeps a body row together only after it
 fits a fresh page with its repeated headers and final fonts. Oversized or
 unmeasurable rows remain splittable with a warning, preserving their content.
+See the [Pro licensing guide](https://domternal.dev/license-explained/) and
+[License Agreement](https://domternal.dev/license/) for terms covering Pro Export.
 
 ## Content and paste
 

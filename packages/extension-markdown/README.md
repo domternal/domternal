@@ -11,7 +11,7 @@ Part of **Domternal Free**, MIT licensed. Supports headings, lists and task list
 
 ## Install
 
-The package declares Node.js 22 or later for tooling.
+Use Node.js 22 or later for tooling.
 
 For a new editor:
 
@@ -19,18 +19,18 @@ For a new editor:
 pnpm add @domternal/core @domternal/pm @domternal/theme @domternal/extension-markdown
 ```
 
-For an existing editor, add `@domternal/extension-markdown`. It requires `@domternal/core` and `@domternal/pm` peers in `>=1.8.0 <2.0.0`. Use version 1.8.2 for all installed Domternal Free packages.
+For an existing editor, add `@domternal/extension-markdown`. It requires `@domternal/core` and `@domternal/pm` peers in `>=1.8.0 <2.0.0`. Use version 1.8.3 for all installed Domternal Free packages.
 
 ## Quick start
 
-Add the editor and export button to your page:
+Add the editor and export button to your page.
 
 ```html
 <div id="editor" class="dm-editor"></div>
 <button id="export-markdown" type="button">Export Markdown</button>
 ```
 
-Initialize the editor in your application's browser entry point:
+Initialize the editor in your application's browser entry point.
 
 ```ts
 import { Editor, StarterKit } from '@domternal/core';

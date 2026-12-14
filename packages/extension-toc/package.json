@@ -1,6 +1,6 @@
 {
   "name": "@domternal/extension-toc",
-  "version": "1.8.2",
+  "version": "1.8.3",
   "description": "MIT-licensed Notion-style table of contents for the Domternal rich text editor: a floating outline and an inline /toc block",
   "author": "https://github.com/ThomasNowHere",
   "license": "MIT",

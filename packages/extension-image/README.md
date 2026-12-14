@@ -8,17 +8,17 @@ text wrapping, alt text and file paste/drop support. Store files through your ow
 upload handler or embed them as data URLs. Images are block nodes by default;
 inline images are optional.
 
-[Documentation](https://domternal.dev/v1/nodes/image/) · [Try images](https://domternal.dev/playground/?preset=full)
+[Documentation](https://domternal.dev/v1/nodes/image/) · [Try images](https://domternal.dev/playground/?preset=full) · [Source](https://github.com/domternal/domternal/tree/main/packages/extension-image/src)
 
 ## Install
 
-The package declares Node.js 22 or later for tooling.
+Use Node.js 22 or later for tooling.
 
 ```bash
 pnpm add @domternal/core @domternal/pm @domternal/extension-image @domternal/theme
 ```
 
-Core and pm are peers with the range `>=1.8.0 <2.0.0`. Use version 1.8.2 for all
+Core and pm are peers with the range `>=1.8.0 <2.0.0`. Use version 1.8.3 for all
 installed Domternal Free packages. The optional theme provides the resize handles,
 placement styles and upload indicator; supply equivalent CSS if you omit it. Exported HTML includes
 placement styles independently of the theme.

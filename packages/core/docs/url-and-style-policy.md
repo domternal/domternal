@@ -49,10 +49,17 @@ isValidUrl('https://example.com/');          // true
   in a path, query or fragment stays allowed: without a `;` HTML reads only the legacy Latin-1
   names, none of which spells a `:`, `/` or `\`.
 
-The options are `protocols` (default `['http:', 'https:']`, compared in lower case with or
-without the colon; `'any'` allows every scheme except `file:`), `allowRelative` (`/path`,
-`./page`, `../page`, `page.html`, `?query`, `#fragment`; a colon in the first segment is refused),
-`allowNetworkPath` and `allowDataImages`, the last two meant for image sources.
+`protocols` defaults to `['http:', 'https:']`. Scheme names are case-insensitive
+and may include a trailing colon. The value `'any'` allows other schemes except
+`file:` and the script schemes `javascript:` and `vbscript:`. The rules for `data:`
+are independent of `protocols`. Only `allowDataImages: true` permits an image
+data URL.
+
+Use `allowRelative` for `/path`, `./page`, `../page`, `page.html`, `?query` and
+`#fragment`. A colon in the first segment is refused. Network paths such as
+`//cdn.example.com/image.png` require both `allowRelative` and `allowNetworkPath`.
+`allowNetworkPath` and `allowDataImages` are intended for image sources.
+All three flags default to `false` in `checkUrl`.
 
 The policy guards against script and deception, so any release can change it: an address allowed
 before can be refused once a new way to hide a scheme or a host is known. Check a stored address
@@ -87,14 +94,15 @@ relative link, as 1.2 did.
   target opens a new tab with `noopener`, so the opened page cannot reach the editor's page, and
   with `noreferrer` unless `addRelNoopener` is `false` and the link's `rel` lacks it. A
   read-only editor leaves clicks to the browser, which follows only a rendered, allowed href.
-  `openOnClick: 'whenNotEditable'` never opens links while the editor is editable, and `false`
-  never opens them. A relative link opens resolved against the page. A `#fragment` link scrolls
+  Both `openOnClick: 'whenNotEditable'` and `openOnClick: false` disable automatic opening
+  in an editable editor. Neither blocks native navigation in a read-only editor.
+  A relative link resolves against the page. A `#fragment` link scrolls
   to the element with that id, in the editor first and then in the page, without opening a tab
-  or changing the location; nothing happens when no element matches. A read-only editor does the
+  or changing the location. Nothing happens when no element matches. A read-only editor does the
   same for a plain click on a fragment link, so a hash router does not see a route change, and
   leaves a click that asks for a new tab or window to the browser. HTML from `getHTML()` or
   `generateHTML()` shown outside an editor follows a fragment link natively, which changes
-  `location.hash`; an app with a hash router handles clicks on `a[href^="#"]` there itself.
+  `location.hash`. An app with a hash router handles clicks on `a[href^="#"]` there itself.
 - An allowed link renders its `target` only when it is `_blank`, `_self`, `_parent` or `_top`
   (in any case, written in lower case), and its `title` and `class` only when they are strings.
   With `addRelNoopener` (the default), a `_blank` link's `rel` keeps its stored tokens except
@@ -149,7 +157,7 @@ Link policy, so preserve it when that is the intended behavior.
 
 Text color, highlight, font family, font size, alignment and line height are stored as values and
 written into a `style` attribute when rendered. `isSafeCssValue(value)` decides whether a value
-may be written there: a string of at most 256 characters with no control character, none of
+may be written there: a nonblank string of at most 256 UTF-16 code units with no control character, none of
 `; { } [ ] < > \ " ' ! @ &`, no comment, balanced parentheses, and no function other than the
 color and arithmetic functions (`rgb`, `rgba`, `hsl`, `hsla`, `hwb`, `lab`, `lch`, `oklab`,
 `oklch`, `color`, `color-mix`, `light-dark`, `var`, `calc`, `min`, `max`, `clamp`), inside which
@@ -184,3 +192,84 @@ isSafeCssValue('url(https://example.com/x)'); // false
 - Use `isSafeCssValue` before writing a stored style value into markup yourself, such as in an
   exporter. Like the URL policy, the rule can change in any release: a value accepted before can
   be refused once a new way to add a declaration or load a resource is known.
+
+## Readable literal colors
+
+Core and the theme support an optional display policy for literal text colors from version 1.4.0.
+Add the configured extension to your editor to enable it.
+
+```ts
+import { StarterKit, TextStyle, TextColor } from '@domternal/core';
+import '@domternal/theme';
+
+const extensions = [
+  StarterKit,
+  TextStyle,
+  TextColor.configure({ contrast: 'auto' }),
+];
+```
+
+The default, `original`, keeps authored colors. `auto` measures the live editor's
+background and adjusts an opaque literal color only when its contrast is below
+4.5:1. It mixes the color toward black or white. Readable colors and named color tokens stay unchanged.
+This also works for saved documents in a read-only editor, including content imported from Word.
+
+The adjustment affects screen presentation only. JSON, HTML, clipboard HTML,
+export, print and shared document data retain the original color. Theme changes
+recalculate the presentation without editing the document. Transparent backgrounds
+and ancestor opacity, including checked task labels, are composited when the
+complete solid background is known. The policy keeps opacity unchanged. If no text
+color can reach 4.5:1 through that opacity, the authored color stays unchanged. Translucent text,
+unresolved or unsupported color spaces, image or gradient backgrounds, painted
+pseudo-elements and other compositing effects are left unchanged. A custom textStyle
+mark view of higher priority also takes precedence. Applications with custom CSS should verify the resulting contrast.
+
+Core produces view attributes and the matching theme supplies their screen styles.
+Applications with their own styles can use the same narrowly scoped rule.
+
+```css
+@media screen {
+  .dm-editor .ProseMirror [data-dm-text-contrast='adjusted'] {
+    color: var(--dm-readable-color) !important;
+  }
+}
+```
+
+### Read-only previews
+
+Use `TextColorStorage.preview(root, marks)` (Free 1.8.0 or later) for
+application-owned, schema-rendered read-only previews. Obtain the storage from
+the configured `TextColor` extension and pass the preview's `.ProseMirror` root
+with its rendered literal-color spans and their current inline `style.color`
+values. It returns `null` when `contrast` is `original`. With `auto` it returns
+`refresh()` and `destroy()` methods. Call `refresh()` after attaching the preview
+and `destroy()` when removing it. The preview needs the same theme/readability
+CSS as the editor. The capability adds only temporary presentation attributes.
+It does not install editing plugins or rewrite document content.
+
+Read the storage from `editor.storage['textColor']` as `TextColorStorage` after
+registering `TextColor`. Use `TextColorPreviewMark` for each supplied span/color
+pair and `TextColorPreview` for the returned lifecycle handle. Render spans from
+your trusted editor schema. Sanitize untrusted HTML separately. Attach the
+preview under the matching theme and `.dm-editor` screen styles before refreshing.
+Keep the supplied spans and literal colors unchanged for the handle's lifetime.
+Destroy and recreate it when replacing the rendered content.
+
+## Full block backgrounds
+
+`BlockColor` (1.5.0 or later) keeps explicit hex, `rgb()` and `rgba()` fills in its
+`bgColor` node attribute. A paragraph or heading with an inline
+`background-color` therefore keeps a fill across the block, including an empty
+paragraph. Named CSS colors in HTML become literal hex values. `transparent`
+becomes a transparent `rgba()` fill. Nested inline highlights remain independent.
+Alpha values are retained.
+
+Palette tokens such as `red` and `gray` retain their theme meaning and take
+precedence over an inline background when `data-bg-color` is present. The palette
+commands still accept only their configured choices. Literal fills serialize as
+`background-color`. Tokens continue to serialize as `data-bg-color`.
+
+View-only tone attributes let the matching theme keep default text readable on
+known light or dark fills without changing the document. An unresolved translucent
+fill does not receive a guessed tone. Explicit text colors retain the selected
+`TextColor` contrast policy described above.

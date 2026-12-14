@@ -3,29 +3,27 @@
 [![Version](https://img.shields.io/npm/v/@domternal/extension-block-controls.svg)](https://www.npmjs.com/package/@domternal/extension-block-controls)
 [![MIT License](https://img.shields.io/badge/License-MIT-blue.svg)](https://github.com/domternal/domternal/blob/main/LICENSE)
 
-Block handles, drag reordering, context menus, slash commands, and block-aware paste
-for the [Domternal](https://domternal.dev) editor. Choose the extensions your app
-needs, or combine them for a Notion-style editing experience.
+Drag blocks, open context menus, insert content with `/` and paste whole blocks
+in [Domternal](https://domternal.dev). Register only the controls your editor needs.
 
-[Documentation](https://domternal.dev/v1/extensions/block-controls/) · [Try the Notion-style example](https://domternal.dev/playground/?preset=notion)
+[Documentation](https://domternal.dev/v1/extensions/block-controls/) · [Try the Notion-style example](https://domternal.dev/playground/?preset=notion) · [Source](https://github.com/domternal/domternal/tree/main/packages/extension-block-controls/src)
 
 ## Install
 
-The package declares Node.js 22 or later for tooling.
+Use Node.js 22 or later for tooling.
 
 ```bash
 pnpm add @domternal/core @domternal/pm @domternal/extension-block-controls @domternal/vanilla @domternal/theme
 ```
 
-The extension requires `@domternal/core` and `@domternal/pm` `>=1.8.0 <2.0.0`.
-Use version 1.8.2 for all installed Domternal Free packages.
-The example uses `@domternal/vanilla` for the rendered insert menu and
-`@domternal/theme` for styling; both are optional if you provide your own UI.
+Requires `@domternal/core` and `@domternal/pm` `>=1.8.0 <2.0.0`.
+Use version 1.8.3 for all installed Domternal Free packages.
+The example uses `@domternal/vanilla` for the insert menu and `@domternal/theme`
+for styling. Both are optional if you supply your own UI.
 
 ## Quick start
 
-Add a host to your page, then run the TypeScript after it is mounted in a browser
-app that supports CSS imports:
+Mount both elements, then run the TypeScript in a browser app with CSS imports.
 
 ```html
 <div class="dm-editor">
@@ -66,79 +64,67 @@ const insertMenu = new DomternalFloatingMenu(
 );
 ```
 
-Hover beside a block to reveal its handle. Click `+` to insert a paragraph and
-open the insert menu, click the drag handle for block actions, or drag it to reorder.
-Type `/` for the slash menu. `Mod-Shift-ArrowUp` and `Mod-Shift-ArrowDown` move the
-current top-level block (`Mod` is Command on macOS and Ctrl elsewhere).
+Hover beside a block. Click `+` to add a paragraph and open the insert menu.
+Click the handle for block actions or drag it to reorder. Type `/` for the slash menu.
+Move a top-level block with `Mod-Shift-ArrowUp` or `Mod-Shift-ArrowDown`
+(Command on macOS, Ctrl elsewhere).
 
-When removing this editor, call `insertMenu.destroy()` before `editor.destroy()`.
+Call `insertMenu.destroy()` before `editor.destroy()` on teardown.
 
 ## Choose your controls
 
 | Extension | What it adds |
 | --- | --- |
-| `BlockHandle` | Hover handle, `+` button, drag reordering, and a drop indicator. `nested: true` enables individual list and task-item handles. |
-| `BlockContextMenu` | Delete, Duplicate, and Turn into actions. Copy link needs `UniqueID`; Colors needs the core `BlockColor` extension. |
-| `SlashCommand` | A searchable insert popup with a built-in DOM renderer. |
-| `SmartPaste` | Preserves block structure when pasting at a caret or text selection inside a textblock. |
-| `KeyboardReorder` | Keyboard shortcuts for moving top-level blocks. |
-| `FloatingMenu` | Visibility and positioning for an insert menu whose DOM you supply. |
+| `BlockHandle` | Drag handle, `+` button and drop indicator. `nested: true` adds handles to list and task items. |
+| `BlockContextMenu` | Delete, Duplicate and Turn into. Enable `UniqueID` for Copy link and `BlockColor` for Colors. |
+| `SlashCommand` | Searchable insert popup with a built-in renderer. |
+| `SmartPaste` | Block-aware paste inside textblocks. |
+| `KeyboardReorder` | Shortcuts for moving top-level blocks. |
+| `FloatingMenu` | Visibility and positioning for your own menu. |
 
-`DomternalFloatingMenu` in the example renders the menu and registers its positioning
-plugin. Do not also register `FloatingMenu` for that same menu. For a custom UI, use
-`FloatingMenu.configure({ element, requireExplicitTrigger: true })` and render the
-items yourself, or use the floating-menu component from your framework package.
+`DomternalFloatingMenu` already registers its positioning plugin. Register
+`FloatingMenu.configure({ element, requireExplicitTrigger: true })` only if you
+render your own menu. Framework packages also provide floating-menu components.
 
-Slash and floating-menu items come from installed extensions' `addFloatingMenuItems()`
-hooks. Registering a node such as Details or Math adds its insert action automatically.
+Slash and floating menus use `addFloatingMenuItems()` from installed extensions.
+Details and Math contribute insert actions automatically.
 
 ## Common configuration
 
-- Use `BlockHandle.configure({ disableDrag: true })` to retain the buttons while
-  disabling drag reordering.
-- Use `BlockContextMenu.configure({ copyLinkEnabled: false })` to hide Copy link.
-  `turnIntoTargets` curates conversion choices; `onCopyLink` builds the copied URL.
-- Use the `items` callback in `SlashCommand.configure()` to filter or reorder the
-  insert menu. See the [item contract](https://domternal.dev/v1/extensions/floating-menu/)
-  for available fields and commands.
-- Pass `icons` to `SlashCommand.configure()` to override the default popup's SVGs.
-  Icon values must be trusted application constants. Pass the same map separately
-  to your toolbar or floating-menu component when those surfaces need it too.
+- `BlockHandle.configure({ disableDrag: true })` keeps the buttons and disables dragging.
+- `BlockContextMenu.configure({ copyLinkEnabled: false })` hides Copy link.
+  Use `turnIntoTargets` to choose conversions and `onCopyLink` to build the URL.
+- In `SlashCommand.configure()`, supply an `items` callback to filter or reorder
+  [insert actions](https://domternal.dev/v1/extensions/floating-menu/). Use only
+  trusted SVG constants in `icons`. Pass them separately to other menus or toolbars.
 
 ## Paste behavior
 
-`SmartPaste` controls where parsed blocks are inserted. It keeps copied inline text
-inline, preserves list structure where the schema allows it, and respects nodes such
-as Details that redirect block pastes into their content. Selections whose start is outside a textblock, such as whole-document and
-block-node selections, use ProseMirror's default paste handling. See the
-[paste behavior reference](https://domternal.dev/v1/extensions/block-controls/#smartpaste)
-for list merging, nested selections, and fallback behavior.
+[`SmartPaste`](https://domternal.dev/v1/extensions/block-controls/#smartpaste)
+keeps inline text inline and preserves lists where the schema allows. It respects
+nodes such as Details that route pasted blocks from the summary into the body.
+Selections starting outside a textblock, including whole-document and block-node
+selections, use ProseMirror's default paste handling.
 
-HTML cleanup is a separate, explicit choice. Add
-[`PasteCleanup`](https://domternal.dev/v1/extensions/paste-cleanup/) when you want its
-Office cleanup, typography, or unsupported-content policy. `SmartPaste` does not
-enable that policy. With both extensions, explicit list markers and ordered-list
-starts are preserved; incompatible explicit markers keep pasted lists separate.
+Add [`PasteCleanup`](https://domternal.dev/v1/extensions/paste-cleanup/) separately
+for Office HTML cleanup and typography. Together the extensions preserve explicit
+markers and ordered-list starts. Incompatible explicit markers keep lists separate.
 
-With Core `ListLabels` enabled, SmartPaste and block movement also compare the
-validated custom label. Different prefixes, suffixes or literal bullets keep
-their own wrappers. Moving an item into a fresh wrapper retains its label and
-ordinary marker, while the new wrapper receives its own default start and ID.
-Without `ListLabels`, existing list behavior is unchanged; an unrelated custom
-attribute named `listLabel` does not opt into this policy.
+With Core's `ListLabels`, pasting and moving blocks also compare validated labels.
+Different prefixes, suffixes or literal bullets keep separate wrappers. Moving
+an item into a fresh wrapper keeps its label and marker but gives the wrapper a
+new default start and ID. A custom `listLabel` attribute alone has no effect.
 
 ## Custom integrations
 
-Use [`addBlockMenuItems()`](https://domternal.dev/v1/extensions/block-controls/#contributed-items-addblockmenuitems)
-to contribute actions while retaining the menu's keyboard navigation. Marks that
-reference external identity can declare `keepOnDuplicate: false` to exclude them
-from duplicated blocks.
+Add keyboard-accessible actions with
+[`addBlockMenuItems()`](https://domternal.dev/v1/extensions/block-controls/#contributed-items-addblockmenuitems).
+Marks tied to external identities can set `keepOnDuplicate: false`.
 
-Custom layout extensions can use the experimental `dropZoneProviders` and
-`nested.anchorContainers` options. Implement both sides of the containment model
-so blocks can move into and back out of the layout. See
-[drop zones](https://domternal.dev/v1/extensions/block-controls/#drop-zone-providers-experimental)
-and [anchor containers](https://domternal.dev/v1/extensions/block-controls/#anchor-containers-experimental).
+For custom layouts, pair experimental
+[`nested.anchorContainers`](https://domternal.dev/v1/extensions/block-controls/#anchor-containers-experimental)
+with [`dropZoneProviders`](https://domternal.dev/v1/extensions/block-controls/#drop-zone-providers-experimental)
+so users can drag blocks both out of and back into the layout.
 
 ## Localization
 
@@ -147,3 +133,7 @@ and [anchor containers](https://domternal.dev/v1/extensions/block-controls/#anch
 Merge them with the core catalog as described in the
 [localization guide](https://domternal.dev/v1/guides/i18n/). Missing messages fall
 back to English; labels for your custom items remain yours to translate.
+
+## License
+
+[MIT](https://github.com/domternal/domternal/blob/main/LICENSE).

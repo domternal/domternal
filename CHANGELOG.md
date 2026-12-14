@@ -1,5 +1,24 @@
 # Changelog
 
+## 1.8.3 (2026-12-14)
+
+### Fixes
+
+- Preserve the editor selection in Angular, React and Vue when the application passes back the same JSON content with its object keys in a different order.
+- Keep `jsonContent` in React's `useEditorState` up to date when a document attribute changes without affecting the rendered HTML.
+- Skip HTML and JSON serialization in Vue's `useEditorState` when only the selection or editability changes. An appended transaction that changes the document still refreshes both values.
+
+### Docs
+
+- Refresh the quick start, package examples and upgrade guidance for 1.8.3. Clarify how PasteCleanup handles clipboard images and partial tables.
+- Clarify [who can use Pro 1.x for free from 1.9.0](https://domternal.dev/license-explained/), including client work and both group thresholds. The Free packages remain MIT-licensed.
+- Correct the table command count and show that merging and splitting cells are available in Free across all four demos.
+
+### Internal
+
+- Cover pasting mixed selections from Word and undoing the paste in desktop browsers. Check the repeated table header during printing and handle fixture reloads in the tutorial lifecycle tests.
+- Check package descriptions, READMEs, the Pro issue form and Context7 guidance for consistency.
+
 ## 1.8.2 (2026-11-19)
 
 ### Fixes

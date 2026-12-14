@@ -18,14 +18,18 @@ it does not call Image's `uploadHandler` or include a storage/network implementa
 PNG, JPEG, GIF and static WebP data images are bounded by declared dimensions,
 frame count, byte length and total pixels. APNG and animated WebP are not accepted.
 Container inspection does not decode compressed pixels or certify image integrity.
-If `allowDataImages` is false, source data images are removed. Match this setting to
-the destination Image extension's `allowBase64` policy.
+The qualified Google Docs captures in Chrome contain `data:image/png` URLs
+with alt text and dimensions. Choose how to handle supported source data URLs.
 
-The qualified Google Docs Chrome shapes write each image as a `data:image/png` URL with its alt text and size, so
-it is kept as an embedded image. In the editor, an image the destination cannot
-hold, a data URL that its Image refuses (`allowBase64: false`) or any image when
-the destination has no image node, is removed with `image-removed` and its alt
-text in its place. This destination check applies to every source.
+| Goal | PasteCleanup | Image |
+| --- | --- | --- |
+| Embed the image in the document | `allowDataImages: true` | `allowBase64: true` |
+| Store it through an application adapter | `allowDataImages: true` and [resolver mode](image-resolver.md#configure-the-resolver) | `allowBase64: false` |
+| Remove source data URLs before insertion | `allowDataImages: false` | Either setting |
+
+With embedding disabled and no resolver, cleanup removes the source data image,
+reports `image-removed` and keeps its alt text where available. A destination
+without an image node cannot retain images.
 
 ## Image files and cleaned content
 
@@ -115,8 +119,9 @@ a bounded `image-removed` diagnostic and alt-text fallback where available.
 Invalid or conflicting bindings still reject. Existing safe HTML images retain
 their original positions; unrelated clipboard files are never appended to them.
 
-The actual Image extension must advertise a compatible live destination and allow
-embedded images. A custom image node can register its policy with
+The Image extension must advertise a compatible live destination. Embedded mode
+requires permission to embed images. Resolver mode can insert hosted images
+when embedding is disabled. A custom image node can register its policy with
 `registerClipboardImageDestination` from the experimental `@domternal/core/clipboard`
 subpath; matching a node name alone is insufficient. With several registrations,
 pasted images go to the latest active one. An unavailable latest policy leaves no

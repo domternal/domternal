@@ -129,18 +129,34 @@ export function publicMetadataFailures(manifest) {
   return failures;
 }
 
-const freeAssessment =
-  'Free use without a paid Order requires no registration, routine reports, financial statements or 24-month headcount history.';
 const endUserScope = 'Your application can serve any number of end users.';
-const transferRules = [
-  'at or above either limit when it first uses Pro under License 2.0 gets no initial transition',
-  'Exclude sales in both directions with the buyer’s current group, even before transfer.',
-  'Use the predecessor’s functional currency or, if none, its books’ currency.',
-  'Convert non-euro revenue once at the historical average rate for the pre-transfer portion included, even before the buyer existed.',
-  'Once a Section 16(b) assignment takes effect, a successor already Large on first use',
-  'may continue the same covered production use only for the predecessor’s remaining transition, including any valid extension for a timely request.',
-  'Earlier Section 3(d) deadlines still apply. The assignment neither restarts the period nor covers unrelated use.',
-];
+const smallGroup = 'fewer than 50 people and under €1 million in annual revenue';
+const largeGroup = '50 or more people or at least €1 million in annual revenue';
+const paidUse =
+  'Production requires Team or Enterprise unless a transition period, grace period or written exception applies.';
+const clientRule =
+  "If the client determines what the application does or you build it solely for them, assess the client's group.";
+
+/** Issue forms and npm READMEs link to the official licensing pages. */
+export function proReferenceFailures(path, source) {
+  const failures = [];
+  if (
+    /\b\d+\+?\s+(?:people|employees|staff|workers)\b|\b(?:headcount|annual revenue)\b|[€$]\s*\d|\bproduction use (?:of Pro .*? )?is free\b/i.test(
+      source.replace(/\s+/g, ' ')
+    )
+  ) {
+    failures.push(
+      `${path}: link to Pro eligibility instead of repeating thresholds or production rules`
+    );
+  }
+  for (const url of [
+    'https://domternal.dev/license/',
+    'https://domternal.dev/license-explained/',
+  ]) {
+    if (!source.includes(`](${url})`)) failures.push(`${path}: missing link to ${url}`);
+  }
+  return failures;
+}
 
 /** README package inventory and durable product statements checked against the workspace. */
 export function publicReadmeFailures(readme, packages) {
@@ -190,52 +206,35 @@ export function publicReadmeFailures(readme, packages) {
     if (!readme.includes(claim)) failures.push(`README: ${label} no longer states "${claim}"`);
   }
 
-  const introduction = readme.split('## Packages')[0];
-  if (
-    !introduction.includes(
-      'free for production use by organizations with fewer than 50 people and under €1 million in annual revenue'
-    )
-  ) {
-    failures.push(
-      'README: the introduction must explain which organizations can use Pro free in production'
-    );
+  if (!readme.split(/^## /m)[0].includes('](#domternal-pro)')) {
+    failures.push('README: link to the Pro section from the introduction');
   }
+  const pro = readme.split('## Domternal Pro')[1].split(/^## /m)[0];
+  const table = pro.split('\n').map((line) => line.replace(/\s+/g, ' ').trim());
   const tierRows = [
-    /^\| Organizations with fewer than 50 people and under €1 million in annual revenue\s*\| Free\s*\| Free, production use included\s*\|$/m,
-    /^\| Organizations with 50 or more people or at least €1 million in annual revenue\s*\| Free\s*\| Free evaluation\. Production requires Team or Enterprise unless a transition period, grace period or written exception applies\.\s*\|$/m,
+    '| Organization | MIT packages | Pro 1.x from 1.9.0 |',
+    `| Organizations with ${smallGroup} | Free | Free, production use included |`,
+    `| Organizations with ${largeGroup} | Free | Free evaluation. ${paidUse} |`,
   ];
-  if (tierRows.some((row) => !row.test(readme))) {
+  if (tierRows.some((row) => !table.includes(row))) {
     failures.push(
-      'README: the Pro table must require both free limits and apply the subscription rules at either limit'
+      'README: the Pro table must identify the applicable versions and require both free limits'
     );
   }
 
   for (const claim of [
     'Earlier releases keep the terms they shipped with.',
     'Future major versions may have different terms.',
-    'contractors engaged for 20 hours a week or more',
-    ...transferRules,
-    'Reaching the other limit does not restart the transition.',
-    'at least 180 consecutive days below both limits immediately before crossing again.',
-    'This staffing rule excludes personnel who independently deliver a defined application under the provider’s direction.',
-    'Invoicing through a company alone changes nothing.',
-    'or who worked at least 260 hours for the group in the past three months',
     'Affiliated companies count together.',
-    'Use euros for annual revenue even when paying in USD.',
-    'the only completed year had fewer than 90 days',
-    'on the first UTC day after each calendar quarter and on material changes',
-    'the earliest transition started in the preceding 180 days',
+    clientRule,
     endUserScope,
-    freeAssessment,
-    'concrete grounds to suspect production use outside the license',
+    '](https://domternal.dev/license/)',
+    '](https://domternal.dev/license-explained/#headcount)',
+    '](https://domternal.dev/license/#section-3-e)',
+    '](https://domternal.dev/pricing/#eligibility)',
   ]) {
-    if (!readme.includes(claim))
+    if (!pro.includes(claim))
       failures.push(`README: Pro eligibility rule no longer states "${claim}"`);
-  }
-  if (/\bmainly for\b/i.test(readme)) {
-    failures.push(
-      'README: Pro headcount rule still counts contractors who work "mainly for" the organization'
-    );
   }
 
   if (/every package is tree-shakeable/i.test(readme)) {
@@ -249,7 +248,6 @@ export function publicReadmeFailures(readme, packages) {
       'README: tree-shaking statement no longer explains the complete theme stylesheet'
     );
   }
-
   return failures;
 }
 
@@ -273,15 +271,17 @@ export function publicContext7Failures(config, packages) {
   for (const fact of [
     'private source repository',
     'not open source',
-    'Pro 1.x from 1.9.0 is free for organizations with fewer than 50 people and under €1 million in annual revenue',
+    `Pro 1.x from 1.9.0 is free for organizations with ${smallGroup}`,
     'Earlier releases keep the terms they shipped with.',
     'Future major versions may have different terms.',
+    'Affiliated companies count together.',
+    clientRule,
     endUserScope,
-    'Organizations with 50 or more people or at least €1 million in annual revenue may evaluate Pro for free. Production requires Team or Enterprise unless a transition period, grace period or written exception applies.',
+    `Organizations with ${largeGroup} may evaluate Pro for free. ${paidUse}`,
     'The separate @domternal-pro/extension-export-fonts package uses OFL-1.1.',
-    ...transferRules,
-    freeAssessment,
-    'concrete grounds to suspect unlicensed production use',
+    'https://domternal.dev/license/#1-definitions',
+    'https://domternal.dev/license/#3-crossing-the-threshold',
+    'https://domternal.dev/license/#section-3-e',
     'needs no license key',
     'requires no Domternal-operated editor cloud',
     'Pro licensing sends no activation requests, license telemetry or usage metrics to Domternal.',
@@ -580,9 +580,15 @@ function main() {
     failures.push(...packageFailures(entry, names, rootLicense, nodeFloor));
     failures.push(...peerRangeFailures(entry));
     failures.push(...publicMetadataFailures(entry.manifest));
+    const readme = readFileSync(join(entry.directory, 'README.md'), 'utf8');
+    if (/\bPro\b/.test(readme)) {
+      failures.push(...proReferenceFailures(`${entry.manifest.name} README`, readme));
+    }
   }
+  const proIssue = '.github/ISSUE_TEMPLATE/pro_bug_report.yml';
   failures.push(
-    ...publicReadmeFailures(readFileSync(join(repoRoot, 'README.md'), 'utf8'), packages)
+    ...publicReadmeFailures(readFileSync(join(repoRoot, 'README.md'), 'utf8'), packages),
+    ...proReferenceFailures(proIssue, readFileSync(join(repoRoot, proIssue), 'utf8'))
   );
   failures.push(
     ...publicContext7Failures(

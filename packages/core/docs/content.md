@@ -25,17 +25,23 @@ does not change task lists or a schema that does not include it.
 
 The original counter/text records are available since 1.5.0. Free 1.6.0 adds
 compound and picture labels through the additive `ExtendedListLabel` APIs.
-Supported records have exactly these keys:
+Each list takes one label. These examples show the four supported shapes.
 
 ```ts
-// orderedList: a native counter, with optional punctuation or a text prefix
-{ kind: 'counter', format: 'decimal', prefix: 'Section ', suffix: ') ' }
-// bulletList: a literal marker, independent of a source application's font
-{ kind: 'text', text: '✓' }
-// orderedList: actual parent number, then this item's number
-{ kind: 'compound', parts: [{ ancestor: 1, format: 'inherit' }, '.', { ancestor: 0, format: 'inherit' }, ') '], fallback: 'decimal' }
-// bulletList: a small local PNG picture and its readable fallback
-{ kind: 'image', src: pngDataUrl, text: '◆' }
+import type { ExtendedListLabel } from '@domternal/core';
+
+export function listLabelExamples(pngDataUrl: string) {
+  return {
+    ordered: { kind: 'counter', format: 'decimal', prefix: 'Section ', suffix: ') ' },
+    bullet: { kind: 'text', text: '✓' },
+    nestedOrdered: {
+      kind: 'compound',
+      parts: [{ ancestor: 1, format: 'inherit' }, '.', { ancestor: 0, format: 'inherit' }, ') '],
+      fallback: 'decimal',
+    },
+    pictureBullet: { kind: 'image', src: pngDataUrl, text: '◆' },
+  } satisfies Record<string, ExtendedListLabel>;
+}
 ```
 
 Counter formats are `decimal`, `lower-alpha`, `upper-alpha`, `lower-roman` and
@@ -164,6 +170,52 @@ rewrites a list. Reading with the extension does not rewrite an unknown future
 label; it renders the fallback until an explicit
 `normalizeContentAttributes({ codes: ['unsupported-list-label'] })` migration.
 
+## Editable document notes
+
+`DocumentNotes` adds an inline `documentNoteReference` atom and an editable
+`documentNote` block. Register it alongside `StarterKit` on every collaborative
+writer before saving these nodes. The body and its references live in the
+document, so history and collaboration work without a separate note store.
+
+`insertDocumentNote` inserts the reference and body in one undoable transaction,
+then moves the selection into the new body. It can generate an identity when
+`noteId` is omitted and accepts an optional literal `label` for a custom mark.
+Set `kind` to `'footnote'` or `'endnote'`. Bodies and references share `noteId`
+and `kind`.
+
+To insert another reference, first place the selection in the main text.
+`insertDocumentNoteReference` returns `false` inside a note body.
+For example, after creating the [sample note](../README.md#editable-document-notes)
+and moving the cursor to another paragraph, call `referenceSource(editor)`.
+
+```ts
+import type { Editor } from '@domternal/core';
+
+export function referenceSource(editor: Editor) {
+  return editor.commands.insertDocumentNoteReference({ noteId: 'source-note', kind: 'footnote' });
+}
+```
+
+Click a reference, press Enter or Space on it, or call
+`editor.commands.focusDocumentNote({ noteId: 'source-note', kind: 'footnote' })`
+to select the corresponding body. The body heading links back to its first
+reference.
+
+Automatic labels are derived from reference order independently for each kind.
+Custom labels do not advance the counter. Rendering never rewrites JSON or Yjs
+state. Deleting a reference keeps its body visible for editing. Missing bodies
+and duplicate identities display an unresolved status instead of guessing or
+discarding content. Copying a body with its references remaps colliding identities.
+A reference copied alone retains its target identity.
+
+Identities are limited to 256 UTF-16 units and custom labels to 64 nonblank units,
+without control characters or unpaired surrogates. The derived navigation index
+is bounded to 512 bodies, 512 references, 100,000 nodes, 64 levels and two million
+text units. Exceeding the index bound keeps the content and disables unresolved
+navigation. `getDocumentNoteTypes(schema)` recognizes the actual first-party
+contract, including renamed nodes that retain its attributes. It does not adopt
+unrelated nodes just because they use the same names.
+
 ## Static note presentation
 
 `getHTML` and `generateHTML` derive labels for editable `DocumentNotes` automatically.
@@ -171,11 +223,12 @@ An application that builds its own read-only preview directly with the schema's
 `DOMSerializer` can apply the same presentation with `annotateDocumentNotes`:
 
 ```ts
-import { annotateDocumentNotes, getDocumentNotes } from '@domternal/core';
+import { annotateDocumentNotes, getDocumentNotes, type Editor } from '@domternal/core';
 
-// root is the DOM fragment or element serialized by the application.
-const snapshot = getDocumentNotes(editor.state.doc);
-annotateDocumentNotes(root, snapshot, editor.i18n);
+export function labelPreview(editor: Editor, root: ParentNode) {
+  const snapshot = getDocumentNotes(editor.state.doc);
+  annotateDocumentNotes(root, snapshot, editor.i18n);
+}
 ```
 
 The helper changes only reference text, note headings and presentation language
@@ -197,6 +250,14 @@ missing translation. Without it, existing serialized heading templates are
 retained. Literal custom marks are written as text, never interpreted as HTML.
 The helper observes the note model's combined bound of 512 bodies and 512
 references per serialized root.
+
+## Nested lists in HTML
+
+Whole HTML list items that begin with a nested list receive an empty paragraph
+label during parsing, so their outer numbering, checked state and later siblings
+stay together. This works on load, paste, drop and server-side HTML conversion
+without Paste Cleanup. Native partial copies keep their open slice boundaries.
+The original DOM and already valid list items are unchanged.
 
 ## Content normalization
 
@@ -263,13 +324,17 @@ open: a minor release can add a value when the editor learns to normalize anothe
 gains another entry point, so keep a default branch when you switch on them.
 
 ```ts
-const editor = new Editor({
-  extensions: [StarterKit],
-  content: storedJSON,
-  onContentDiagnostic: ({ source, diagnostics, total }) => {
-    console.warn(`${source} replaced ${String(total)} values`, diagnostics);
-  },
-});
+import { Editor, StarterKit, type JSONContent } from '@domternal/core';
+
+export function loadDocument(storedJSON: JSONContent) {
+  return new Editor({
+    extensions: [StarterKit],
+    content: storedJSON,
+    onContentDiagnostic: ({ source, diagnostics, total }) => {
+      console.warn(`${source} replaced ${String(total)} values`, diagnostics);
+    },
+  });
+}
 ```
 
 ### Validating JSON outside the editor
@@ -370,10 +435,15 @@ keeps the parent's spec to keep JSON loading, validation and `isSupportedAttribu
 policy:
 
 ```ts
-const MyLink = Link.extend({
+import { Link, type AttributeSpecs } from '@domternal/core';
+
+export const MyLink = Link.extend({
   addAttributes() {
-    const parent = this.parent?.() ?? {};
-    return { ...parent, href: { ...parent.href, parseHTML: element => element.getAttribute('href') } };
+    const parent = (this.parent?.() ?? {}) as AttributeSpecs;
+    return {
+      ...parent,
+      href: { ...parent['href'], parseHTML: element => element.getAttribute('href') },
+    };
   },
 });
 ```

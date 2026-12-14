@@ -1,6 +1,6 @@
 {
   "name": "@domternal/extension-paste-cleanup",
-  "version": "1.8.2",
+  "version": "1.8.3",
   "description": "MIT-licensed, opt-in Word and Google Docs paste cleanup and bounded, network-free HTML normalization for the Domternal rich text editor",
   "author": "https://github.com/ThomasNowHere",
   "license": "MIT",

@@ -14,18 +14,14 @@ published under
 
 Please do not report security vulnerabilities through public GitHub issues.
 
-Instead, use GitHub's private vulnerability reporting:
-[report a vulnerability](https://github.com/domternal/domternal/security/advisories/new)
-directly, or go to the repository's Security tab and click
-**Report a vulnerability**. This opens a private advisory that only you and
-the maintainer can see.
+Email [security@domternal.dev](mailto:security@domternal.dev) for any Domternal
+security report. You can also use GitHub's
+[private vulnerability form](https://github.com/domternal/domternal/security/advisories/new)
+for the Free packages in this repository.
 
-Alternatively, email [security@domternal.dev](mailto:security@domternal.dev).
-
-Vulnerabilities in the `@domternal-pro/*` packages go to that same email
-address; their source repository is private, so the advisory form above does
-not cover them. The self-hosted collaboration server has its own
-[security policy](https://github.com/domternal/self-hosting/blob/main/SECURITY.md).
+For `@domternal-pro/*`, use email. For the self-hosted collaboration server
+and AI proxy, follow the
+[self-hosting security policy](https://github.com/domternal/self-hosting/blob/main/SECURITY.md).
 
 Please include:
 

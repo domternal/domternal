@@ -1,6 +1,6 @@
 {
   "name": "@domternal/extension-image",
-  "version": "1.8.2",
+  "version": "1.8.3",
   "description": "MIT-licensed images for the Domternal rich text editor: paste and drop upload, resizing, alignment, alt text and opt-in crop, rotate and mirror",
   "author": "https://github.com/ThomasNowHere",
   "license": "MIT",

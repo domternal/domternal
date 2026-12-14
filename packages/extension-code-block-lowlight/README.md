@@ -8,25 +8,25 @@ powered by lowlight. `CodeBlockLowlight` adds language detection and Tab indenta
 to the core `CodeBlock`, while retaining its commands, input rules, and toolbar actions.
 The package also includes HTML export helpers.
 
-[Documentation](https://domternal.dev/v1/extensions/code-block-lowlight/) · [Try syntax highlighting](https://domternal.dev/playground/?preset=full)
+[Documentation](https://domternal.dev/v1/extensions/code-block-lowlight/) · [Try syntax highlighting](https://domternal.dev/playground/?preset=full) · [Source](https://github.com/domternal/domternal/tree/main/packages/extension-code-block-lowlight/src)
 
 ## Install
 
-The package declares Node.js 22 or later for tooling.
+Use Node.js 22 or later for tooling.
 
 ```bash
 pnpm add @domternal/core @domternal/pm @domternal/extension-code-block-lowlight lowlight@^3 @domternal/theme
 ```
 
 Requires `@domternal/core` and `@domternal/pm` `>=1.8.0 <2.0.0`, plus `lowlight`
-`^3.0.0`. Use version 1.8.2 for all installed Domternal Free packages.
+`^3.0.0`. Use version 1.8.3 for all installed Domternal Free packages.
 Supply a configured lowlight instance as shown below. The theme supplies
 syntax colors; you can use your own highlight.js-compatible stylesheet instead.
 
 ## Quick start
 
-Add a host, then run the TypeScript after it is mounted in a browser app that
-supports CSS imports:
+Add the mount element to your page. Run the TypeScript example after the element
+exists, using a bundler that supports CSS imports.
 
 ```html
 <div class="dm-editor"><div id="editor"></div></div>
@@ -63,7 +63,7 @@ import type { CodeBlockLowlightStorage } from '@domternal/extension-code-block-l
 editor.chain().focus().toggleCodeBlock({ language: 'typescript' }).run();
 editor.commands.setCodeBlock({ language: 'javascript' });
 
-const codeBlocks = editor.storage.codeBlock as CodeBlockLowlightStorage;
+const codeBlocks = editor.storage['codeBlock'] as CodeBlockLowlightStorage;
 const languages = codeBlocks.listLanguages();
 ```
 
@@ -109,7 +109,11 @@ const styledHtml = inlineStyles(editor.getHTML(), {
 Both helpers accept `{ defaultLanguage?, autoDetect? }` as their final argument.
 Export auto-detection defaults to `false`; set it explicitly if you want detection
 outside the editor. `generateHighlightedHTML` also accepts `document` for a custom
-DOM implementation. Server rendering needs a DOM document, supplied explicitly or
-through the core's optional `linkedom` dependency. Use the same document schema for
-stored JSON. See the [export reference](https://domternal.dev/v1/extensions/code-block-lowlight/#utility-functions)
-for details.
+DOM implementation. For server rendering, pass `{ document }` or install Core's
+optional `linkedom` peer. Loading that peer automatically from a Node.js ES module
+requires Node.js 22.3 or later. Use the same schema that produced the stored JSON.
+See the [export reference](https://domternal.dev/v1/extensions/code-block-lowlight/#utility-functions).
+
+## License
+
+[MIT](https://github.com/domternal/domternal/blob/main/LICENSE).

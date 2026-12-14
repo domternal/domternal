@@ -1,6 +1,6 @@
 {
   "name": "@domternal/extension-block-controls",
-  "version": "1.8.2",
+  "version": "1.8.3",
   "description": "MIT-licensed Notion-style block controls for the Domternal rich text editor: drag handle, slash command menu, floating menu, block context menu, keyboard reorder and smart paste",
   "author": "https://github.com/ThomasNowHere",
   "license": "MIT",
