@@ -14,7 +14,7 @@ pnpm add @domternal/vue @domternal/core @domternal/theme vue
 ```
 
 The package declares Node.js 22 or later for tooling. Requires Vue 3.3 or later and `@domternal/core >=1.8.0 <2.0.0`.
-Use version 1.8.2 for all installed Domternal Free packages. Import the theme once in
+Use version 1.8.3 for all installed Domternal Free packages. Import the theme once in
 your application for default styling.
 
 ## Quick start
@@ -62,12 +62,17 @@ const content = ref<Content>('<p>Start typing...</p>');
 ```
 
 The model holds HTML by default. Set `outputFormat="json"` and initialize it with
-JSON content to bind JSON instead.
+JSON content to bind JSON instead. Reordering JSON object keys alone preserves
+the selection.
 
 For full control, `useEditor` returns `editor`, a `ShallowRef<Editor | null>`, and
 `editorRef`, which you bind to the mount element. Use `provideEditor(editor)` to
 share it and `useEditorState(editor, ed => ed.isActive('bold'))` for derived state.
 See the [composable example](https://domternal.dev/v1/guides/vue/#composable-hook-pattern-full-control).
+
+`useEditorState(editor)` refreshes its HTML and JSON when the document changes,
+including changes in appended transactions. Moving the selection or toggling
+editability alone skips serialization.
 
 ## Configuration notes
 

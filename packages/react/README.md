@@ -14,7 +14,7 @@ pnpm add @domternal/react @domternal/core @domternal/theme react react-dom
 ```
 
 The package declares Node.js 22 or later for tooling. Requires React and React DOM 18 or later, and `@domternal/core >=1.8.0 <2.0.0`.
-Use version 1.8.2 for all installed Domternal Free packages. The theme supplies default
+Use version 1.8.3 for all installed Domternal Free packages. The theme supplies default
 styles; import it once in your application entry point.
 
 ## Quick start
@@ -90,7 +90,10 @@ for component props, selectors, custom node views, and additional menus.
   including [StarterKit's history](https://domternal.dev/v1/extensions/history/#disabling-the-built-in-history).
 - `content` accepts HTML or JSON. Changed values sync to the editor; use
   `outputFormat="json"` for JSON comparison and `editor.getJSON()` for JSON output.
+  Reordering JSON object keys alone preserves the selection.
   `editable` controls read-only mode. `preset="notion"` is read at creation.
+- `useEditorState(editor).jsonContent` updates when a document attribute changes,
+  even if the rendered HTML stays the same.
 - Editor creation waits until the component mounts, so `editor` starts as `null`.
   Keep the default `immediatelyRender: false` for SSR. Next.js App Router editor
   components need `'use client'`; see [SSR setup](https://domternal.dev/v1/guides/react/#ssr-nextjs).

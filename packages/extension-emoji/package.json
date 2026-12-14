@@ -1,6 +1,6 @@
 {
   "name": "@domternal/extension-emoji",
-  "version": "1.8.2",
+  "version": "1.8.3",
   "description": "MIT-licensed emoji picker and :shortcode: autocomplete for the Domternal rich text editor",
   "author": "https://github.com/ThomasNowHere",
   "license": "MIT",

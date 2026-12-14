@@ -129,9 +129,14 @@ check a translation for every current message.
 
 ## Version compatibility
 
-Upgrade installed `@domternal/*` packages together to **1.8.2**. Wrappers require
+Upgrade installed `@domternal/*` packages together to **1.8.3**. Wrappers require
 core `>=1.8.0 <2.0.0`, and extensions require both core and pm as peers in that
-range. Core 1.8.2 requires pm `>=1.8.2 <2.0.0` at runtime.
+range. Core 1.8.3 requires pm `>=1.8.3 <2.0.0` at runtime.
+
+Version 1.8.3 preserves the selection in Angular, React and Vue when only the
+order of JSON object keys changes. React keeps JSON state current even when
+the HTML stays the same. Vue skips serializing the document when only the
+selection or editability changes.
 
 Features that change the document schema are opt-in:
 [image transforms](packages/extension-image/README.md#crop-rotate-and-mirror-images),

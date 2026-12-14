@@ -23,7 +23,7 @@ in [Angular library compatibility](https://angular.dev/tools/libraries/creating-
 The manifest still declares a broader `>=17.1.0` peer range; this is not a guarantee
 of compatibility with older Angular releases.
 
-Requires `@domternal/core >=1.8.0 <2.0.0`. Use version 1.8.2 for all installed
+Requires `@domternal/core >=1.8.0 <2.0.0`. Use version 1.8.3 for all installed
 Domternal Free packages. The package declares Node.js 22 or later for tooling; also follow
 your Angular version's [Node.js requirements](https://angular.dev/reference/versions).
 
@@ -75,7 +75,8 @@ contribute. Subscribe to the form control's `valueChanges` to save content.
 ## Forms and configuration
 
 - Form values are HTML by default. Use `outputFormat="json"` with a JSON content
-  value for structured documents. Calling `disable()` or `enable()` on the form
+  value for structured documents. Writing back the same JSON with reordered
+  object keys preserves the selection. Calling `disable()` or `enable()` on the form
   control updates editability, and a control created disabled starts the editor
   read-only. The `editable` input and the control decide in the order they change.
 - Without a form, pass HTML or JSON through `[content]`, handle `(contentUpdated)`,

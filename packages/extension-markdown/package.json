@@ -1,6 +1,6 @@
 {
   "name": "@domternal/extension-markdown",
-  "version": "1.8.2",
+  "version": "1.8.3",
   "description": "MIT-licensed bidirectional Markdown for the Domternal rich text editor: parse GitHub-flavored Markdown into the editor (paste, insert, setContent) and serialize documents back to it",
   "author": "https://github.com/ThomasNowHere",
   "license": "MIT",
