@@ -75,11 +75,10 @@ that holds anything else must be deleted, not edited.
 2. Fill the form. OS: the output of `sw_vers`. Application: "Google Docs web",
    the capture date, the account type and the page format. Browser: only the
    version with its build, from the first line of chrome://version, Safari >
-   About Safari or Firefox > About Firefox. Fixture identifier:
-   `<scenario>-<browser>`, for example `gdocs-default-bullets-chrome`; a
-   scenario copied more than once adds what differs, for example
-   `gdocs-slow-copy-chrome-wait-15s` or `gdocs-large-document-safari-25-percent`,
-   so every bundle gets its own fixture directory. Fixture hash: the export
+   About Safari or Firefox > About Firefox. Give each capture an unused fixture
+   ID such as `gdocs-default-bullets-chrome-20261214-01`. Include the variant
+   when relevant, for example `gdocs-slow-copy-chrome-wait-15s-20261214-02`.
+   Use this same ID in the form, directory name and `--id`. Fixture hash: the export
    hash. Scenario: the scenario from the Google Docs group. Copy method: the
    scenario's selection, the copy command and "exported with File > Download >
    .docx". Then confirm and enable the area.
@@ -105,11 +104,18 @@ that holds anything else must be deleted, not edited.
    place of the editor result. The bundle report replays the captured HTML and
    counts its images by URL scheme without printing an address. Problems are
    findings to record; never edit a capture.
-7. Keep the existing authored regression variants unchanged. Use a new fixture
-   identifier, put the export as `source.docx` and the bundle as `capture.json`
-   into `e2e/native-office-capture/fixtures/<fixture identifier>/` and run
-   `node e2e/native-office-capture/prepare-fixture.mjs <that directory> --id <fixture identifier> --source source.docx`.
-   Commit nothing before the privacy review of the source and the bundle.
+7. Keep existing fixtures unchanged. In a new directory at
+   `e2e/native-office-capture/fixtures/<fixture-id>/`, save the export as
+   `source.docx` and the bundle as `capture.json`. Run
+   `node e2e/native-office-capture/prepare-fixture.mjs <that directory> --id <fixture-id> --source source.docx --specification e2e/native-office-capture/content/google-docs-v1.json --scenario <scenario>`.
+   Use the original scenario ID from the specification for `--scenario`.
+8. Review the source and bundle for private data before committing anything.
+   The generated `manifest.json` contains the selected blocks but leaves
+   `expected.preserve` and `expected.adapt` empty. Fill in both outcomes from
+   the specification and compare them with the editor results from step 5.
+   Run `node e2e/native-office-capture/offline.mjs <that directory>` for
+   [offline validation and replay](./README.md#offline-evidence-validation-and-replay).
+   Record any differences and keep the original capture unchanged.
 
 ## Browser notes
 

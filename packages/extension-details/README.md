@@ -8,11 +8,11 @@ an accessible disclosure button, an editable summary, and content that can conta
 paragraphs, lists, or other registered block nodes. Documents serialize to semantic
 `<details>` and `<summary>` HTML.
 
-[Documentation](https://domternal.dev/v1/nodes/details/) · [Try collapsible details](https://domternal.dev/playground/?preset=full)
+[Documentation](https://domternal.dev/v1/nodes/details/) · [Try collapsible details](https://domternal.dev/playground/?preset=full) · [Source](https://github.com/domternal/domternal/tree/main/packages/extension-details/src)
 
 ## Install
 
-The package declares Node.js 22 or later for tooling.
+Use Node.js 22 or later for tooling.
 
 ```bash
 pnpm add @domternal/core @domternal/pm @domternal/extension-details @domternal/theme
@@ -24,8 +24,8 @@ The theme is optional if you provide your own styles.
 
 ## Quick start
 
-Add a host, then run the TypeScript after it is mounted in a browser app that
-supports CSS imports:
+Add the mount element to your page. Run the TypeScript example after the element
+exists, using a bundler that supports CSS imports.
 
 ```html
 <div class="dm-editor"><div id="editor"></div></div>
@@ -113,3 +113,7 @@ configuration, serialization, and clipboard integration.
 `deSearchAliases` are exported from `@domternal/extension-details/locales/de`.
 See the [localization guide](https://domternal.dev/v1/guides/i18n/) for combining
 catalogs. Missing messages fall back to English.
+
+## License
+
+[MIT](https://github.com/domternal/domternal/blob/main/LICENSE).

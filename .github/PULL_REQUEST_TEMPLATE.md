@@ -21,8 +21,9 @@
 
 <!-- What was tested and how, e.g. "built all packages, ran unit tests, tested in demo app" -->
 <!--
-Before opening: pnpm lint, pnpm typecheck, pnpm build and pnpm test pass locally.
+Before building, check committed translations with `node tests/i18n/generate-locales.mjs --check`.
+Run `pnpm build`, then `pnpm lint`, `pnpm typecheck`, `pnpm typecheck:e2e` and `pnpm test`.
 If public exports changed: run `node tests/api-surface/dump.mjs` and commit the updated snapshot.
 If a bundle grew intentionally: bump its budget in tests/bundle-size/budget.json (pnpm test:bundle-size).
-If theme CSS variables changed: pnpm test:css-vars passes.
+For theme CSS changes, run `pnpm test:css-vars` and `pnpm test:theme-tokens`.
 -->

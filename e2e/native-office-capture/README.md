@@ -90,7 +90,10 @@ The [authored DOCX](./content/word-windows-seed.docx) and [expected content](./c
 exercise a nested numbered list, a horizontally merged cell and an inline PNG in one selection.
 The DOCX was generated for this test. Native Windows qualification requires a file saved by Word and a separate capture from each browser.
 The Free demo matrix also replays authored Office HTML with the PNG from this DOCX. It checks every content marker, including the list depth, merged cell, single image and its position, then undoes the paste.
-To repeat this replay in the installed Chrome and Edge browsers, run `pnpm exec playwright test --config e2e/paste-word-channels.config.ts` from the Free repository root.
+To replay the selection across all four demos in Chromium, run
+`pnpm exec playwright test --config e2e/playwright.config.ts e2e/paste-demo-office.spec.ts --grep "authored Word selection"`
+from the Free repository root. For the Vanilla demo in Classic and Notion modes
+in installed Chrome and Edge, run `pnpm exec playwright test --config e2e/paste-word-channels.config.ts`.
 
 1. In desktop Word on Windows, open the seed, save a new local copy as `source.docx`, then reopen that copy.
    Record the Windows and Word builds and the SHA-256 from PowerShell's `Get-FileHash source.docx`.
@@ -247,8 +250,8 @@ LibreOffice stay unqualified and Google Docs in Safari and Firefox pending in th
 The Chrome and Firefox captures were admitted the way the Safari ones were;
 nothing in the tooling is specific to a browser:
 
-1. Capture each scenario as [Per capture](#per-capture) describes, into
-   `fixtures/<scenario>-<browser>/`. A capture of a document that is committed
+1. Follow the [per-capture steps](#per-capture) for each scenario, using a new
+   `fixtures/<fixture-id>/` directory. A capture of a document that is committed
    as it is, such as the basics document of the Safari fixtures, names its hash
    and needs no source redaction. One that names the hash of a document whose
    properties had to be emptied declares the source redaction with
@@ -312,12 +315,24 @@ shape as regression coverage.
 
 1. Start `node e2e/native-office-capture/server.mjs`, open
    `http://127.0.0.1:5896` in the browser being captured and fill the metadata.
-   Use the fixture directory name as the fixture identifier, for example
-   `word-default-bullets-safari`, and the source document's hash.
-2. Only for large selections: before pasting, open the page's developer console
-   and run this snippet. It records only flavor names and lengths, because the
-   bundle refuses any flavor above 2 MiB:
-   `document.addEventListener('paste', e => console.table([...e.clipboardData.types].map(t => [t, e.clipboardData.getData(t).length])), { capture: true, once: true })`
+   Enter the source document's hash. Choose an unused fixture ID such as
+   `word-default-bullets-safari-20261214-01`. Use the same ID in the form,
+   directory name and `--id`. Keep the original scenario ID for `--scenario`.
+2. For large selections, run this snippet in the capture page's console before
+   pasting. It prints each format name and the UTF-8 byte count of its text.
+   The per-format text limit is 2 MiB. File sizes are checked separately.
+
+   ```js
+   document.addEventListener('paste', event => {
+     const data = event.clipboardData;
+     const encoder = new TextEncoder();
+     console.table([...data.types].map(type => ({
+       type,
+       bytes: encoder.encode(data.getData(type)).byteLength,
+     })));
+   }, { capture: true, once: true });
+   ```
+
 3. Copy in Word with the scenario's selection, paste once into the capture area
    and download the bundle.
 4. Paste the same Word selection natively into the fixture editor. After
@@ -330,12 +345,12 @@ shape as regression coverage.
 5. Check it against the specification:
    `node e2e/native-office-capture/semantics.mjs e2e/native-office-capture/content/word-mac-v1.json word-default-bullets editor-preserve.json preserve`.
    Problems are findings to record, not a reason to edit the capture.
-6. Put `source.docx` and `capture.json` into
-   `e2e/native-office-capture/fixtures/<scenario>-<browser>/`. Scan both for
+6. Put `source.docx` and `capture.json` into a new directory at
+   `e2e/native-office-capture/fixtures/<fixture-id>/`. Scan both for
    personal data (unzip the document; read every text flavor); remove what you
    find with `redact.mjs` as [Declared redactions](#declared-redactions)
    describes, never by hand. Then run
-   `node e2e/native-office-capture/prepare-fixture.mjs <that directory> --id <scenario>-<browser> --source source.docx --specification e2e/native-office-capture/content/word-mac-v1.json --scenario <scenario>`,
+   `node e2e/native-office-capture/prepare-fixture.mjs <that directory> --id <fixture-id> --source source.docx --specification e2e/native-office-capture/content/word-mac-v1.json --scenario <scenario>`,
    adding `--redactions redactions.json` when there are declarations.
 7. Review before committing: confirm the source contains no personal or hidden
    data, check that `expected.blocks` is what the content specification authors

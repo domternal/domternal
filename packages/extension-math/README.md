@@ -4,14 +4,14 @@
 [![MIT License](https://img.shields.io/badge/License-MIT-blue.svg)](https://github.com/domternal/domternal/blob/main/LICENSE)
 
 Inline and block LaTeX equations for the [Domternal](https://domternal.dev) editor,
-with input rules and an edit popover with live preview. Supply a rendering engine
+with input rules and a live preview while editing. Supply a rendering engine
 through the `MathRenderer` interface, or use the included KaTeX adapter.
 
-[Documentation](https://domternal.dev/v1/nodes/math/) · [Try math](https://domternal.dev/playground/?preset=full)
+[Documentation](https://domternal.dev/v1/nodes/math/) · [Try math](https://domternal.dev/playground/?preset=full) · [Source](https://github.com/domternal/domternal/tree/main/packages/extension-math/src)
 
 ## Install
 
-The package declares Node.js 22 or later for tooling.
+Use Node.js 22 or later for tooling.
 
 ```bash
 pnpm add @domternal/core @domternal/pm @domternal/extension-math katex @domternal/theme
@@ -25,8 +25,8 @@ math glyphs and must also be imported.
 
 ## Quick start
 
-Add a host, then run the TypeScript after it is mounted in a browser app that
-supports CSS imports:
+Add the mount element to your page. Run the TypeScript example after the element
+exists, using a bundler that supports CSS imports.
 
 ```html
 <div class="dm-editor"><div id="editor"></div></div>
@@ -106,3 +106,7 @@ for `MathEditing`, `mathEditPluginKey`, node-name constants, and exported types.
 `deSearchAliases` are exported from `@domternal/extension-math/locales/de`.
 See the [localization guide](https://domternal.dev/v1/guides/i18n/) for combining
 catalogs. Missing messages fall back to English; authored LaTeX remains unchanged.
+
+## License
+
+[MIT](https://github.com/domternal/domternal/blob/main/LICENSE).

@@ -37,7 +37,7 @@ current behavior and its limits.
 
 ## Unreleased development coverage
 
-The [mixed Word selection](./README.md#word-for-windows) has a Free editor replay and a Pro DOCX import check based on the same authored file. The Free replay checks both list levels, the merged cell, the embedded PNG at its original position, and Undo. The [desktop browser configuration](../paste-word-channels.config.ts) runs it in installed Chrome and Edge. The native Windows row below tracks the separate Word clipboard captures.
+The [mixed Word selection](./README.md#word-for-windows) has a Free editor replay and a Pro DOCX import check based on the same authored file. The Free replay checks both list levels, the merged cell, the embedded PNG at its original position, and Undo. The root matrix runs the replay across all four demos in Chromium. The [desktop browser configuration](../paste-word-channels.config.ts) runs only the Vanilla demo in Classic and Notion modes in installed Chrome and Edge. The native Windows row below tracks the separate Word clipboard captures.
 
 On 2026-12-01, this replay passed in Google Chrome 158.0.8127.37 and Microsoft Edge 155.0.4283.62 on macOS 26.5.2 across the vanilla, React, Vue and Angular demos in both Classic and Notion mode. Each Edge case used a fresh browser profile.
 

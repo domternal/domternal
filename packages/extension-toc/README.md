@@ -7,11 +7,11 @@ A live table of contents for the [Domternal](https://domternal.dev) editor, with
 active-heading tracking, smooth scrolling, and URL hash navigation. Use the
 floating outline, an insertable contents block, or the heading data for your own UI.
 
-[Documentation](https://domternal.dev/v1/extensions/table-of-contents/) · [Try the outline in the Notion-style example](https://domternal.dev/playground/?preset=notion)
+[Documentation](https://domternal.dev/v1/extensions/table-of-contents/) · [Try the outline in the Notion-style example](https://domternal.dev/playground/?preset=notion) · [Source](https://github.com/domternal/domternal/tree/main/packages/extension-toc/src)
 
 ## Install
 
-The package declares Node.js 22 or later for tooling.
+Use Node.js 22 or later for tooling.
 
 ```bash
 pnpm add @domternal/core @domternal/pm @domternal/extension-toc @domternal/theme
@@ -24,8 +24,8 @@ The theme supplies the outline and contents-block styles.
 
 ## Quick start
 
-Add a host, then run the TypeScript after it is mounted in a browser app that
-supports CSS imports:
+Add the mount element to your page. Run the TypeScript example after the element
+exists, using a bundler that supports CSS imports.
 
 ```html
 <div class="dm-editor"><div id="editor"></div></div>
@@ -68,7 +68,7 @@ on `FloatingTocOutline` to keep it visible on smaller screens. Call
 
 | Extension | Purpose |
 | --- | --- |
-| `TableOfContents` | Required data layer. Tracks headings and the active section in `editor.storage.toc`. |
+| `TableOfContents` | Required data layer. Tracks headings and the active section in `editor.storage['toc']`. |
 | `FloatingTocOutline` | Optional right-side outline. Hover or focus to expand its heading list. |
 | `TableOfContentsBlock` | Optional document node that renders a contents list from the same data. |
 
@@ -82,7 +82,7 @@ import type { TocStorage } from '@domternal/extension-toc';
 
 editor.commands.scrollToHeading('introduction');
 
-const toc = editor.storage.toc as TocStorage;
+const toc = editor.storage['toc'] as TocStorage;
 const headings = toc.content;
 const activeId = toc.activeId;
 
@@ -128,3 +128,7 @@ helpers.
 are exported from `@domternal/extension-toc/locales/de`. See the
 [localization guide](https://domternal.dev/v1/guides/i18n/) for combining catalogs.
 Missing messages fall back to English; heading text remains unchanged.
+
+## License
+
+[MIT](https://github.com/domternal/domternal/blob/main/LICENSE).

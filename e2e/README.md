@@ -32,10 +32,26 @@ the result with the release verification.
 | Legacy per-application suites under `apps/demo-*/e2e` | `pnpm test:e2e` |
 | Native Office capture tooling, as [its README](native-office-capture/README.md) describes | `node --test e2e/native-office-capture/capture.test.mjs e2e/native-office-capture/offline.test.mjs e2e/native-office-capture/redaction.test.mjs e2e/native-office-capture/preparation.test.mjs` and `pnpm exec playwright test --config e2e/native-office-capture/browser.config.mjs` |
 | Paste performance harness, as [its README](paste-performance/README.md) describes | `node --test e2e/paste-performance/fixtures.test.mjs e2e/paste-performance/large.test.mjs e2e/paste-performance/sampler.test.mjs` and `node e2e/paste-performance/runner.mjs --smoke --out <directory>` |
-| Content performance and output equivalence against the published 1.2.0, as [its README](content-performance/README.md) describes | `node --test e2e/content-performance/provenance.test.mjs` and `node e2e/content-performance/runner.mjs --out <directory> --rounds 1 --browsers chromium` |
+| Content timing and output digests against the published 1.2.0 | Install the [1.2.0 fixture](content-performance/README.md#running) first. Run `node --test e2e/content-performance/provenance.test.mjs` and `node e2e/content-performance/runner.mjs --out <directory> --rounds 1 --browsers chromium`. |
 
-The performance runners measure one machine; their full runs are evidence for a
-report, not a pass or fail check.
+Timings describe one machine. For a strict comparison of content outputs and
+diagnostics, use a fresh output directory and replace `--rounds 1` with
+`--equivalence v1.2.0,current`. This mode exits with status 1 on differences,
+including intentional changes. See [comparing builds](content-performance/README.md#running)
+to compare against a saved bundle instead.
+
+### Focused browser checks
+
+These suites run separately from the root matrix.
+
+| Area | Command |
+| --- | --- |
+| List labels in Chromium, Firefox and WebKit | `pnpm exec playwright test --config e2e/list-label.config.ts` |
+| Paste formatting in the Vanilla demo in Chromium | `pnpm exec playwright test --config e2e/paste-formatting-demo.config.ts` |
+| Authored Word selection in installed Chrome and Edge | `pnpm exec playwright test --config e2e/paste-word-channels.config.ts` |
+
+Run the list label fixture and the native Office capture server separately.
+Both use port 5896.
 
 ## Tutorial regression coverage
 
@@ -106,11 +122,12 @@ pnpm exec playwright test --config e2e/playwright.cross-browser.config.ts 'i18n.
 pnpm exec playwright test --config e2e/i18n-ownership.config.ts
 ```
 
-The normal matrix automatically collects the localization specs. They exercise
-live translation, fallback, safe text, reentrant resolvers, independent editors,
-open input drafts, menu actions, composition lifecycle and native pointer targets
-across Vanilla, React, Vue and Angular in Chromium, Firefox and WebKit. State and
-transaction assertions distinguish UI updates from document edits.
+The normal matrix runs the localization specs in Chromium. The cross-browser
+command above also runs them in Firefox and WebKit. Across Vanilla, React, Vue
+and Angular, the specs exercise live translation, fallback, safe text, reentrant
+resolvers, independent editors, open input drafts, menu actions, composition
+lifecycle and native pointer targets. State and transaction assertions
+distinguish UI updates from document edits.
 
 The separate ownership fixture uses public built packages on port 5894. It checks
 reactive prop replacement and removal, imperative ownership, completed parent

@@ -3,16 +3,16 @@
 [![Version](https://img.shields.io/npm/v/@domternal/extension-emoji.svg)](https://www.npmjs.com/package/@domternal/extension-emoji)
 [![MIT License](https://img.shields.io/badge/License-MIT-blue.svg)](https://github.com/domternal/domternal/blob/main/LICENSE)
 
-Emoji input for the [Domternal](https://domternal.dev) editor: `:shortcode:`
-conversion, optional emoticons, and an autocomplete dropdown. Includes two emoji
-datasets, frequency tracking, and a DOM suggestion renderer. Use structured emoji
-nodes or insert plain Unicode text.
+Add `:shortcode:` suggestions and optional emoticon conversion to the
+[Domternal](https://domternal.dev) editor. Insert structured emoji nodes or plain
+Unicode text. The package includes two datasets, frequency tracking and a DOM
+suggestion renderer.
 
-[Documentation](https://domternal.dev/v1/nodes/emoji/) · [Try emoji in the Notion-style example](https://domternal.dev/playground/?preset=notion)
+[Documentation](https://domternal.dev/v1/nodes/emoji/) · [Try emoji in the Notion-style example](https://domternal.dev/playground/?preset=notion) · [Source](https://github.com/domternal/domternal/tree/main/packages/extension-emoji/src)
 
 ## Install
 
-The package declares Node.js 22 or later for tooling.
+Use Node.js 22 or later for tooling.
 
 ```bash
 pnpm add @domternal/core @domternal/pm @domternal/extension-emoji @domternal/theme
@@ -24,8 +24,8 @@ The theme styles the suggestion dropdown; you can supply your own styles instead
 
 ## Quick start
 
-Add a host, then run the TypeScript after it is mounted in a browser app that
-supports CSS imports:
+Add the mount element to your page. Run the TypeScript example after the element
+exists, using a bundler that supports CSS imports.
 
 ```html
 <div class="dm-editor"><div id="editor"></div></div>
@@ -100,3 +100,7 @@ for the renderer lifecycle and options.
 See the [localization guide](https://domternal.dev/v1/guides/i18n/) for combining
 catalogs. Missing messages fall back to English; emoji names, shortcodes, and
 custom dataset labels remain application-owned.
+
+## License
+
+[MIT](https://github.com/domternal/domternal/blob/main/LICENSE).
