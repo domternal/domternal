@@ -11,7 +11,7 @@ import { mathEditPluginKey } from './MathEditing.js';
 import type { MathRenderer } from './renderer.js';
 import { Document, Text, Paragraph, CodeBlock, BulletList, ListItem, Editor } from '@domternal/core';
 import type { ToolbarButton } from '@domternal/core';
-import { NodeSelection, TextSelection } from '@domternal/pm/state';
+import { NodeSelection, Plugin, TextSelection } from '@domternal/pm/state';
 import type { EditorView } from '@domternal/pm/view';
 
 const stub: MathRenderer = { renderToString: (latex) => `<em>${latex}</em>` };
@@ -173,14 +173,92 @@ describe('keyboard edit path', () => {
 });
 
 describe('apply guards against a stale position', () => {
+  const pair = '<p><span data-type="math-inline" data-latex="x"></span><span data-type="math-inline" data-latex="y"></span></p>';
+
+  it('keeps an unsaved draft attached to its equation across accepted and appended transactions', () => {
+    const editor = mk(pair);
+    const append = new Plugin({
+      appendTransaction(transactions, _old, state) {
+        if (transactions.some(tr => tr.getMeta('insertPrefix') === true)) return state.tr.insertText('B', 2);
+        return null;
+      },
+    });
+    editor.view.updateState(editor.state.reconfigure({ plugins: [...editor.state.plugins, append] }));
+    openEdit(editor, 2, 'y');
+    const ta = shownTextarea();
+    ta.value = 'y^3';
+    editor.view.dispatch(editor.state.tr.insertText('A', 1).setMeta('insertPrefix', true));
+    expect(shownTextarea().value).toBe('y^3');
+    expect(mathEditPluginKey.getState(editor.state)?.edit?.pos).toBe(4);
+    ta.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+    expect(editor.state.doc.nodeAt(3)?.attrs['latex']).toBe('x');
+    expect(editor.state.doc.nodeAt(4)?.attrs['latex']).toBe('y^3');
+    editor.destroy();
+  });
+
+  it('maps an insertion at the target boundary before applying on blur', () => {
+    const editor = mk(pair);
+    openEdit(editor, 2, 'y');
+    const ta = shownTextarea();
+    ta.value = 'new';
+    editor.view.dispatch(editor.state.tr.insert(2, editor.state.doc.nodeAt(1)!));
+    ta.dispatchEvent(new FocusEvent('focusout', { bubbles: true, relatedTarget: document.body }));
+    expect(editor.state.doc.nodeAt(2)?.attrs['latex']).toBe('x');
+    expect(editor.state.doc.nodeAt(3)?.attrs['latex']).toBe('new');
+    editor.destroy();
+  });
+
+  it.each(['delete', 'replace', 'change source'])('never writes to another equation after %s', operation => {
+    const editor = mk(pair);
+    openEdit(editor, 1, 'x');
+    const ta = shownTextarea();
+    ta.value = 'draft';
+    const { tr, doc } = editor.state;
+    if (operation === 'delete') tr.delete(1, 2);
+    else if (operation === 'replace') tr.replaceWith(1, 2, doc.nodeAt(1)!);
+    else tr.setNodeAttribute(1, 'latex', 'remote');
+    editor.view.dispatch(tr);
+    const changed = editor.state.doc;
+    expect(document.querySelector('.dm-math-popover[data-show]')).toBeNull();
+    ta.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+    expect(editor.state.doc.eq(changed)).toBe(true);
+    editor.destroy();
+  });
+
+  it('cancels the moved empty block without deleting a newly inserted neighbor', () => {
+    const editor = mk('<div data-type="math-block"></div>');
+    openEdit(editor, 0, '', true);
+    const first = editor.state.doc.child(0);
+    const inserted = first.type.create({ latex: 'keep' });
+    editor.view.dispatch(editor.state.tr.insert(0, inserted));
+    shownTextarea().dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+    expect(count(editor, 'mathBlock')).toBe(1);
+    expect(nodeLatex(editor, 'mathBlock')).toBe('keep');
+    editor.destroy();
+  });
+
+  it('remaps the next equation after an empty draft is committed', () => {
+    const editor = mk(pair);
+    openEdit(editor, 1, 'x');
+    shownTextarea().value = '';
+    openEdit(editor, 2, 'y');
+    const ta = shownTextarea();
+    ta.value = 'y^2';
+    ta.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+    expect(count(editor, 'mathInline')).toBe(1);
+    expect(nodeLatex(editor, 'mathInline')).toBe('y^2');
+    editor.destroy();
+  });
+
   it('does not corrupt the document when the target node is gone', () => {
     const editor = mk('<p><span data-type="math-inline" data-latex="a"></span>b</p>');
     const pos = findPos(editor, 'mathInline');
     openEdit(editor, pos, 'a');
+    const ta = shownTextarea();
     // Delete the math node out from under the open popover.
     editor.view.dispatch(editor.view.state.tr.delete(pos, pos + 1));
     expect(count(editor, 'mathInline')).toBe(0);
-    const ta = shownTextarea();
+    expect(document.querySelector('.dm-math-popover[data-show]')).toBeNull();
     ta.value = 'zzz';
     ta.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
     expect(count(editor, 'mathInline')).toBe(0);

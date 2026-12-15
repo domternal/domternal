@@ -8,7 +8,12 @@
  */
 import { test } from './fixtures.js';
 import { expect, type Page } from '@playwright/test';
+import type { Editor } from '@domternal/core';
 import { demoTargets, type DemoTarget } from './targets.js';
+
+interface DemoWindow {
+  __DEMO_EDITOR__: Editor;
+}
 
 async function goNotion(page: Page, target: DemoTarget): Promise<void> {
   await page.goto(target.baseURL + '/');
@@ -56,6 +61,18 @@ const wideWithDescenders = Array.from({ length: 30 }, (_, i) => `\\sum_{k=1}^{${
   ' + ',
 );
 const longInlineBreakable = Array.from({ length: 60 }, (_, i) => `\\alpha_{${String(i + 1)}}`).join(' + ');
+const adjacentEquations = '<p><span data-type="math-inline" data-latex="x"></span><span data-type="math-inline" data-latex="y"></span></p>';
+
+function equationSources(page: Page): Promise<string[]> {
+  return page.evaluate(() => {
+    const editor = (window as unknown as DemoWindow).__DEMO_EDITOR__;
+    const sources: string[] = [];
+    editor.state.doc.descendants(node => {
+      if (node.type.name === 'mathInline') sources.push(String(node.attrs['latex']));
+    });
+    return sources;
+  });
+}
 
 /** Layout metrics read off a single `.dm-math-block` and its editor clip box. */
 interface BlockLayout {
@@ -67,7 +84,7 @@ interface BlockLayout {
 }
 
 for (const target of demoTargets) {
-  test.describe(`${target.name} - long and oversized equations`, () => {
+  test.describe(`${target.name} - equation editing and layout`, () => {
     const blockSelector = `${target.editorSelector} .dm-math-block`;
     const inlineSelector = `${target.editorSelector} .dm-math-inline`;
 
@@ -102,6 +119,36 @@ for (const target of demoTargets) {
     test.beforeEach(async ({ page }) => {
       await goNotion(page, target);
       await setContent(page, '<p></p>');
+    });
+
+    test('an intervening insertion keeps the draft on the second equation', async ({ page }) => {
+      await setContent(page, adjacentEquations);
+      await page.locator(inlineSelector).nth(1).click();
+      const input = page.locator('.dm-math-popover[data-show] textarea');
+      await expect(input).toHaveValue('y');
+      await input.fill('y^3');
+      await page.evaluate(() => {
+        const editor = (window as unknown as DemoWindow).__DEMO_EDITOR__;
+        editor.view.dispatch(editor.state.tr.insertText('A', 1));
+      });
+      await expect(input).toHaveValue('y^3');
+      await input.press('Enter');
+      expect(await equationSources(page)).toEqual(['x', 'y^3']);
+    });
+
+    test('deleting the edited equation cancels its draft and keeps the neighbor', async ({ page }) => {
+      await setContent(page, adjacentEquations);
+      await page.locator(inlineSelector).first().click();
+      const input = page.locator('.dm-math-popover[data-show] textarea');
+      await expect(input).toHaveValue('x');
+      await input.fill('x^2');
+      await page.evaluate(() => {
+        const editor = (window as unknown as DemoWindow).__DEMO_EDITOR__;
+        editor.view.dispatch(editor.state.tr.delete(1, 2));
+      });
+      await expect(input).toHaveCount(0);
+      await expect(page.locator(inlineSelector)).toHaveCount(1);
+      expect(await equationSources(page)).toEqual(['y']);
     });
 
     test('long block: establishes its own horizontal scroll (overflow-x: auto)', async ({ page }) => {

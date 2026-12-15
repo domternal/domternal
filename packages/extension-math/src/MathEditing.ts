@@ -7,6 +7,7 @@
  */
 import { Extension, positionFloating, copyThemeClass, localizeMessage } from '@domternal/core';
 import { Plugin, PluginKey } from '@domternal/pm/state';
+import type { Transaction } from '@domternal/pm/state';
 import type { EditorView } from '@domternal/pm/view';
 import type { MathRenderer } from './renderer.js';
 import { MATH_INLINE_NAME, MATH_BLOCK_NAME } from './shared.js';
@@ -24,6 +25,23 @@ export interface MathEditEvent {
 
 interface MathEditPluginState {
   edit: MathEditEvent | null;
+  /** A mapped position must not reopen the field and reset an unsaved draft. */
+  request: number;
+  /** A new request may need to commit the previous draft before switching. */
+  previous: MathEditEvent | null;
+}
+
+function mapEquation(edit: MathEditEvent | null, tr: Transaction): MathEditEvent | null {
+  if (!edit || !tr.docChanged) return edit;
+  // Follow the atom to the right of an insertion at its start. A replacement
+  // ends the edit even if the new atom has exactly the same LaTeX.
+  const { pos, deleted } = tr.mapping.mapResult(edit.pos, 1);
+  if (deleted) return null;
+  const node = tr.doc.nodeAt(pos);
+  const type = edit.displayMode ? MATH_BLOCK_NAME : MATH_INLINE_NAME;
+  // Attribute-only transactions can change the source without moving the atom.
+  if (node?.type.name !== type || node.attrs['latex'] !== edit.latex) return null;
+  return pos === edit.pos ? edit : { ...edit, pos };
 }
 
 /** Plugin key used to open the editor for a math node via a transaction meta. */
@@ -223,16 +241,22 @@ export const MathEditing = Extension.create<MathEditingOptions>({
       apply({ refocus: false });
     };
 
-    let lastEdit: MathEditEvent | null = null;
+    let lastRequest = 0;
 
     return [
       new Plugin<MathEditPluginState>({
         key: mathEditPluginKey,
         state: {
-          init: (): MathEditPluginState => ({ edit: null }),
+          init: (): MathEditPluginState => ({ edit: null, request: 0, previous: null }),
           apply: (tr, prev): MathEditPluginState => {
             const meta = tr.getMeta(mathEditPluginKey) as MathEditEvent | undefined;
-            return meta ? { edit: meta } : prev;
+            if (!meta && !tr.docChanged) return prev;
+            const edit = mapEquation(prev.edit, tr);
+            if (meta) return { edit: meta, request: prev.request + 1, previous: edit };
+            const previous = mapEquation(prev.previous, tr);
+            return edit === prev.edit && previous === prev.previous
+              ? prev
+              : { edit, request: prev.request, previous };
           },
         },
         view(editorView) {
@@ -248,16 +272,22 @@ export const MathEditing = Extension.create<MathEditingOptions>({
           return {
             update(view): void {
               currentView = view;
-              const edit = mathEditPluginKey.getState(view.state)?.edit ?? null;
-              if (edit && edit !== lastEdit) {
-                lastEdit = edit;
-                // Commit any in-flight edit before re-anchoring to a new node, so a
-                // second signal can't silently discard unsaved LaTeX.
-                if (isOpen) apply({ refocus: false });
-                openPopover(edit);
-              } else if (!edit) {
-                lastEdit = null;
+              const state = mathEditPluginKey.getState(view.state);
+              if (!state) return;
+              if (state.request === lastRequest) {
+                if (!state.edit) close();
+                else if (isOpen) currentPos = state.edit.pos;
+                return;
               }
+              lastRequest = state.request;
+              if (isOpen) {
+                currentPos = state.previous?.pos ?? null;
+                apply({ refocus: false });
+              }
+              // Committing an empty previous draft deletes its atom and can
+              // shift the new target. Read the mapped position after dispatch.
+              const next = mathEditPluginKey.getState(view.state)?.edit;
+              if (next) openPopover(next);
             },
             destroy(): void {
               unsubscribeI18n?.();
