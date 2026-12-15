@@ -215,6 +215,15 @@ plugins, unless the original transaction sets `skipUpdate`. For example,
 [transaction contract](https://domternal.dev/v1/guides/editor-api/#transaction-flow)
 when connecting autosave or external state.
 
+### Character and word limits
+
+`CharacterCount` counts words across paragraphs and hard breaks. Plain text from
+`getText()` and `generateText()` preserves hard breaks as newlines. If an initial
+or shared document exceeds a limit, users can shorten it in stages. The editor
+blocks local increases over the limit and accepts changes already applied to a
+shared Yjs document, including undo and redo. Concurrent edits can therefore
+exceed a limit. Use `isLimitExceeded()` before publishing when the limit is strict.
+
 ## Server-side rendering
 
 `generateHTML`, `generateJSON` and `generateText` work without an editor instance.

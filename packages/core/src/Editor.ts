@@ -3,6 +3,7 @@
  *
  * Manages extensions, schema, commands, and the ProseMirror EditorView/State.
  */
+import { plainTextLeaf } from './helpers/plainText.js';
 import type { Transaction, PluginKey } from '@domternal/pm/state';
 import { EditorState, Plugin } from '@domternal/pm/state';
 import { EditorView } from '@domternal/pm/view';
@@ -650,7 +651,7 @@ export class Editor extends EventEmitter<EditorEvents> {
    */
   getText(options: { blockSeparator?: string } = {}): string {
     const { blockSeparator = '\n\n' } = options;
-    return this.state.doc.textBetween(0, this.state.doc.content.size, blockSeparator);
+    return this.state.doc.textBetween(0, this.state.doc.content.size, blockSeparator, plainTextLeaf);
   }
 
   /**

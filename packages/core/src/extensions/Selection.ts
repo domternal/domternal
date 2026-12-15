@@ -30,6 +30,7 @@
  * editor.commands.setSelection(5, 10);
  * ```
  */
+import { plainTextLeaf } from '../helpers/plainText.js';
 import { Extension } from '../Extension.js';
 import { NodeSelection, TextSelection, Selection as PMSelection } from '@domternal/pm/state';
 import type { Node as PMNode } from '@domternal/pm/model';
@@ -97,7 +98,7 @@ export const Selection = Extension.create<SelectionOptions, SelectionStorage>({
 
       const { selection, doc } = state;
       const { from, to } = selection;
-      return doc.textBetween(from, to, ' ');
+      return doc.textBetween(from, to, ' ', plainTextLeaf);
     };
 
     this.storage.getNode = () => {
