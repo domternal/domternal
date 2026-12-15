@@ -673,15 +673,23 @@ export class Editor extends EventEmitter<EditorEvents> {
     });
   }
 
+  // A command can dispatch successfully while a plugin vetoes the change.
+  // Accepted transactions always install a fresh state, even for equal content.
+  private replaceContent(command: Command): boolean {
+    if (this.isDestroyed) return false;
+    const before = this.state;
+    return this.runCommand(command) && this.state !== before;
+  }
+
   /**
    * Sets the editor content
    *
    * @param content - JSON or HTML content
    * @param emitUpdate - Whether to emit update event (default: true)
-   * @returns true if content was set successfully, false if content was invalid
+   * @returns true if the editor accepted the replacement
    */
   setContent(content: Content, emitUpdate = true): boolean {
-    return this.runCommand(setContentCommand(content, { emitUpdate }));
+    return this.replaceContent(setContentCommand(content, { emitUpdate }));
   }
 
   /**
@@ -691,7 +699,7 @@ export class Editor extends EventEmitter<EditorEvents> {
    * @returns true if content was cleared successfully
    */
   clearContent(emitUpdate = true): boolean {
-    return this.runCommand(clearContentCommand({ emitUpdate }));
+    return this.replaceContent(clearContentCommand({ emitUpdate }));
   }
 
   // === Lifecycle Methods ===

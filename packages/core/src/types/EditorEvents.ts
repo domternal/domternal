@@ -142,10 +142,11 @@ export interface ErrorEventProps {
  *   `error`.
  * - Transactions plugin views dispatch while the editor is constructed are
  *   applied without any callback; they are initial state.
- * - Commands and `chain().run()` return true when they dispatched, even when
+ * - `editor.commands.*` and `chain().run()` return true when they dispatched, even when
  *   a plugin vetoed the transaction. An accepted dispatch always installs a
  *   new `editor.state` object, so the same object before and after a call
- *   means nothing was applied.
+ *   means nothing was applied. The direct methods `editor.setContent()` and
+ *   `editor.clearContent()` return false on veto.
  */
 export interface EditorEvents {
   /** Fired before editor is created - can modify options */

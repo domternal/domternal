@@ -211,7 +211,9 @@ SVG for custom `IconSet` values. See the [security guide](https://domternal.dev/
 `onUpdate` runs for accepted document changes, including changes appended by
 plugins, unless the original transaction sets `skipUpdate`. For example,
 `editor.setContent(content)` emits an update by default, while
-`editor.setContent(content, false)` suppresses it. A plugin veto prevents the update. See the
+`editor.setContent(content, false)` suppresses it. A plugin veto prevents the update and
+makes `editor.setContent()` and `editor.clearContent()` return false. The lower-level
+`editor.commands.*` and `chain().run()` still report command execution. See the
 [transaction contract](https://domternal.dev/v1/guides/editor-api/#transaction-flow)
 when connecting autosave or external state.
 
