@@ -7,6 +7,7 @@
 import { Node, findParentNode, findChildren, defaultBlockAt, liftCurrentListItem, isInListItemLabel, localizeMessage, localizedLabel, coreMessages } from '@domternal/core';
 import type { CommandSpec, ToolbarItem, FloatingMenuItem } from '@domternal/core';
 import { Plugin, PluginKey, Selection, TextSelection } from '@domternal/pm/state';
+import type { ResolvedPos } from '@domternal/pm/model';
 import type { ViewMutationRecord } from '@domternal/pm/view';
 import { isNodeVisible } from './helpers/isNodeVisible.js';
 import { findClosestVisibleNode } from './helpers/findClosestVisibleNode.js';
@@ -53,6 +54,29 @@ export interface DetailsOptions {
 }
 
 const detailsSelectionPluginKey = new PluginKey('detailsSelection');
+
+const graphemes = typeof Intl.Segmenter === 'function'
+  ? new Intl.Segmenter(undefined, { granularity: 'grapheme' })
+  : null;
+
+/** Measure the preceding grapheme in document positions, even across a mark boundary. */
+function summaryBackspaceSize($anchor: ResolvedPos): number {
+  const before = $anchor.nodeBefore;
+  if (!before) return 0;
+  if (!before.isText) return before.nodeSize;
+
+  // An inline atom separates text runs. Its display label need not match its node size.
+  let start = $anchor.parentOffset - before.nodeSize;
+  for (let i = $anchor.indexAfter() - 2; i >= 0; i--) {
+    const node = $anchor.parent.child(i);
+    if (!node.isText) break;
+    start -= node.nodeSize;
+  }
+  const text = $anchor.parent.textBetween(start, $anchor.parentOffset);
+  const last = graphemes?.segment(text).containing(text.length - 1);
+  // Older runtimes can still remove a full code point without splitting a surrogate pair.
+  return last?.segment.length ?? Array.from(text).at(-1)?.length ?? 0;
+}
 
 export const Details = Node.create<DetailsOptions>({
   name: 'details',
@@ -323,7 +347,7 @@ export const Details = Node.create<DetailsOptions>({
           const detailsContent = contents[0];
           if (!detailsSummary || !detailsContent) return false;
           const from = details.pos;
-          const $from = state.doc.resolve(from);
+          const $from = tr.doc.resolve(from);
           const to = from + details.node.nodeSize;
 
           // Convert summary content to a paragraph (or default block type)
@@ -398,11 +422,11 @@ export const Details = Node.create<DetailsOptions>({
             return from;
           };
 
-          const { ranges } = state.selection;
+          const { ranges } = tr.selection;
 
           // ── Single range (normal TextSelection) ──
           if (ranges.length <= 1) {
-            const { $from } = state.selection;
+            const { $from } = tr.selection;
             for (let d = $from.depth; d > 0; d--) {
               if ($from.node(d).type === detailsType) {
                 if (!dispatch) return true;
@@ -457,14 +481,16 @@ export const Details = Node.create<DetailsOptions>({
             .map((r) => ({ from: r.$from.pos, to: r.$to.pos }))
             .sort((a, b) => b.from - a.from);
 
-          // Determine global toggle direction on unmodified doc
-          const allInDetails = cells.every((c) => cellHasDetails(state.doc, c.from));
+          // Coordinates already include any earlier commands in this chain.
+          const allInDetails = cells.every((c) => cellHasDetails(tr.doc, c.from));
+          const firstStep = tr.steps.length;
 
           if (!dispatch) return true;
 
           for (const cell of cells) {
-            const from = tr.mapping.map(cell.from);
-            const to = tr.mapping.map(cell.to);
+            const mapping = tr.mapping.slice(firstStep);
+            const from = mapping.map(cell.from);
+            const to = mapping.map(cell.to);
 
             if (allInDetails) {
               // The details node is the first (only) child of the cell, right at `from`
@@ -497,7 +523,7 @@ export const Details = Node.create<DetailsOptions>({
 
           const details = findParentNode(
             (node) => node.type === detailsType,
-          )(state.selection);
+          )(tr.selection);
 
           if (!details) return false;
           if (!!details.node.attrs['open'] === open) return false;
@@ -528,11 +554,12 @@ export const Details = Node.create<DetailsOptions>({
           return false;
         }
 
-        // Safari bug: backspace removes all text in <summary>
-        // Handle manually by deleting one char
+        // Safari can remove the entire summary. Delete one grapheme or inline node.
         if ($anchor.parentOffset !== 0) {
+          const size = summaryBackspaceSize($anchor);
+          if (size === 0) return false;
           const { tr } = editor.state;
-          tr.delete($anchor.pos - 1, $anchor.pos);
+          tr.delete($anchor.pos - size, $anchor.pos);
           editor.view.dispatch(tr);
           return true;
         }
