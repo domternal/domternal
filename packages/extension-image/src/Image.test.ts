@@ -2,7 +2,7 @@ import { describe, it, expect, afterEach, vi } from 'vitest';
 import { Image, type ImageAlign } from './Image.js';
 import { Document, Text, Paragraph, Editor, type Extension } from '@domternal/core';
 import { imageUploadPluginKey } from './imageUploadPlugin.js';
-import { NodeSelection } from '@domternal/pm/state';
+import { AllSelection, NodeSelection, TextSelection } from '@domternal/pm/state';
 import { Slice } from '@domternal/pm/model';
 
 describe('Image', () => {
@@ -1282,12 +1282,33 @@ describe('Image commands (integration)', () => {
       tr.setSelection(NodeSelection.create(editor.state.doc, imagePos));
       editor.view.dispatch(tr);
 
-      editor.commands.deleteImage();
+      expect(editor.can().deleteImage()).toBe(true);
+      expect(editor.commands.deleteImage()).toBe(true);
       let hasImage = false;
       editor.state.doc.forEach(node => {
         if (node.type.name === 'image') hasImage = true;
       });
       expect(hasImage).toBe(false);
+    });
+
+    it('refuses to delete a caret, text, another node or the whole document', () => {
+      editor = new Editor({
+        extensions: [Document, Text, Paragraph, Image],
+        content: '<p>Hello world</p><p>Second paragraph</p>',
+      });
+      const { doc } = editor.state;
+      for (const selection of [
+        TextSelection.create(doc, 1),
+        TextSelection.create(doc, 1, 6),
+        NodeSelection.create(doc, 0),
+        new AllSelection(doc),
+      ]) {
+        editor.view.dispatch(editor.state.tr.setSelection(selection));
+        expect(editor.can().deleteImage()).toBe(false);
+        expect(editor.commands.deleteImage()).toBe(false);
+        expect(editor.state.doc).toBe(doc);
+        expect(editor.state.selection.eq(selection)).toBe(true);
+      }
     });
 
     it('returns true even without dispatch (dry-run)', () => {

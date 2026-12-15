@@ -77,6 +77,24 @@ const placeholders = (target: Editor): number => imageUploadPluginKey.getState(t
 const html = (target: Editor): string => target.getHTML();
 
 describe('image files: order and uploads', () => {
+  it('keeps an open alt edit on the original image when a pending upload lands directly before it', async () => {
+    const upload = uploads();
+    const ed = mount({ uploadHandler: upload.handler }, '<p>Hello</p><img src="/cat.png" alt="Cat">');
+    caret(ed, 6);
+    pasteFiles(ed, [png('new.png')]);
+    expect(placeholders(ed)).toBe(1);
+    ed.view.dispatch(ed.state.tr.setSelection(NodeSelection.create(ed.state.doc, 7)));
+    (ed as unknown as { emit: (event: string, payload: unknown) => void }).emit('editImage', {});
+    const input = document.querySelector<HTMLInputElement>('.dm-image-popover[data-show] .dm-image-popover-alt-input')!;
+    expect(input.value).toBe('Cat');
+    input.value = 'Sleeping cat';
+    upload.resolve('new.png');
+    await flush();
+    input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }));
+
+    expect(html(ed)).toBe('<p>Hello</p><img src="https://cdn.example/new.png"><img src="/cat.png" alt="Sleeping cat">');
+  });
+
   it('shows a localized status without adding content, undo steps or keyboard stops', async () => {
     const upload = uploads();
     const ed = mount({ uploadHandler: upload.handler });

@@ -822,6 +822,7 @@ export const Image = Node.create<ImageOptions>({
       deleteImage:
         () =>
         ({ tr, dispatch }) => {
+          if (!(tr.selection instanceof NodeSelection) || tr.selection.node.type !== this.nodeType) return false;
           if (dispatch) {
             tr.deleteSelection();
             dispatch(tr);
@@ -965,9 +966,8 @@ export const Image = Node.create<ImageOptions>({
       let isOpen = false;
       let cleanupFloating: (() => void) | null = null;
       let toggleAnchor: HTMLElement | null = null;
-      // When set, the popover edits the image at this position in place
-      // (e.g. its alt text) instead of inserting a new image.
-      let editingPos: number | null = null;
+      const popoverKey = new PluginKey<number | null>('imageFileBrowser');
+      let editing = false;
       // The alt field as the edit menu filled it, so applying it unchanged changes nothing.
       let prefilledAlt = '';
 
@@ -981,7 +981,7 @@ export const Image = Node.create<ImageOptions>({
             revision = editor.i18n.getSnapshot().revision;
             const url = editor.i18n.resolve(imageMessages.urlLabel);
             const alt = editor.i18n.resolve(imageMessages.altLabel);
-            const apply = editingPos !== null
+            const apply = editing
               ? editor.i18n.resolve(imageMessages.applyAlt)
               : editor.i18n.resolve(imageMessages.applyInsert);
             const browse = editor.i18n.resolve(imageMessages.browse);
@@ -1003,9 +1003,9 @@ export const Image = Node.create<ImageOptions>({
         }
       };
 
-      const showPopover = (anchorElement?: HTMLElement, prefill?: { alt: string }): void => {
+      const showPopover = (anchorElement?: HTMLElement, prefill?: { pos: number; alt: string }): void => {
         toggleAnchor = anchorElement ?? null;
-        const editing = prefill !== undefined;
+        editing = prefill !== undefined;
         // Insert mode shows only the URL field (+ browse); the edit menu shows
         // only the alt field.
         urlInput.value = '';
@@ -1022,8 +1022,9 @@ export const Image = Node.create<ImageOptions>({
         // The popover is appended to document.body. Refresh the theme
         // cascade on every show so runtime toggles propagate.
         copyThemeClass(editor.view, el);
-        // Dispatch to trigger toolbar expanded state refresh
-        editor.view.dispatch(editor.view.state.tr);
+        // Track the target in plugin state, including changes appended while opening the menu.
+        editor.view.dispatch(editor.view.state.tr.setMeta(popoverKey, prefill?.pos ?? null));
+        if (!el.hasAttribute('data-show')) return;
 
         const reference: Element | { getBoundingClientRect: () => DOMRect } = anchorElement ?? {
           getBoundingClientRect: () => {
@@ -1042,17 +1043,21 @@ export const Image = Node.create<ImageOptions>({
         (prefill ? altInput : urlInput).focus();
       };
 
-      const hidePopover = (): void => {
-        if (!isOpen) return;
+      const resetPopover = (): void => {
         toggleAnchor = null;
         cleanupFloating?.();
         cleanupFloating = null;
         el.removeAttribute('data-show');
         isOpen = false;
-        editingPos = null;
+        editing = false;
         storage['isOpen'] = false;
+      };
+
+      const hidePopover = (): void => {
+        if (!isOpen) return;
+        resetPopover();
         // Dispatch to trigger toolbar expanded state refresh
-        editor.view.dispatch(editor.view.state.tr);
+        editor.view.dispatch(editor.view.state.tr.setMeta(popoverKey, null));
       };
 
       const closePopover = (): void => {
@@ -1067,11 +1072,14 @@ export const Image = Node.create<ImageOptions>({
       };
 
       const applyUrl = (): void => {
-        if (editingPos !== null) {
+        if (!isOpen) return;
+        if (editing) {
           // Edit menu: only the alt text changes; the existing src is kept. A field applied as
           // it was filled changes nothing, so a decorative image (alt "") stays decorative; a
           // changed field stores the trimmed text, or null (no description) when it is empty.
           const { state } = editor.view;
+          const editingPos = popoverKey.getState(state);
+          if (editingPos === null || editingPos === undefined) { hidePopover(); return; }
           const node = state.doc.nodeAt(editingPos);
           if (altInput.value !== prefilledAlt && node?.type === nodeType) {
             const alt = altInput.value.trim() || null;
@@ -1106,7 +1114,6 @@ export const Image = Node.create<ImageOptions>({
         if (isOpen) {
           closePopover();
         } else {
-          editingPos = null;
           showPopover(data.anchorElement);
         }
       };
@@ -1119,17 +1126,16 @@ export const Image = Node.create<ImageOptions>({
         if (isOpen) { closePopover(); return; }
         const { selection } = editor.view.state;
         if (!(selection instanceof NodeSelection) || selection.node.type !== nodeType) return;
-        editingPos = selection.from;
-        const dom = editor.view.nodeDOM(editingPos);
+        const dom = editor.view.nodeDOM(selection.from);
         const anchor = dom instanceof HTMLElement ? dom : undefined;
         const attrs = selection.node.attrs as { alt?: string | null };
-        showPopover(anchor, { alt: attrs.alt ?? '' });
+        showPopover(anchor, { pos: selection.from, alt: attrs.alt ?? '' });
       };
 
       // Popover event listeners. The focusable order depends on the mode:
       // insert shows [url, apply, browse], the edit menu shows [alt, apply].
       const focusables = (): HTMLElement[] =>
-        editingPos !== null ? [altInput, applyBtn] : [urlInput, applyBtn, browseBtn].filter(element => !element.hidden);
+        editing ? [altInput, applyBtn] : [urlInput, applyBtn, browseBtn].filter(element => !element.hidden);
       const moveFocus = (current: HTMLElement, dir: 1 | -1): void => {
         const list = focusables();
         const i = list.indexOf(current);
@@ -1168,8 +1174,20 @@ export const Image = Node.create<ImageOptions>({
         return false;
       };
 
-      plugins.push(new Plugin({
-        key: new PluginKey('imageFileBrowser'),
+      plugins.push(new Plugin<number | null>({
+        key: popoverKey,
+        state: {
+          init: () => null,
+          apply(tr, pos) {
+            const target = tr.getMeta(popoverKey) as number | null | undefined;
+            if (target !== undefined) return target;
+            if (pos === null || !tr.docChanged) return pos;
+            // An upload may land immediately before this image. Follow the
+            // original node and never transfer its description to a replacement.
+            const mapped = tr.mapping.mapResult(pos, 1);
+            return mapped.deleted || tr.doc.nodeAt(mapped.pos)?.type !== nodeType ? null : mapped.pos;
+          },
+        },
         props: {
           handleDOMEvents: {
             dragenter(view, event) {
@@ -1246,9 +1264,13 @@ export const Image = Node.create<ImageOptions>({
           dynEditor.on('editImage', onEditImage);
 
           return {
+            update(view) {
+              // The target disappeared. Avoid dispatching during a view update.
+              if (editing && popoverKey.getState(view.state) === null) resetPopover();
+            },
             destroy() {
               unsubscribeI18n();
-              hidePopover();
+              resetPopover();
               urlInput.removeEventListener('keydown', onInputKeydown);
               altInput.removeEventListener('keydown', onInputKeydown);
               applyBtn.removeEventListener('mousedown', onPreventBlur);
