@@ -14,7 +14,11 @@ afterEach(() => {
   }
 });
 
-function connect(options: Partial<CharacterCountOptions>, doc = new Y.Doc()) {
+function connect(options: Partial<CharacterCountOptions>, doc = new Y.Doc()): {
+  editor: Editor;
+  doc: Y.Doc;
+  counter: CharacterCountStorage;
+} {
   const sync = Extension.create({
     name: 'sync',
     addProseMirrorPlugins: () => [ySyncPlugin(doc.getXmlFragment('default')), yUndoPlugin()],
@@ -26,7 +30,7 @@ function connect(options: Partial<CharacterCountOptions>, doc = new Y.Doc()) {
   return { editor, doc, counter: editor.storage['characterCount'] as CharacterCountStorage };
 }
 
-function send(from: Y.Doc, to: Y.Doc) {
+function send(from: Y.Doc, to: Y.Doc): void {
   Y.applyUpdate(to, Y.encodeStateAsUpdate(from, Y.encodeStateVector(to)), 'remote');
 }
 
@@ -51,7 +55,7 @@ describe('CharacterCount with shared documents', () => {
     send(a.doc, b.doc);
     expect(a.editor.getText()).toBe(merged.slice(1));
     expect(b.editor.getText()).toBe(merged.slice(1));
-    expect(b.doc.getXmlFragment('default').toString()).toContain(merged.slice(1));
+    expect(b.doc.getXmlFragment('default').toJSON()).toContain(merged.slice(1));
   });
 
   it('loads over-limit shared content and accepts Yjs undo and redo', () => {

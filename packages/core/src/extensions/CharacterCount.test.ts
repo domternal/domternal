@@ -403,7 +403,7 @@ describe('CharacterCount integration', () => {
 describe('CharacterCount document boundaries', () => {
   const extensions = [Document, Text, Paragraph, HardBreak];
   let editor: Editor;
-  afterEach(() => editor.destroy());
+  afterEach(() => { editor.destroy(); });
 
   it('keeps hard breaks in editor and headless plain text and counts words across blocks', () => {
     editor = new Editor({
