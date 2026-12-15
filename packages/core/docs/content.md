@@ -259,6 +259,19 @@ stay together. This works on load, paste, drop and server-side HTML conversion
 without Paste Cleanup. Native partial copies keep their open slice boundaries.
 The original DOM and already valid list items are unchanged.
 
+## Loading stored JSON
+
+Pass a complete document to the editor constructor and `setContent`. The root
+must match the schema's top node. Required blocks are filled in before the
+document is checked. A malformed document at construction triggers
+`onContentError` with the original input and falls back to an empty editor.
+Keep the original data and suspend autosave until that error has been resolved.
+
+`setContent` refuses invalid JSON without changing the current document.
+`insertContent` also accepts individual nodes and arrays of nodes. Invalid
+subtrees, empty arrays and empty document fragments are rejected before they
+can replace a selection.
+
 ## Content normalization
 
 JSON content can hold values the editor cannot represent: a list marker this version does not
