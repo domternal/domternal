@@ -140,7 +140,7 @@ export class MarkdownSerializerState {
       if (!escape && line.startsWith('[') && /(^|[^\\])!$/.test(this.out)) {
         this.out = this.out.slice(0, this.out.length - 1) + '\\!';
       }
-      this.out += escape ? this.esc(line, this.atBlockStart) : line;
+      this.out += escape ? this.esc(line, this.atBlockStart || i > 0) : line;
       if (i !== lines.length - 1) this.out += '\n';
     }
   }
@@ -311,7 +311,8 @@ export class MarkdownSerializerState {
         } else {
           this.render(node, parent, index);
         }
-        this.atBlockStart = false;
+        // A hard break starts a new Markdown line even inside a paragraph.
+        this.atBlockStart = this.atBlank();
       }
     };
 
@@ -362,9 +363,9 @@ export class MarkdownSerializerState {
     });
     if (startOfLine) {
       escaped = escaped
-        .replace(/^([-*>]|\+ )/, '\\$&')
+        .replace(/^(\s*)([->]|\+(?=\s|$)|=+\s*$)/, '$1\\$2')
         .replace(/^(\s*)(#{1,6})(\s|$)/, '$1\\$2$3')
-        .replace(/^(\s*\d+)\.(\s|$)/, '$1\\.$2');
+        .replace(/^(\s*\d+)([.)])(\s|$)/, '$1\\$2$3');
     }
     return escaped;
   }

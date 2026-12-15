@@ -150,4 +150,37 @@ describe('markdown round trip', () => {
     const { markdown } = serializeMarkdown(original);
     expect(parseMarkdown(markdown, schema).eq(original)).toBe(true);
   });
+
+  it.each([
+    '<p>1) Introduction</p>',
+    '<p>Balance<br>- 250 €</p>',
+    '<p>Credit<br>+ 75 €</p>',
+    '<p>Age<br>&gt; 18</p>',
+    '<p>Invoice<br># 17</p>',
+    '<p>Notes<br>===</p>',
+    '<p>Notes<br>---</p>',
+    '<blockquote><p>Notes<br>1) First</p></blockquote>',
+    '<ul><li><p>Notes<br>1. First</p></li></ul>',
+  ])('keeps literal line prefixes in %s', (html) => {
+    const original = docFrom(html);
+    const { markdown, warnings } = serializeMarkdown(original);
+    expect(warnings).toEqual([]);
+    expect(parseMarkdown(markdown, schema).eq(original), markdown).toBe(true);
+  });
+
+  it.each([
+    'https://example.org/~me/',
+    'https://example.org/a/_ping',
+    'https://example.org/?x=$no',
+    'https://example.org/a*b',
+    'https://example.org/snake_case',
+  ])('preserves both label and destination for %s', (href) => {
+    const original = docFrom(`<p><a href="${href}">${href}</a></p>`);
+    const { markdown, warnings } = serializeMarkdown(original);
+    expect(warnings).toEqual([]);
+    const rebuilt = parseMarkdown(markdown, schema);
+    expect(rebuilt.textContent).toBe(href);
+    expect(rebuilt.firstChild?.firstChild?.marks[0]?.attrs['href']).toBe(href);
+    expect(rebuilt.eq(original), markdown).toBe(true);
+  });
 });

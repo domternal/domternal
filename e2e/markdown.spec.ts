@@ -164,6 +164,16 @@ function runCommand(page: Page, name: string, markdown: string): Promise<boolean
   );
 }
 
+function exportMarkdown(page: Page): Promise<string> {
+  return page.evaluate(() => {
+    const ed = (window as unknown as Record<string, unknown>)['__DEMO_EDITOR__'] as {
+      state: { doc: unknown };
+      storage: { markdown: { serializer: { serialize: (doc: unknown) => { markdown: string } } } };
+    };
+    return ed.storage.markdown.serializer.serialize(ed.state.doc).markdown;
+  });
+}
+
 for (const target of demoTargets) {
   test.describe(`${target.name} - markdown extension`, () => {
     test.beforeEach(async ({ page }) => {
@@ -315,19 +325,24 @@ for (const target of demoTargets) {
     test('the shared storage serializer round-trips the document', async ({ page }) => {
       const ok = await runCommand(page, 'setMarkdownContent', '## Title\n\n- [x] done\n- [ ] open');
       expect(ok).toBe(true);
-      const markdown = await page.evaluate(() => {
-        const ed = (window as unknown as Record<string, unknown>)['__DEMO_EDITOR__'] as
-          | {
-              state: { doc: unknown };
-              storage: Record<string, { serializer: { serialize: (doc: unknown) => { markdown: string } } }>;
-            }
-          | undefined;
-        if (!ed) throw new Error('editor missing');
-        const storage = ed.storage['markdown'];
-        if (!storage?.serializer) throw new Error('markdown storage missing');
-        return storage.serializer.serialize(ed.state.doc).markdown;
-      });
-      expect(markdown).toBe('## Title\n\n- [x] done\n- [ ] open');
+      expect(await exportMarkdown(page)).toBe('## Title\n\n- [x] done\n- [ ] open');
+    });
+
+    test('export and reimport keep URL punctuation, signs and line breaks literal', async ({ page }) => {
+      const href = 'https://example.org/~me/_ping?x=$no';
+      await setContent(page,
+        `<p><a href="${href}">${href}</a></p>` +
+        '<p>1) Balance<br>- 250 €</p><p>Notes<br>===</p><p>Age<br>&gt; 18</p>',
+      );
+      const markdown = await exportMarkdown(page);
+      await setContent(page, '<p></p>');
+      expect(await runCommand(page, 'setMarkdownContent', markdown)).toBe(true);
+      const editor = page.locator(target.editorSelector);
+      await expect(editor.locator('a')).toHaveAttribute('href', href);
+      await expect(editor.locator('a')).toHaveText(href);
+      await expect(editor.locator('ol, ul, h1, h2, blockquote')).toHaveCount(0);
+      await expect(editor.locator('p br:not(.ProseMirror-trailingBreak)')).toHaveCount(3);
+      await expect(editor.locator('p')).toHaveText([href, '1) Balance- 250 €', 'Notes===', 'Age> 18']);
     });
   });
 }

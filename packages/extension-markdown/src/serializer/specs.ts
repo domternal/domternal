@@ -131,7 +131,7 @@ function linkHref(link: Mark): string | null {
 }
 
 /** Autolink form is only valid for a bare, title-less URL that is its own text. */
-function isPlainUrl(link: Mark, parent: PMNode, index: number): boolean {
+function isPlainUrl(state: MarkdownSerializerState, link: Mark, parent: PMNode, index: number): boolean {
   const href = linkHref(link);
   if (href === null || attrTitle(link) !== null || !AUTOLINK_SCHEMES.test(href) || /[\s<>&\\]/.test(href)) return false;
   const content = parent.child(index);
@@ -142,7 +142,11 @@ function isPlainUrl(link: Mark, parent: PMNode, index: number): boolean {
   ) {
     return false;
   }
-  return index === parent.childCount - 1 || !link.isInSet(parent.child(index + 1).marks);
+  // Backslashes inside an autolink become part of the address. If the label
+  // needs escapes, keep it separate from the destination in a regular link.
+  return state.esc(href) === href &&
+    (index === 0 || !link.isInSet(parent.child(index - 1).marks)) &&
+    (index === parent.childCount - 1 || !link.isInSet(parent.child(index + 1).marks));
 }
 
 function attrTitle(mark: Mark): string | null {
@@ -435,12 +439,12 @@ export const defaultMarkSpecs: Record<string, MarkdownMarkSpec> = {
         state.warn('lossy-attribute', 'Link with an address the editor does not render written as text', mark.type.name);
         return '';
       }
-      return isPlainUrl(mark, parent, index) ? '<' : '[';
+      return isPlainUrl(state, mark, parent, index) ? '<' : '[';
     },
-    close: (_state, mark, parent, index) => {
+    close: (state, mark, parent, index) => {
       const href = linkHref(mark);
       if (href === null) return '';
-      if (isPlainUrl(mark, parent, index - 1)) return '>';
+      if (isPlainUrl(state, mark, parent, index - 1)) return '>';
       const title = attrTitle(mark);
       return `](${escapeLinkDestination(href)}${title !== null ? ` "${escapeLinkTitle(title)}"` : ''})`;
     },
