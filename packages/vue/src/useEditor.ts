@@ -12,6 +12,7 @@ import {
 } from '@domternal/core';
 import type {
   Content,
+  JSONContent,
   AnyExtension,
   FocusPosition,
   EditorPreset,
@@ -119,15 +120,36 @@ export function useEditor(options: UseEditorOptions = {}): {
   editor: ShallowRef<Editor | null>;
   editorRef: Ref<HTMLDivElement | undefined>;
 } {
+  return useEditorBinding(options);
+}
+
+// Vue supplies absent optional props as undefined. Keep the reactive props
+// object intact so event handlers and watchers read the latest values.
+type EditorBinding = { readonly [K in keyof UseEditorOptions]?: UseEditorOptions[K] | undefined } & {
+  readonly modelValue?: Content | undefined;
+};
+
+export function useEditorBinding(
+  options: EditorBinding,
+  emitModelValue?: (value: string | JSONContent) => void,
+): ReturnType<typeof useEditor> {
   const editor = shallowRef<Editor | null>(null);
   const editorRef = ref<HTMLDivElement>();
+  const readContent = (): Content | undefined => options.modelValue !== undefined ? options.modelValue : options.content;
   let pendingContent: Content | null = null;
+  let syncedContent: Content | undefined;
+  let emitted: { value: Content; doc: Editor['state']['doc'] } | undefined;
+  let builtExtensions: readonly AnyExtension[] = [];
 
   function wireEvents(ed: Editor): void {
     // Follow core's events, which count changes that appended transactions make
     // and skip programmatic writes (setContent(content, false)) that set skipUpdate.
     ed.on('update', () => {
       options.onUpdate?.({ editor: ed });
+      if (!emitModelValue || ed.isDestroyed) return;
+      const value = options.outputFormat === 'json' ? ed.getJSON() : ed.getHTML();
+      if (options.modelValue !== undefined) emitted = { value, doc: ed.state.doc };
+      emitModelValue(value);
     });
     ed.on('selectionUpdate', () => {
       options.onSelectionChange?.({ editor: ed });
@@ -180,6 +202,9 @@ export function useEditor(options: UseEditorOptions = {}): {
 
     markRaw(ed);
     wireEvents(ed);
+    emitted = undefined;
+    syncedContent = readContent();
+    builtExtensions = [...extensions];
     editor.value = ed;
     const reports = constructionReports;
     constructionReports = null;
@@ -215,7 +240,7 @@ export function useEditor(options: UseEditorOptions = {}): {
 
   if (options.immediatelyRender) {
     const element = document.createElement('div');
-    createEditorInstance(element, options.content ?? '', options.autofocus ?? false);
+    createEditorInstance(element, readContent() ?? '', options.autofocus ?? false);
   }
 
   onMounted(() => {
@@ -229,7 +254,7 @@ export function useEditor(options: UseEditorOptions = {}): {
     }
 
     const element = editorRef.value ?? document.createElement('div');
-    const initialContent = pendingContent ?? options.content ?? '';
+    const initialContent = pendingContent ?? readContent() ?? '';
     pendingContent = null;
     createEditorInstance(element, initialContent, options.autofocus ?? false);
   });
@@ -258,16 +283,20 @@ export function useEditor(options: UseEditorOptions = {}): {
     },
   );
 
-  // Recreate editor when extensions array reference changes
+  // Inline arrays may change on every parent render. Rebuild only if the
+  // actual extension instances or their order changed.
   watch(
     () => options.extensions,
-    (newExtensions, oldExtensions) => {
+    (newExtensions) => {
       if (!editor.value || editor.value.isDestroyed) return;
-      if (newExtensions === oldExtensions) return;
+      const next = newExtensions ?? [];
+      if (next.length === builtExtensions.length
+          && next.every((extension, index) => extension === builtExtensions[index])) return;
 
       const element = editor.value.view.dom.parentElement ?? document.createElement('div');
+      const content = readContent();
       destroyCurrentEditor(false);
-      const initialContent = pendingContent ?? '';
+      const initialContent = content !== undefined && content !== syncedContent ? content : pendingContent ?? '';
       pendingContent = null;
       createEditorInstance(element, initialContent, false);
     },
@@ -275,10 +304,15 @@ export function useEditor(options: UseEditorOptions = {}): {
 
   // Sync content from outside
   watch(
-    () => options.content,
+    readContent,
     (newContent) => {
       const ed = editor.value;
-      if (!ed || ed.isDestroyed || newContent === undefined) return;
+      if (!ed || ed.isDestroyed || newContent === syncedContent) return;
+      syncedContent = newContent;
+      // Avoid serializing the document again when v-model echoes this edit.
+      const echo = emitted?.doc === ed.state.doc && emitted.value === newContent;
+      emitted = undefined;
+      if (newContent === undefined || echo) return;
 
       const outputFormat = options.outputFormat ?? 'html';
       if (outputFormat === 'html') {

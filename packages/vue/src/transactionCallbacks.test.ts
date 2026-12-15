@@ -1,8 +1,9 @@
-import { createApp, defineComponent, h, nextTick, type App } from 'vue';
+import { createApp, defineComponent, h, nextTick, shallowRef, type App } from 'vue';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { Extension, type Editor } from '@domternal/core';
+import { Bold, Extension, type Content, type Editor } from '@domternal/core';
 import { Plugin, TextSelection } from '@domternal/pm/state';
 import { DomternalEditor } from './DomternalEditor.js';
+import { Domternal } from './Domternal.js';
 
 /** Appends a document change to a root marked appendDoc, and vetoes a root marked veto. */
 const AppendProbe = Extension.create({
@@ -52,6 +53,107 @@ afterEach(() => {
 });
 
 describe('Vue transaction callbacks', () => {
+  it.each(['content', 'v-model', 'compound'] as const)(
+    'routes edits to the current document when %s and the save callback change together',
+    async (path) => {
+      const current = shallowRef('First');
+      const listening = shallowRef(true);
+      const saves: string[] = [];
+      const models: unknown[] = [];
+      mount(() => {
+        const id = current.value;
+        const html = `<p>${id}</p>`;
+        const props = {
+          onCreate,
+          extensions: [Bold],
+          ...(listening.value && {
+            onUpdate: ({ editor }: { editor: Editor }) => { saves.push(`${id}:${editor.getText()}`); },
+          }),
+        };
+        if (path === 'compound') {
+          return h(Domternal, { ...props, content: html }, { default: () => h(Domternal.Content) });
+        }
+        return h(DomternalEditor, {
+          ...props,
+          ...(path === 'v-model' ? { modelValue: html } : { content: html }),
+          'onUpdate:modelValue': (value: unknown) => { models.push(value); },
+        });
+      });
+      await nextTick();
+      const editor = liveEditor();
+      current.value = 'Second';
+      await nextTick();
+      expect(liveEditor()).toBe(editor);
+      expect(editor.getText()).toBe('Second');
+      expect(saves).toEqual([]);
+      expect(models).toEqual([]);
+      editor.view.dispatch(editor.state.tr.insertText('New ', 1));
+      expect(saves).toEqual(['Second:New Second']);
+      if (path === 'v-model') expect(models).toEqual(['<p>New Second</p>']);
+
+      listening.value = false;
+      await nextTick();
+      editor.view.dispatch(editor.state.tr.insertText('1', 1));
+      expect(saves).toHaveLength(1);
+      listening.value = true;
+      await nextTick();
+      editor.view.dispatch(editor.state.tr.insertText('2', 1));
+      expect(saves).toEqual(['Second:New Second', 'Second:21New Second']);
+      expect(editors).toHaveLength(1);
+    },
+  );
+
+  it('uses the new document and callback during a schema change, keeping edits on a later rebuild', async () => {
+    const strong = shallowRef(false);
+    const content = shallowRef('<p>First</p>');
+    const created: string[] = [];
+    mount(() => {
+      const label = strong.value ? 'bold' : 'plain';
+      return h(DomternalEditor, {
+        extensions: strong.value ? [Bold] : [],
+        modelValue: content.value,
+        onCreate: (editor: Editor) => { onCreate(editor); created.push(`${label}:${editor.getHTML()}`); },
+      });
+    });
+    await nextTick();
+    const first = liveEditor();
+    strong.value = true;
+    content.value = '<p><strong>Second</strong></p>';
+    await nextTick();
+    expect(first.isDestroyed).toBe(true);
+    expect(created).toEqual(['plain:<p>First</p>', 'bold:<p><strong>Second</strong></p>']);
+    const second = liveEditor();
+    second.setContent('<p>Unsaved</p>');
+    strong.value = false;
+    await nextTick();
+    expect(liveEditor().getText()).toBe('Unsaved');
+    expect(created).toHaveLength(3);
+    expect(container.querySelectorAll('.ProseMirror')).toHaveLength(1);
+  });
+
+  it('skips an exact v-model echo but applies a replacement from the parent', async () => {
+    const model = shallowRef<Content>('<p>First</p>');
+    mount(() => h(DomternalEditor, {
+      modelValue: model.value,
+      content: '<p>Fallback</p>',
+      onCreate,
+      'onUpdate:modelValue': (value: Content) => { model.value = value; },
+    }));
+    await nextTick();
+    const editor = liveEditor();
+    const read = vi.spyOn(editor, 'getHTML');
+    editor.view.dispatch(editor.state.tr.insertText('New ', 1));
+    const reads = read.mock.calls.length;
+    await nextTick();
+    expect(model.value).toBe('<p>New First</p>');
+    expect(read).toHaveBeenCalledTimes(reads);
+    expect(editor.state.selection.from).toBe(5);
+
+    model.value = '<p>Second</p>';
+    await nextTick();
+    expect(editor.getText()).toBe('Second');
+  });
+
   it('only serializes document changes, including changes appended to a selection move', async () => {
     mount(() => h(DomternalEditor, { extensions, content: '<p>Hello</p>', onCreate }));
     await nextTick();

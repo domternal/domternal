@@ -69,6 +69,12 @@ The model holds HTML by default. Set `outputFormat="json"` and initialize it wit
 JSON content to bind JSON instead. Reordering JSON object keys alone preserves
 the selection.
 
+Both components follow changes to `content` and event callbacks. With
+`DomternalEditor`, a bound `v-model` takes precedence over `content`. When switching
+documents, you can replace the document and its save handler together without
+remounting the component. Replacing an extension rebuilds the editor with the
+current draft unless you supply a new document at the same time.
+
 For full control, `useEditor` returns `editor`, a `ShallowRef<Editor | null>`, and
 `editorRef`, which you bind to the mount element. Use `provideEditor(editor)` to
 share it and `useEditorState(editor, ed => ed.isActive('bold'))` for derived state.
