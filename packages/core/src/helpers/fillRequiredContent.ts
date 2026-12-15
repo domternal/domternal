@@ -42,3 +42,10 @@ export function fillRequiredContent(node: PMNode): PMNode {
   if (!node.type.validContent(content)) content = filledContent(node, content) ?? content;
   return content === node.content ? node : node.copy(content);
 }
+
+/** Reject malformed subtrees that cannot be repaired without losing content. */
+export function checkedContent(node: PMNode): PMNode {
+  const filled = fillRequiredContent(node);
+  filled.check();
+  return filled;
+}

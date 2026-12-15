@@ -28,6 +28,43 @@ describe('contentCommands', () => {
     }
   });
 
+  describe('JSON validation', () => {
+    const text = { type: 'text', text: 'Misplaced' };
+    const nested = { type: 'paragraph', content: [{ type: 'paragraph', content: [text] }] };
+    const invalid = { type: 'doc', content: [nested] };
+
+    it.each([text, { type: 'paragraph', content: [text] }, invalid])('rejects invalid documents without changing the selection: %j', content => {
+      editor = new Editor({ extensions, content: '<p>Keep this</p>' });
+      setSelection(editor, 1, 5);
+      const before = editor.state;
+      expect(editor.can().setContent(content)).toBe(false);
+      expect(editor.setContent(content)).toBe(false);
+      expect(editor.state).toBe(before);
+    });
+
+    it('reports invalid initial documents and recovers with an editable document', () => {
+      const errors: Error[] = [];
+      editor = new Editor({ extensions, content: invalid, onContentError: ({ error }) => errors.push(error) });
+      expect(errors).toHaveLength(1);
+      expect(editor.getHTML()).toBe('<p></p>');
+      expect(editor.commands.insertText('New')).toBe(true);
+      expect(editor.getText()).toBe('New');
+    });
+
+    it('does not replace a selection with an invalid fragment or an empty document', () => {
+      editor = new Editor({ extensions, content: '<p>Keep this</p>' });
+      setSelection(editor, 1, 5);
+      const before = editor.state;
+      for (const fragment of [invalid, nested, [text, nested], { type: 'doc', content: [] }, { type: 'doc' }]) {
+        expect(editor.can().insertContent(fragment)).toBe(false);
+        expect(editor.commands.insertContent(fragment)).toBe(false);
+        expect(editor.state).toBe(before);
+      }
+      expect(editor.commands.insertContent(text)).toBe(true);
+      expect(editor.getText()).toBe('Misplaced this');
+    });
+  });
+
   describe('setContent', () => {
     it('replaces document with HTML string', () => {
       editor = new Editor({ extensions, content: '<p>Old</p>' });

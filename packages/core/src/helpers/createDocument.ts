@@ -8,7 +8,7 @@ import type { Schema} from '@domternal/pm/model';
 import { Node as PMNode, DOMParser, Fragment } from '@domternal/pm/model';
 import type { Content, ContentDiagnostic, JSONContent } from '../types/index.js';
 import { contentReport, deliverDiagnostics, normalizeInto, type ContentReport } from './normalizeContent.js';
-import { fillRequiredContent } from './fillRequiredContent.js';
+import { checkedContent } from './fillRequiredContent.js';
 
 const LIST_WRAPPER_TYPES = new Set(['bulletList', 'orderedList', 'taskList']);
 
@@ -192,7 +192,11 @@ export function buildDocument(
   // unsupported heading levels as the nearest configured level. Blocks the
   // schema requires, such as a list item's first paragraph, are filled in.
   if (isJSONContent(content)) {
-    return fillRequiredContent(PMNode.fromJSON(schema, normalizeInto(content, schema, report)));
+    const node = PMNode.fromJSON(schema, normalizeInto(content, schema, report));
+    if (node.type !== schema.topNodeType) {
+      throw new RangeError(`Expected document root "${schema.topNodeType.name}", got "${node.type.name}"`);
+    }
+    return checkedContent(node);
   }
 
   // Handle HTML string
