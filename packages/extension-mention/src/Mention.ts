@@ -249,7 +249,7 @@ export const Mention = Node.create<MentionOptions, MentionStorage>({
 
       deleteMention:
         (id?: string) =>
-        ({ tr, dispatch, state }) => {
+        ({ tr, dispatch }) => {
           // If id is provided, find and delete first mention with that id
           if (id) {
             const mentionType = this.nodeType;
@@ -257,7 +257,7 @@ export const Mention = Node.create<MentionOptions, MentionStorage>({
 
             let foundPos = -1;
             let foundSize = 0;
-            state.doc.descendants((node, pos) => {
+            tr.doc.descendants((node, pos) => {
               if (foundPos >= 0) return false;
               if (node.type === mentionType && node.attrs['id'] === id) {
                 foundPos = pos;
@@ -278,8 +278,8 @@ export const Mention = Node.create<MentionOptions, MentionStorage>({
           }
 
           // No id: delete mention at cursor (nodeBefore)
-          const { $from } = state.selection;
-          if (!state.selection.empty) return false;
+          const { $from, empty } = tr.selection;
+          if (!empty) return false;
 
           const nodeBefore = $from.nodeBefore;
           if (nodeBefore?.type.name !== 'mention') return false;
