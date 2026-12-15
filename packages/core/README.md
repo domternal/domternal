@@ -217,6 +217,12 @@ makes `editor.setContent()` and `editor.clearContent()` return false. The lower-
 [transaction contract](https://domternal.dev/v1/guides/editor-api/#transaction-flow)
 when connecting autosave or external state.
 
+Use `editor.can().chain()` to check a sequence without dispatching it. Built-in
+content and selection operations such as `selectAll().deleteSelection()` preview
+their changes on a separate transaction. Extension commands receive an undefined
+`dispatch` and may only check availability. A successful check does not guarantee
+that plugins will accept the final transaction.
+
 ### Character and word limits
 
 `CharacterCount` counts words across paragraphs and hard breaks. Plain text from

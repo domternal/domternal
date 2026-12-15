@@ -1,6 +1,7 @@
 /**
  * Selection commands - focus, blur, selectAll, selectNodeBackward, deleteSelection
  */
+import { isPreview } from '../helpers/chainPreview.js';
 import { TextSelection, AllSelection } from '@domternal/pm/state';
 import type { EditorView } from '@domternal/pm/view';
 import { selectNodeBackward as pmSelectNodeBackward } from '@domternal/pm/commands';
@@ -55,21 +56,17 @@ export const focus: CommandSpec<[position?: FocusPosition]> =
   ({ editor, tr, dispatch }) => {
     const view = editor.view as EditorView;
 
-    // Check if view is attached to DOM (dry-run always returns true)
-    if (!dispatch) {
+    if (dispatch) {
+      if (!view.dom.isConnected) return false;
+      view.focus();
+    } else if (!isPreview(tr)) {
       return true;
     }
 
-    if (!view.dom.isConnected) {
-      return false;
-    }
-
-    // Focus the editor
-    view.focus();
-
     if (position === 'all') {
       const selection = new AllSelection(tr.doc);
-      dispatch(tr.setSelection(selection));
+      tr.setSelection(selection);
+      dispatch?.(tr);
       return true;
     }
 
@@ -81,10 +78,9 @@ export const focus: CommandSpec<[position?: FocusPosition]> =
       // (e.g., position 1 inside a blockquote resolves to the paragraph within)
       const $pos = tr.doc.resolve(resolvedPos);
       const selection = TextSelection.near($pos);
-      dispatch(tr.setSelection(selection));
-    } else {
-      dispatch(tr);
+      tr.setSelection(selection);
     }
+    dispatch?.(tr);
 
     return true;
   };
@@ -115,12 +111,10 @@ export const blur: CommandSpec =
 export const selectAll: CommandSpec =
   () =>
   ({ tr, dispatch }) => {
-    if (!dispatch) {
-      return true;
-    }
+    if (!dispatch && !isPreview(tr)) return true;
 
     tr.setSelection(new AllSelection(tr.doc));
-    dispatch(tr);
+    dispatch?.(tr);
     return true;
   };
 
@@ -149,11 +143,9 @@ export const deleteSelection: CommandSpec =
       return false;
     }
 
-    if (!dispatch) {
-      return true;
-    }
+    if (!dispatch && !isPreview(tr)) return true;
 
     tr.deleteRange(from, to);
-    dispatch(tr);
+    dispatch?.(tr);
     return true;
   };

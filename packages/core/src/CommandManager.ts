@@ -19,7 +19,7 @@ import type {
 } from './types/Commands.js';
 import { builtInCommands } from './commands/index.js';
 import { createChainBuilder } from './ChainBuilder.js';
-import { createCanChecker } from './CanChecker.js';
+import { previewCommands } from './CanChecker.js';
 
 // Re-export option types for backward compatibility
 export type { SetContentOptions, ClearContentOptions } from './commands/index.js';
@@ -170,11 +170,7 @@ export class CommandManager {
   can(): CanCommands {
     const { editor, rawCommands } = this;
 
-    return createCanChecker({
-      editor,
-      rawCommands,
-      createChainBuilder: () => this.chain(),
-    });
+    return previewCommands(editor, rawCommands);
   }
 
   /**

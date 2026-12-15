@@ -19,14 +19,15 @@ import type { EditorState, Transaction } from '@domternal/pm/state';
 import type { EditorView } from '@domternal/pm/view';
 import type {
   CommandProps,
-  Command,
+  ChainFailure,
   CommandMap,
   CanCommands,
   CanChainedCommands,
   SingleCommands,
   ChainedCommands,
 } from './types/Commands.js';
-import { buildCommandProps } from './commandPropsBuilder.js';
+import { buildCommandProps, pendingState } from './commandPropsBuilder.js';
+import { markPreview } from './helpers/chainPreview.js';
 
 /**
  * Editor interface for CanChecker
@@ -58,17 +59,26 @@ export interface CanCheckerOptions {
  * Uses JavaScript Proxy to dynamically generate command methods.
  * Each command is executed with dispatch=undefined.
  */
-export class CanChecker {
+class Preview {
+  private readonly base: Transaction | undefined;
   private readonly editor: CanCheckerEditor;
   private readonly rawCommands: CommandMap;
-  private readonly createChainBuilder: () => ChainedCommands;
+  private readonly createChainBuilder: (() => ChainedCommands) | undefined;
   private readonly onUnknownCommand: ((name: string, context: 'single' | 'chain') => void) | undefined;
 
-  constructor(options: CanCheckerOptions) {
+  constructor(options: Omit<CanCheckerOptions, 'createChainBuilder'> & {
+    createChainBuilder?: () => ChainedCommands;
+  }, base?: Transaction) {
+    this.base = base;
     this.editor = options.editor;
     this.rawCommands = options.rawCommands;
     this.createChainBuilder = options.createChainBuilder;
     this.onUnknownCommand = options.onUnknownCommand;
+  }
+
+  private transaction(): Transaction {
+    const state = this.editor.view.state;
+    return this.base ? pendingState(state, this.base).tr : state.tr;
   }
 
   /**
@@ -82,8 +92,8 @@ export class CanChecker {
       editor,
       tr,
       dispatch: undefined, // Key difference: undefined for dry-run
-      chain: this.createChainBuilder,
-      can: () => this.proxy(),
+      chain: this.createChainBuilder ?? (() => this.previewChain(tr)),
+      can: () => previewCommands(editor, this.rawCommands, tr),
       commands: () => this.buildSingleCommands(tr),
     });
   }
@@ -102,7 +112,7 @@ export class CanChecker {
         }
         return (...args: unknown[]) => {
           const props = this.buildDryRunProps(tr);
-          return (rawCommand as (...a: unknown[]) => Command)(...args)(props);
+          return rawCommand(...args)(props);
         };
       },
     });
@@ -134,9 +144,9 @@ export class CanChecker {
             return false;
           }
 
-          const tr = editor.view.state.tr;
+          const tr = this.transaction();
           const props = this.buildDryRunProps(tr);
-          return (rawCommand as (...a: unknown[]) => Command)(...args)(props);
+          return rawCommand(...args)(props);
         };
       },
     });
@@ -147,44 +157,51 @@ export class CanChecker {
    * Tracks if all commands in chain can execute
    */
   chainProxy(): CanChainedCommands {
+    return this.previewChain(this.transaction());
+  }
+
+  private previewChain(tr: Transaction): ChainedCommands {
     const { editor, rawCommands } = this;
-    let allSucceeded = true;
-    const tr = editor.view.state.tr;
-
-    const chainProxy: CanChainedCommands = new Proxy({} as CanChainedCommands, {
+    markPreview(tr);
+    let failure: ChainFailure | null = null;
+    let index = 0;
+    const chain = new Proxy({} as ChainedCommands, {
       get: (_, name: string) => {
-        // Handle run() - returns accumulated result
-        if (name === 'run') {
-          return () => allSucceeded;
-        }
-
-        // Handle dynamic commands
+        if (name === 'run') return () => !failure && !editor.isDestroyed;
+        if (name === 'getFailure') return () => failure;
         const rawCommand = rawCommands[name];
-        if (!rawCommand) {
-          this.onUnknownCommand?.(name, 'chain');
-          return () => {
-            allSucceeded = false;
-            return chainProxy;
-          };
-        }
-
+        if (!rawCommand) this.onUnknownCommand?.(name, 'chain');
         return (...args: unknown[]) => {
-          if (editor.isDestroyed) {
-            allSucceeded = false;
-            return chainProxy;
-          }
-
-          const props = this.buildDryRunProps(tr);
-          const result = (rawCommand as (...a: unknown[]) => Command)(...args)(props);
-          if (!result) {
-            allSucceeded = false;
-          }
-          return chainProxy;
+          if (failure) return chain;
+          const ready = !editor.isDestroyed && rawCommand?.(...args)(this.buildDryRunProps(tr));
+          if (!ready) failure = { command: name, args, index };
+          index++;
+          return chain;
         };
       },
     });
+    return chain;
+  }
+}
 
-    return chainProxy;
+/** Internal dry runs always fork the current chain and never call a live chain builder. */
+export function previewCommands(editor: CanCheckerEditor, rawCommands: CommandMap, base?: Transaction): CanCommands {
+  return new Preview({ editor, rawCommands }, base).proxy();
+}
+
+export class CanChecker {
+  private readonly preview: Preview;
+
+  constructor(options: CanCheckerOptions) {
+    this.preview = new Preview(options);
+  }
+
+  proxy(): CanCommands {
+    return this.preview.proxy();
+  }
+
+  chainProxy(): CanChainedCommands {
+    return this.preview.chainProxy();
   }
 }
 

@@ -1,6 +1,7 @@
 /**
  * Content commands - setContent, clearContent, insertText, insertContent
  */
+import { isPreview } from '../helpers/chainPreview.js';
 import { TextSelection } from '@domternal/pm/state';
 import { Fragment, Slice, DOMParser as ProseMirrorDOMParser } from '@domternal/pm/model';
 import type { CommandSpec } from '../types/Commands.js';
@@ -59,8 +60,7 @@ export const setContent: CommandSpec<[content: Content, options?: SetContentOpti
       return false;
     }
 
-    // In dry-run mode, just check if content can be created
-    if (!dispatch) {
+    if (!dispatch && !isPreview(tr)) {
       return true;
     }
 
@@ -87,7 +87,7 @@ export const setContent: CommandSpec<[content: Content, options?: SetContentOpti
     }
 
     recordContentDiagnostics(tr, 'setContent', report);
-    dispatch(tr);
+    dispatch?.(tr);
     return true;
   };
 
@@ -105,8 +105,7 @@ export const clearContent: CommandSpec<[options?: ClearContentOptions]> =
     // Create empty document
     const doc = createDocument(null, schema);
 
-    // In dry-run mode, just return true
-    if (!dispatch) {
+    if (!dispatch && !isPreview(tr)) {
       return true;
     }
 
@@ -119,7 +118,7 @@ export const clearContent: CommandSpec<[options?: ClearContentOptions]> =
       tr.setMeta('skipUpdate', true);
     }
 
-    dispatch(tr);
+    dispatch?.(tr);
     return true;
   };
 
@@ -143,12 +142,12 @@ export const insertText: CommandSpec<[text: string]> =
       }
     }
 
-    if (!dispatch) {
+    if (!dispatch && !isPreview(tr)) {
       return true;
     }
 
     tr.insertText(text, from, to);
-    dispatch(tr);
+    dispatch?.(tr);
     return true;
   };
 
@@ -204,13 +203,13 @@ export const insertContent: CommandSpec<[content: Content]> =
       return false;
     }
 
-    if (!dispatch) {
+    if (!dispatch && !isPreview(tr)) {
       return true;
     }
 
     // Insert the content
     tr.replaceRange(from, to, new Slice(fragment, 0, 0));
     recordContentDiagnostics(tr, 'insertContent', report);
-    dispatch(tr);
+    dispatch?.(tr);
     return true;
   };
