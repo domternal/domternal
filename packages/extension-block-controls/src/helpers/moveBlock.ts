@@ -1,6 +1,7 @@
 import { Fragment } from '@domternal/pm/model';
 import type { ResolvedPos } from '@domternal/pm/model';
 import type { Transaction } from '@domternal/pm/state';
+import { TextSelection } from '@domternal/pm/state';
 import { expandToEmptyWrappers } from './expandToEmptyWrappers.js';
 import { rejoinAtSeam } from './rejoinAtSeam.js';
 import { canMergeListWrappers, freshListMarkerAttributes } from './listMarkers.js';
@@ -27,6 +28,8 @@ export function moveBlock(
   tr: Transaction,
   sourcePos: number,
   targetPos: number,
+  /** Caret within a top-level block moved by the keyboard. */
+  caretOffset?: number,
 ): Transaction {
   if (sourcePos < 0 || sourcePos >= tr.doc.content.size) return tr;
   const sourceNode = tr.doc.nodeAt(sourcePos);
@@ -73,6 +76,11 @@ export function moveBlock(
       ? Fragment.from(sourceWrapper.type.create(freshListMarkerAttributes(sourceWrapper), slice.content))
       : slice.content;
     tr.insert(adjustedTarget, adaptedContent);
+    // Let ProseMirror map the caret through any subsequent joins. Joining
+    // adjacent lists can change both the block's start and its nesting.
+    if (caretOffset !== undefined) {
+      tr.setSelection(TextSelection.near(tr.doc.resolve(adjustedTarget + caretOffset)));
+    }
     // Destination heal: matching-type and marker lists dropped flush together merge
     // into one run (whole-list reorder, or a re-wrapped item beside its old
     // list). Trailing edge first so the leading edge position stays valid.

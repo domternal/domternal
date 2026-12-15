@@ -113,6 +113,27 @@ describe('KeyboardReorder', () => {
     editor.destroy();
   });
 
+  it('keeps the caret in the moved paragraph when the two lists it separated join', () => {
+    const editor = makeEditor('<ul><li>alpha</li></ul><p>x</p><ul><li>beta</li></ul><p>tail</p>');
+    setCursor(editor, editor.state.doc.child(0).nodeSize + 2);
+
+    expect(dispatchShortcut(editor, 'Mod-Shift-ArrowDown')).toBe(true);
+    editor.view.dispatch(editor.state.tr.insertText('!'));
+    expect(getBlockTexts(editor)).toEqual(['alphabeta', 'x!', 'tail']);
+    editor.destroy();
+  });
+
+  it('keeps the caret offset inside a list that joins the preceding list at its destination', () => {
+    const editor = makeEditor('<ul><li>alpha</li></ul><p>gap</p><ul><li>beta</li></ul>');
+    const start = editor.state.doc.resolve(0).posAtIndex(2, 0);
+    setCursor(editor, start + 5);
+
+    expect(dispatchShortcut(editor, 'Mod-Shift-ArrowUp')).toBe(true);
+    editor.view.dispatch(editor.state.tr.insertText('!'));
+    expect(getBlockTexts(editor)).toEqual(['alphabe!ta', 'gap']);
+    editor.destroy();
+  });
+
   it('handles multi-block moves correctly in sequence', () => {
     const editor = makeEditor('<p>A</p><p>B</p><p>C</p>');
     setCursor(editor, 8); // inside <p>C</p>
