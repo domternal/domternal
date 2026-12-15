@@ -1,6 +1,6 @@
 import { forwardRef, useEffect, useImperativeHandle, useRef } from 'react';
 import type { Content, JSONContent, Editor } from '@domternal/core';
-import { holdsJSONContent, useEditor, type UseEditorOptions } from './useEditor.js';
+import { useEditor, type UseEditorOptions } from './useEditor.js';
 import { useEditorState } from './useEditorState.js';
 import { EditorProvider } from './EditorContext.js';
 
@@ -64,7 +64,7 @@ export const DomternalEditor = forwardRef<DomternalEditorRef, DomternalEditorPro
 
     const { editor, editorRef } = useEditor({
       ...editorOptions,
-      content: content ?? value ?? '',
+      content: value !== undefined ? value : content ?? '',
       outputFormat,
     });
 
@@ -80,29 +80,11 @@ export const DomternalEditor = forwardRef<DomternalEditorRef, DomternalEditorPro
       isEditable: state.isEditable,
     }), [editor, state]);
 
-    // Controlled mode: sync value prop to editor
-    const prevValueRef = useRef(value);
-    useEffect(() => {
-      if (value === undefined || !editor || editor.isDestroyed) return;
-      if (value === prevValueRef.current) return;
-      prevValueRef.current = value;
-
-      if (outputFormat === 'html') {
-        if (value !== editor.getHTML()) {
-          editor.setContent(value, false);
-        }
-      } else {
-        if (!holdsJSONContent(editor, value)) {
-          editor.setContent(value, false);
-        }
-      }
-    }, [value, editor, outputFormat]);
-
     // Controlled mode: call onChange on content changes
     const onChangeRef = useRef(onChange);
     onChangeRef.current = onChange;
     useEffect(() => {
-      if (!editor || editor.isDestroyed || !onChangeRef.current) return;
+      if (!editor || editor.isDestroyed) return;
 
       const handler = (): void => {
         const cb = onChangeRef.current;

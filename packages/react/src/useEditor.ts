@@ -27,7 +27,7 @@ export interface UseEditorOptions {
   /**
    * Custom extensions to add to the editor. Items are compared one by one:
    * adding, removing, reordering or replacing one recreates the editor and
-   * keeps its content, while a new array with the same items in the same
+   * keeps its draft unless `content` also changed. A new array with the same items in the same
    * order, such as an inline `[StarterKit]`, keeps the current editor. Each
    * `configure()` call returns a new extension, so create configured
    * extensions at module scope or in `useMemo`.
@@ -128,7 +128,7 @@ function sameExtensions(next: readonly AnyExtension[], built: readonly AnyExtens
  *
  * @param options - Editor configuration
  * @param deps - Optional dependency array. When any value changes, the editor
- *   is destroyed and recreated (content is preserved). Useful for dynamic
+ *   is destroyed and recreated, keeping its draft unless `content` also changed. Useful for dynamic
  *   configuration that requires a full editor rebuild.
  *
  * @example
@@ -298,6 +298,19 @@ export function useEditor(options: UseEditorOptions = {}, deps?: DependencyList)
     setEditor(null);
   }
 
+  function recreateEditor(current: Editor): void {
+    const element = current.view.dom.parentElement ?? document.createElement('div');
+    // A parent may switch documents and configuration together. Load the new
+    // document before onCreate runs, preserving local edits only for an
+    // unchanged content prop.
+    const next = contentRef.current;
+    const changed = next !== syncedContentRef.current;
+    destroyCurrentEditor();
+    const initialContent = changed ? next : pendingContentRef.current ?? '';
+    pendingContentRef.current = null;
+    createEditorInstance(element, initialContent, false);
+  }
+
   // With immediatelyRender, the editor is constructed during the first
   // render so consumers never see a null editor. The ref mount point is not
   // attached yet at that moment, so the view starts in a detached element;
@@ -381,11 +394,7 @@ export function useEditor(options: UseEditorOptions = {}, deps?: DependencyList)
     if (!instanceRef.current || instanceRef.current.isDestroyed) return;
     if (sameExtensions(extensions, extensionsRef.current)) return;
 
-    const element = instanceRef.current.view.dom.parentElement ?? document.createElement('div');
-    destroyCurrentEditor();
-    const initialContent = pendingContentRef.current ?? '';
-    pendingContentRef.current = null;
-    createEditorInstance(element, initialContent, false);
+    recreateEditor(instanceRef.current);
     // Runs when the array identity changes; sameExtensions then compares the
     // items. Other refs are stable.
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -402,11 +411,7 @@ export function useEditor(options: UseEditorOptions = {}, deps?: DependencyList)
       return;
     }
 
-    const element = instanceRef.current.view.dom.parentElement ?? document.createElement('div');
-    destroyCurrentEditor();
-    const initialContent = pendingContentRef.current ?? '';
-    pendingContentRef.current = null;
-    createEditorInstance(element, initialContent, false);
+    recreateEditor(instanceRef.current);
     // Effect tracks the user-provided `deps` array directly; identity comparison
     // and shallow equality are handled above to avoid spurious recreations.
     // eslint-disable-next-line react-hooks/exhaustive-deps

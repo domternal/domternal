@@ -231,6 +231,86 @@ describe('useEditor extensions comparison', () => {
     expect(linked.isDestroyed).toBe(false);
   });
 
+  it.each([
+    { change: 'deps', format: 'html', immediate: false },
+    { change: 'extensions', format: 'json', immediate: true },
+    { change: 'both', format: 'html', immediate: true },
+    { change: 'both', format: 'json', immediate: false },
+  ] as const)('loads changed $format content when $change change in the same render', async ({ change, format, immediate }) => {
+    const updates: string[] = [];
+    const created: string[] = [];
+    const document = (text: string): Content => format === 'html'
+      ? `<p>${text}</p>`
+      : { type: 'doc', content: [{ type: 'paragraph', content: [{ type: 'text', text }] }] };
+    const render = (content: Content, next: boolean): ReactNode => (
+      <Domternal
+        content={content}
+        outputFormat={format}
+        immediatelyRender={immediate}
+        extensions={next && change !== 'deps' ? BOLD : NONE}
+        deps={[next && change !== 'extensions']}
+        onCreate={editor => { onCreate(editor); created.push(editor.getText()); }}
+        onUpdate={({ editor }) => { updates.push(editor.getText()); }}
+      >
+        <Domternal.Content />
+      </Domternal>
+    );
+    await update(() => { root.render(render(document('First'), false)); });
+    const first = liveEditor();
+    await update(() => { first.view.dispatch(first.state.tr.insertText('Edited ')); });
+    const second = document('Second');
+    await update(() => { root.render(render(second, true)); });
+    expect(first.isDestroyed).toBe(true);
+    expect(created).toEqual(['First', 'Second']);
+    expect(container.textContent).toBe('Second');
+    expect(updates).toEqual(['Edited First']);
+
+    const editor = liveEditor();
+    await update(() => { editor.view.dispatch(editor.state.tr.insertText('New ')); });
+    await update(() => { root.render(render(second, true)); });
+    expect(liveEditor()).toBe(editor);
+    expect(editor.getText()).toBe('New Second');
+    expect(updates).toEqual(['Edited First', 'New Second']);
+  });
+
+  it('creates the replacement editor with its controlled value and emits only the next edit', async () => {
+    const created: string[] = [];
+    const changes: Content[] = [];
+    const render = (extensions: AnyExtension[], value: string): ReactNode => (
+      <DomternalEditor
+        extensions={extensions}
+        value={value}
+        onCreate={editor => { onCreate(editor); created.push(editor.getHTML()); }}
+        onChange={next => { changes.push(next); }}
+      />
+    );
+    await update(() => { root.render(render(NONE, '<p>First</p>')); });
+    await update(() => { root.render(render(BOLD, '<p><strong>Second</strong></p>')); });
+    expect(created).toEqual(['<p>First</p>', '<p><strong>Second</strong></p>']);
+    expect(changes).toEqual([]);
+    const editor = liveEditor();
+    await update(() => { editor.view.dispatch(editor.state.tr.insertText('!', 7)); });
+    expect(changes).toEqual(['<p><strong>Second!</strong></p>']);
+  });
+
+  it('uses the controlled value and accepts a change listener added after mount', async () => {
+    const changes: Content[] = [];
+    const render = (listen: boolean): ReactNode => (
+      <DomternalEditor
+        content="<p>Fallback</p>"
+        value="<p>First</p>"
+        onCreate={onCreate}
+        {...(listen && { onChange: (value: Content) => { changes.push(value); } })}
+      />
+    );
+    await update(() => { root.render(render(false)); });
+    const editor = liveEditor();
+    expect(editor.getText()).toBe('First');
+    await update(() => { root.render(render(true)); });
+    await update(() => { editor.view.dispatch(editor.state.tr.insertText('New ')); });
+    expect(changes).toEqual(['<p>New First</p>']);
+  });
+
   it('recreates the editor when the array it was built from is changed in place and a copy is passed', async () => {
     const list: AnyExtension[] = [Bold];
     const render = (extensions: AnyExtension[]): ReactNode => (

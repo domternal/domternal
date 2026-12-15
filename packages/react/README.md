@@ -48,7 +48,9 @@ export default function TextEditor() {
 The toolbar renders controls contributed by your extensions.
 `Domternal.BubbleMenu` registers its own plugin. The editor compares
 `extensions` item by item: adding, removing, reordering or replacing an extension
-recreates the editor with its content kept, while a new array holding the same
+recreates the editor. A rebuild from `extensions` or `deps` keeps your edits unless
+`content` or the controlled `value` changes in the same render. In that case,
+`onCreate` already receives the new document. A new array holding the same
 items keeps the current editor. Each `configure()` call returns a new extension,
 so create configured extensions at module scope or with `useMemo`.
 
