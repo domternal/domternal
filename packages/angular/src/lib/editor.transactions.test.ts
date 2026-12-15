@@ -1,5 +1,5 @@
 import '@angular/compiler';
-import { Component, provideZonelessChangeDetection } from '@angular/core';
+import { Component, provideZonelessChangeDetection, signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { FormControl, ReactiveFormsModule } from '@angular/forms';
 import { By } from '@angular/platform-browser';
@@ -26,6 +26,7 @@ const AppendProbe = Extension.create({
 class TransactionHost {
   readonly extensions = [AppendProbe];
   readonly control = new FormControl<Content>('<p>Hello</p>', { nonNullable: true });
+  readonly format = signal<'html' | 'json'>('html');
   readonly calls: string[] = [];
   readonly created: Editor[] = [];
 
@@ -38,7 +39,7 @@ class TransactionHost {
 Component({
   selector: 'transaction-host',
   imports: [ReactiveFormsModule, DomternalEditorComponent],
-  template: `<domternal-editor [extensions]="extensions" [formControl]="control" (editorCreated)="created.push($event)"
+  template: `<domternal-editor [extensions]="extensions" [formControl]="control" [outputFormat]="format()" (editorCreated)="created.push($event)"
     (contentUpdated)="calls.push('update:' + $event.editor.getText())" (selectionChanged)="calls.push('selection')" />`,
 })(TransactionHost);
 
@@ -57,6 +58,55 @@ afterEach(() => {
 });
 
 describe('DomternalEditorComponent transaction callbacks', () => {
+  it('changes the form output format in both directions without resetting the document or caret', async () => {
+    const fixture = TestBed.createComponent(TransactionHost);
+    await fixture.whenStable();
+    const host = fixture.componentInstance;
+    const editor = host.editor;
+    moveSelection(editor);
+    host.calls.length = 0;
+
+    host.format.set('json');
+    await fixture.whenStable();
+    expect(editor.getText()).toBe('Hello');
+    expect(editor.state.selection.from).toBe(2);
+    expect(host.control.pristine).toBe(true);
+    expect(host.control.value).toBe('<p>Hello</p>');
+    expect(host.calls).toEqual([]);
+
+    editor.view.dispatch(editor.state.tr.insertText('!'));
+    expect(editor.getText()).toBe('H!ello');
+    expect(host.control.value).toEqual(editor.getJSON());
+    host.calls.length = 0;
+
+    host.format.set('html');
+    await fixture.whenStable();
+    expect(editor.state.selection.from).toBe(3);
+    expect(host.calls).toEqual([]);
+    editor.view.dispatch(editor.state.tr.insertText('?'));
+    expect(host.control.value).toBe('<p>H!?ello</p>');
+  });
+
+  it('keeps unsaved edits when only outputFormat changes and still accepts a new content input', async () => {
+    const fixture = TestBed.createComponent(DomternalEditorComponent);
+    fixture.componentRef.setInput('content', '<p>Draft</p>');
+    await fixture.whenStable();
+    const component = fixture.componentInstance;
+    const editor = component.editor;
+    if (!editor) throw new Error('Expected a live editor.');
+    editor.view.dispatch(editor.state.tr.insertText('New '));
+
+    fixture.componentRef.setInput('outputFormat', 'json');
+    await fixture.whenStable();
+    expect(component.htmlContent()).toBe('<p>New Draft</p>');
+    expect(editor.state.selection.from).toBe(5);
+
+    fixture.componentRef.setInput('content', '<p>Next</p>');
+    fixture.componentRef.setInput('outputFormat', 'html');
+    await fixture.whenStable();
+    expect(component.htmlContent()).toBe('<p>Next</p>');
+  });
+
   it('reports a selection move that a plugin answers with a change to selectionChanged, then contentUpdated, the form and the signals', async () => {
     const fixture = TestBed.createComponent(TransactionHost);
     await fixture.whenStable();

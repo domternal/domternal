@@ -77,7 +77,9 @@ contribute. Subscribe to the form control's `valueChanges` to save content.
 ## Forms and configuration
 
 - Form values are HTML by default. Use `outputFormat="json"` with a JSON content
-  value for structured documents. Writing back the same JSON with reordered
+  value for structured documents. Changing the format keeps the document and
+  selection. The next edit sends the new format to the form control.
+  Writing back the same JSON with reordered
   object keys preserves the selection. Calling `disable()` or `enable()` on the form
   control updates editability, and a control created disabled starts the editor
   read-only. The `editable` input and the control decide in the order they change.

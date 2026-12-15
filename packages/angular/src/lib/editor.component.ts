@@ -190,14 +190,14 @@ export class DomternalEditorComponent implements ControlValueAccessor, OnDestroy
       });
     });
 
-    // React to content input changes
+    // Only a new content input should replace the document. Changing the
+    // form's output format must not reapply a stale or default input.
     effect(() => {
       const content = this.content();
-      const format = this.outputFormat();
       if (!this._editor || this._editor.isDestroyed) return;
       const ed = this._editor;
       untracked(() => {
-        const holds = format === 'html'
+        const holds = this.outputFormat() === 'html'
           ? content === ed.getHTML()
           : holdsJSONContent(ed, content);
         if (!holds) {
