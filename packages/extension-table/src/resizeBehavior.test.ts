@@ -3,7 +3,7 @@ import { Table } from './Table.js';
 import { TableRow } from './TableRow.js';
 import { TableCell } from './TableCell.js';
 import { TableHeader } from './TableHeader.js';
-import { Document, Text, Paragraph, Editor, type AnyExtension } from '@domternal/core';
+import { Document, Text, Paragraph, Editor, History, type AnyExtension } from '@domternal/core';
 import { columnResizingPluginKey, TableMap } from '@domternal/pm/tables';
 
 
@@ -583,6 +583,29 @@ describe('neighbor mode', () => {
     expect(firstRow[1]![0]).toBe(secondRow[1]![0]);
     expect(firstRow[0]![0]).toBe(230); // 200 + 30
     expect(firstRow[1]![0]).toBe(170); // 200 - 30
+  });
+
+  it.each([1, 2])('keeps both widths in each of %i merged rows across resize, undo and redo', (count) => {
+    const merged = '<tr><td colspan="2" data-colwidth="200,200"><p>Total</p></td></tr>';
+    editor = new Editor({
+      extensions: [...baseExtensions, History],
+      content: '<table><tr><td data-colwidth="200"><p>A</p></td><td data-colwidth="200"><p>B</p></td></tr>'
+        + merged.repeat(count) + '</table>',
+    });
+    const before = editor.state.doc;
+    setActiveHandle(editor, firstCellPos(editor));
+    editor.view.dom.dispatchEvent(new MouseEvent('mousedown', { button: 0, bubbles: true, clientX: 100 }));
+    window.dispatchEvent(new MouseEvent('mouseup', { bubbles: true, clientX: 150 }));
+
+    const after = editor.state.doc;
+    expect(getFirstRowColwidths(editor)).toEqual([[250], [150]]);
+    for (let row = 1; row <= count; row++) {
+      expect(after.firstChild!.child(row).firstChild!.attrs['colwidth']).toEqual([250, 150]);
+    }
+    expect(editor.commands.undo()).toBe(true);
+    expect(editor.state.doc.eq(before)).toBe(true);
+    expect(editor.commands.redo()).toBe(true);
+    expect(editor.state.doc.eq(after)).toBe(true);
   });
 
   it('handles zero drag (no movement)', () => {

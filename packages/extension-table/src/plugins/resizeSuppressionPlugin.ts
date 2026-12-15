@@ -191,8 +191,8 @@ function handleNeighborResize(
 
     // Store both column widths + clear dragging in one atomic transaction
     const tr = curState.tr;
-    storeColWidth(tr, curTable, curMap, curStart, draggedCol, finalDraggedW);
-    storeColWidth(tr, curTable, curMap, curStart, neighborCol, finalNeighborW);
+    storeColWidth(tr, curMap, curStart, draggedCol, finalDraggedW);
+    storeColWidth(tr, curMap, curStart, neighborCol, finalNeighborW);
     tr.setMeta(columnResizingPluginKey, { setDragging: null });
     view.dispatch(tr);
 
@@ -276,7 +276,7 @@ function handleLastColumnResize(
     const curStart = $curCell.start(-1);
 
     const tr = curState.tr;
-    storeColWidth(tr, curTable, curMap, curStart, draggedCol, finalWidth);
+    storeColWidth(tr, curMap, curStart, draggedCol, finalWidth);
     tr.setMeta(columnResizingPluginKey, { setDragging: null });
     view.dispatch(tr);
 
@@ -309,7 +309,6 @@ function readColWidth(table: PMNode, map: TableMap, col: number, fallback: numbe
  */
 function storeColWidth(
   tr: Transaction,
-  table: PMNode,
   map: TableMap,
   tableStart: number,
   col: number,
@@ -320,8 +319,11 @@ function storeColWidth(
     // Skip if same cell as row above (rowspan)
     if (row > 0 && map.map[mapIndex] === map.map[mapIndex - map.width]) continue;
 
-    const pos = map.map[mapIndex] ?? 0;
-    const cellNode = table.nodeAt(pos);
+    const pos = map.map[mapIndex];
+    if (pos === undefined) continue;
+    // Both columns can share a merged cell. Read the first width change from
+    // this transaction before writing the second. Attribute edits keep positions stable.
+    const cellNode = tr.doc.nodeAt(tableStart + pos);
     if (!cellNode) continue;
 
     const attrs = cellNode.attrs;
