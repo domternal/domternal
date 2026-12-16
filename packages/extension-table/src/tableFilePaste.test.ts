@@ -5,7 +5,8 @@
  * decides for every handler, instead of clearing the selected cells and taking the paste.
  */
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { Document, Editor, Extension, Paragraph, Text } from '@domternal/core';
+import { Document, Editor, Extension, History, Paragraph, Text } from '@domternal/core';
+import { undoDepth } from '@domternal/pm/history';
 import { registerClipboardImageDestination } from '@domternal/core/clipboard';
 import type { ClipboardImageFileInsertion } from '@domternal/core/clipboard';
 import { Plugin } from '@domternal/pm/state';
@@ -18,7 +19,7 @@ afterEach(() => { editors.splice(0).forEach(editor => { editor.destroy(); }); do
 const TABLE = '<table><tbody><tr><td><p>a</p></td><td><p>b</p></td></tr><tr><td><p>c</p></td><td><p>d</p></td></tr></tbody></table>';
 
 /** An image destination listed after Table, which records the files it is handed. */
-function mount(insertions: ClipboardImageFileInsertion[]): Editor {
+function mount(insertions: ClipboardImageFileInsertion[], accept = true): Editor {
   const Destination = Extension.create({
     name: 'fileDestination',
     addProseMirrorPlugins: () => [new Plugin({
@@ -26,13 +27,13 @@ function mount(insertions: ClipboardImageFileInsertion[]): Editor {
         destroy: registerClipboardImageDestination(view, () => ({
           nodeTypeName: 'image', sourceAttribute: 'src', inline: false, allowEmbedded: true,
           allowedMimeTypes: ['image/png'], maxFileBytes: 1_000_000, policyVersion: 'test:1',
-        }), insertion => { insertions.push(insertion); return true; }),
+        }), insertion => { insertions.push(insertion); return accept; }),
       }),
     })],
   });
   const editor = new Editor({
     element: document.body.appendChild(document.createElement('div')),
-    extensions: [Document, Paragraph, Text, Table, TableRow, TableCell, TableHeader, Destination],
+    extensions: [Document, Paragraph, Text, History, Table, TableRow, TableCell, TableHeader, Destination],
     content: TABLE,
   });
   editors.push(editor);
@@ -87,7 +88,19 @@ describe('image files pasted over a cell selection, with Table listed before the
     expect(editor.getHTML()).toBe('<table><tbody><tr><td><p>X</p></td><td><p>Y</p></td></tr><tr><td><p>c</p></td><td><p>d</p></td></tr></tbody></table>');
   });
 
-  it('fills the cells as before when no image destination takes the files', () => {
+  it.each([png('refused.png'), new File(['report'], 'report.pdf', { type: 'application/pdf' })])(
+    'keeps the document, selection and history unchanged when a file cannot be inserted ($name)', file => {
+      const editor = mount([], false);
+      selectFirstRow(editor);
+      const before = editor.state;
+      expect(paste(editor, [file]).defaultPrevented).toBe(true);
+      expect(editor.state.doc).toBe(before.doc);
+      expect(editor.state.selection.eq(before.selection)).toBe(true);
+      expect(undoDepth(editor.state)).toBe(0);
+    },
+  );
+
+  it('keeps the selected cells when no image destination is installed', () => {
     const editor = new Editor({
       element: document.body.appendChild(document.createElement('div')),
       extensions: [Document, Paragraph, Text, Table, TableRow, TableCell, TableHeader],
@@ -101,6 +114,13 @@ describe('image files pasted over a cell selection, with Table listed before the
     paste(editor, [png('shot.png')]);
 
     expect(handled).toHaveBeenCalled();
+    expect(editor.getHTML()).toBe(TABLE);
+  });
+
+  it('still pastes a real empty cell over the selection', () => {
+    const editor = mount([]);
+    selectFirstRow(editor);
+    paste(editor, [], '<table><tbody><tr><td><p></p></td></tr></tbody></table>');
     expect(editor.getHTML()).toBe('<table><tbody><tr><td><p></p></td><td><p></p></td></tr><tr><td><p>c</p></td><td><p>d</p></td></tr></tbody></table>');
   });
 });

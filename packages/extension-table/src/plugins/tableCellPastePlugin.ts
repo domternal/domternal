@@ -9,6 +9,7 @@
  * image node comes first, instead of clearing the cells and inserting nothing.
  */
 import { Plugin, PluginKey } from '@domternal/pm/state';
+import { CellSelection } from '@domternal/pm/tables';
 import { pasteClipboardImageFiles } from '@domternal/core/clipboard';
 import { handleTablePaste } from '../helpers/pasteCells.js';
 
@@ -19,7 +20,13 @@ export function createTableCellPastePlugin(reportError?: (error: Error) => void)
   return new Plugin({
     key: tableCellPastePluginKey,
     props: {
-      handlePaste: (view, event, slice) => pasteClipboardImageFiles(view, event, slice) || handleTablePaste(view, slice, reportError),
+      handlePaste(view, event, slice) {
+        if (pasteClipboardImageFiles(view, event, slice)) return true;
+        // A refused file can leave an empty slice. Do not let either table
+        // handler repeat it over selected cells. Real empty cells still have nodes.
+        if (slice.content.size === 0 && view.state.selection instanceof CellSelection) return true;
+        return handleTablePaste(view, slice, reportError);
+      },
     },
   });
 }
