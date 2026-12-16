@@ -34,10 +34,11 @@ export function createResizeSuppressionPlugin(options: ResizeSuppressionOptions)
   const { resizeBehavior, cellMinWidth, defaultCellMinWidth, constrainToContainer } = options;
 
   return new Plugin({
+    view: view => ({ destroy: () => { stopResize.get(view)?.(); } }),
     props: {
       handleDOMEvents: {
         mousedown: (view, event) => {
-          if (event.button !== 0) return false;
+          if (event.button !== 0 || !view.editable) return false;
           const resizeState = columnResizingPluginKey.getState(view.state) as
             | { activeHandle: number; dragging: unknown } | undefined;
 
@@ -130,81 +131,18 @@ function handleNeighborResize(
   // Step 4 - read starting widths from frozen attrs
   const startWidth = readColWidth(table, map, draggedCol, defaultCellMinWidth);
   const neighborStartWidth = readColWidth(table, map, neighborCol, defaultCellMinWidth);
-  const startX = event.clientX;
+  const clamp = (offset: number): number =>
+    Math.max(-(startWidth - cellMinWidth), Math.min(offset, neighborStartWidth - cellMinWidth));
 
-  // Step 5 - set dragging meta (triggers decorations + cellSelectionPlugin hideForResize)
-  view.dispatch(state.tr.setMeta(columnResizingPluginKey, {
-    setDragging: { startX, startWidth },
-  }));
-
-  // Step 6 - find table DOM for direct col manipulation
-  const tableDom = findTableDom(view, tableStart);
-  const colgroup = tableDom?.querySelector('colgroup')?.children;
-  if (!colgroup) return false;
-  const cols = colgroup;
-
-  const win = view.dom.ownerDocument.defaultView ?? window;
-
-  function move(e: MouseEvent): void {
-    if (!e.buttons) {
-      finish(e);
-      return;
-    }
-
-    const offset = e.clientX - startX;
-    // Clamp so both columns stay >= cellMinWidth and their sum stays constant
-    const clamped = Math.max(
-      -(startWidth - cellMinWidth),
-      Math.min(offset, neighborStartWidth - cellMinWidth),
-    );
-    const newDraggedW = startWidth + clamped;
-    const newNeighborW = neighborStartWidth - clamped;
-
-    (cols[draggedCol] as HTMLElement).style.width = String(newDraggedW) + 'px';
-    (cols[neighborCol] as HTMLElement).style.width = String(newNeighborW) + 'px';
-  }
-
-  function finish(e: MouseEvent): void {
-    win.removeEventListener('mouseup', finish);
-    win.removeEventListener('mousemove', move);
-
-    const pluginState = columnResizingPluginKey.getState(view.state) as
-      | { activeHandle: number; dragging: { startX: number; startWidth: number } | null } | undefined;
-    if (!pluginState?.dragging) return;
-
-    // Calculate final widths
-    const offset = e.clientX - startX;
-    const clamped = Math.max(
-      -(startWidth - cellMinWidth),
-      Math.min(offset, neighborStartWidth - cellMinWidth),
-    );
-    const finalDraggedW = Math.round(startWidth + clamped);
-    const finalNeighborW = Math.round(neighborStartWidth - clamped);
-
-    // Re-resolve table from current state (may have changed during drag)
-    const curState = view.state;
-    const curHandle = pluginState.activeHandle;
-    const $curCell = curState.doc.resolve(curHandle);
-    const curTable = $curCell.node(-1);
-    const curMap = TableMap.get(curTable);
-    const curStart = $curCell.start(-1);
-
-    // Store both column widths + clear dragging in one atomic transaction
-    const tr = curState.tr;
-    storeColWidth(tr, curMap, curStart, draggedCol, finalDraggedW);
-    storeColWidth(tr, curMap, curStart, neighborCol, finalNeighborW);
-    tr.setMeta(columnResizingPluginKey, { setDragging: null });
-    view.dispatch(tr);
-
-    // Clear activeHandle so the blue decoration disappears even if the
-    // mouse was released outside the editor (mouseleave won't fire).
-    view.dispatch(view.state.tr.setMeta(columnResizingPluginKey, { setHandle: -1 }));
-  }
-
-  win.addEventListener('mouseup', finish);
-  win.addEventListener('mousemove', move);
-  event.preventDefault();
-  return true;
+  return trackResize(view, event, table, tableStart, startWidth, (offset, columns) => {
+    const delta = clamp(offset);
+    (columns[draggedCol] as HTMLElement).style.width = String(startWidth + delta) + 'px';
+    (columns[neighborCol] as HTMLElement).style.width = String(neighborStartWidth - delta) + 'px';
+  }, (offset, tr, start) => {
+    const delta = clamp(offset);
+    storeColWidth(tr, map, start, draggedCol, Math.round(startWidth + delta));
+    storeColWidth(tr, map, start, neighborCol, Math.round(neighborStartWidth - delta));
+  });
 }
 
 // ─── Last-column constrained resize ──────────────────────────────────────────
@@ -224,14 +162,6 @@ function handleLastColumnResize(
   defaultCellMinWidth: number,
 ): boolean {
   const startWidth = readColWidth(table, map, draggedCol, defaultCellMinWidth);
-  const startX = event.clientX;
-
-  // Find table DOM and colgroup
-  const tableDom = findTableDom(view, tableStart);
-  const colgroupChildren = tableDom?.querySelector('colgroup')?.children;
-  if (!colgroupChildren) return false;
-  const cols = colgroupChildren;
-
   // Compute total width from frozen attrs
   let totalWidth = 0;
   for (let c = 0; c < map.width; c++) {
@@ -242,51 +172,74 @@ function handleLastColumnResize(
   const containerWidth = getContainerWidth(view, tableStart);
   const maxGrow = containerWidth > 0 ? containerWidth - totalWidth : 0;
 
-  // Set dragging meta (triggers decorations + cellSelectionPlugin hideForResize)
-  view.dispatch(view.state.tr.setMeta(columnResizingPluginKey, {
-    setDragging: { startX, startWidth },
-  }));
+  const clamp = (offset: number): number => Math.max(-(startWidth - cellMinWidth), Math.min(offset, maxGrow));
+  return trackResize(view, event, table, tableStart, startWidth, (offset, columns, dom) => {
+    const delta = clamp(offset);
+    (columns[draggedCol] as HTMLElement).style.width = String(startWidth + delta) + 'px';
+    dom.style.width = String(totalWidth + delta) + 'px';
+  }, (offset, tr, start) => {
+    storeColWidth(tr, map, start, draggedCol, Math.round(startWidth + clamp(offset)));
+  });
+}
 
+const stopResize = new WeakMap<EditorView, () => void>();
+
+/** Keep a drag bound to the grid that supplied its widths, even when its document position moves. */
+function trackResize(
+  view: EditorView,
+  event: MouseEvent,
+  table: PMNode,
+  tableStart: number,
+  startWidth: number,
+  preview: (offset: number, columns: HTMLCollection, dom: HTMLTableElement) => void,
+  commit: (offset: number, tr: Transaction, start: number) => void,
+): boolean {
+  const dom = findTableDom(view, tableStart);
+  const columns = dom?.querySelector('colgroup')?.children;
+  if (!dom || columns?.length !== TableMap.get(table).width) return false;
+  const originalWidth = dom.style.width;
+  const widths = Array.from(columns, col => (col as HTMLElement).style.width);
   const win = view.dom.ownerDocument.defaultView ?? window;
+  const drag = { startX: event.clientX, startWidth };
+  stopResize.get(view)?.();
+  view.dispatch(view.state.tr.setMeta(columnResizingPluginKey, { setDragging: drag }));
 
-  function move(e: MouseEvent): void {
-    if (!e.buttons) { finish(e); return; }
-    const offset = e.clientX - startX;
-    const clamped = Math.max(-(startWidth - cellMinWidth), Math.min(offset, maxGrow));
-    (cols[draggedCol] as HTMLElement).style.width = String(startWidth + clamped) + 'px';
-    if (tableDom) tableDom.style.width = String(totalWidth + clamped) + 'px';
-  }
+  const stop = (): void => {
+    win.removeEventListener('mouseup', handle);
+    win.removeEventListener('mousemove', handle);
+    stopResize.delete(view);
+  };
+  const handle = (e: MouseEvent): void => {
+    if (view.isDestroyed) { stop(); return; }
+    const state = view.state;
+    const plugin = columnResizingPluginKey.getState(state);
+    if (plugin?.dragging !== drag) { stop(); return; }
+    const cell = plugin.activeHandle < 0 ? null : state.doc.resolve(plugin.activeHandle);
+    // A changed table has already redrawn its columns. Never overwrite those
+    // widths or reuse indices that may now point into a different grid.
+    if (cell?.node(-1) !== table || columns.length !== widths.length || !view.editable) {
+      stop();
+      if (cell?.node(-1) === table && columns.length === widths.length) {
+        dom.style.width = originalWidth;
+        widths.forEach((width, i) => { (columns[i] as HTMLElement).style.width = width; });
+      }
+      view.dispatch(state.tr.setMeta(columnResizingPluginKey, { setHandle: -1 }));
+      return;
+    }
+    const offset = e.clientX - drag.startX;
+    if (e.type === 'mousemove' && e.buttons) {
+      preview(offset, columns, dom);
+      return;
+    }
+    stop();
+    const tr = state.tr;
+    commit(offset, tr, cell.start(-1));
+    view.dispatch(tr.setMeta(columnResizingPluginKey, { setHandle: -1 }));
+  };
 
-  function finish(e: MouseEvent): void {
-    win.removeEventListener('mouseup', finish);
-    win.removeEventListener('mousemove', move);
-
-    const pluginState = columnResizingPluginKey.getState(view.state) as
-      | { activeHandle: number; dragging: { startX: number; startWidth: number } | null } | undefined;
-    if (!pluginState?.dragging) return;
-
-    const offset = e.clientX - startX;
-    const clamped = Math.max(-(startWidth - cellMinWidth), Math.min(offset, maxGrow));
-    const finalWidth = Math.round(startWidth + clamped);
-
-    const curState = view.state;
-    const $curCell = curState.doc.resolve(pluginState.activeHandle);
-    const curTable = $curCell.node(-1);
-    const curMap = TableMap.get(curTable);
-    const curStart = $curCell.start(-1);
-
-    const tr = curState.tr;
-    storeColWidth(tr, curMap, curStart, draggedCol, finalWidth);
-    tr.setMeta(columnResizingPluginKey, { setDragging: null });
-    view.dispatch(tr);
-
-    // Clear activeHandle so the blue decoration disappears even if the
-    // mouse was released outside the editor (mouseleave won't fire).
-    view.dispatch(view.state.tr.setMeta(columnResizingPluginKey, { setHandle: -1 }));
-  }
-
-  win.addEventListener('mouseup', finish);
-  win.addEventListener('mousemove', move);
+  stopResize.set(view, stop);
+  win.addEventListener('mouseup', handle);
+  win.addEventListener('mousemove', handle);
   event.preventDefault();
   return true;
 }

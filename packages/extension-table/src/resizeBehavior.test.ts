@@ -421,6 +421,47 @@ describe('neighbor mode', () => {
     expect(firstRow.every((cw) => cw !== null)).toBe(true);
   });
 
+  it.each([0, 2])('cancels a drag on column %i if undo removes its table', column => {
+    editor = new Editor({ extensions: [...baseExtensions, History], content: tableHTML([200, 200, 200]) });
+    const table = editor.state.doc.firstChild!;
+    editor.setContent('<p>Keep this</p>', false);
+    editor.view.dispatch(editor.state.tr.insert(0, table));
+    setActiveHandle(editor, 1 + TableMap.get(table).map[column]!);
+    editor.view.dom.dispatchEvent(new MouseEvent('mousedown', { button: 0, bubbles: true, clientX: 100 }));
+    expect(getResizeState(editor)?.dragging).toBeTruthy();
+    expect(editor.commands.undo()).toBe(true);
+    window.dispatchEvent(new MouseEvent('mouseup', { clientX: 80 }));
+
+    expect(getResizeState(editor)?.dragging).toBeFalsy();
+    expect(editor.getHTML()).toBe('<p>Keep this</p>');
+    expect(editor.commands.redo()).toBe(true);
+    expect(editor.state.doc.firstChild?.eq(table)).toBe(true);
+  });
+
+  it('cancels a drag when its neighboring column is removed', () => {
+    editor = new Editor({ extensions: baseExtensions, content: tableHTML([200, 200]) });
+    setActiveHandle(editor, firstCellPos(editor));
+    editor.view.dom.dispatchEvent(new MouseEvent('mousedown', { button: 0, bubbles: true, clientX: 100 }));
+    expect(editor.commands.deleteColumn()).toBe(true);
+    const afterRemoval = editor.state.doc;
+    window.dispatchEvent(new MouseEvent('mousemove', { buttons: 1, clientX: 130 }));
+    window.dispatchEvent(new MouseEvent('mouseup', { clientX: 150 }));
+    expect(editor.state.doc).toBe(afterRemoval);
+    expect(getResizeState(editor)?.dragging).toBeFalsy();
+  });
+
+  it('restores the preview when the editor becomes read-only during a drag', () => {
+    editor = new Editor({ extensions: baseExtensions, content: tableHTML([200, 200]) });
+    setActiveHandle(editor, firstCellPos(editor));
+    editor.view.dom.dispatchEvent(new MouseEvent('mousedown', { button: 0, bubbles: true, clientX: 100 }));
+    window.dispatchEvent(new MouseEvent('mousemove', { buttons: 1, clientX: 140 }));
+    editor.setEditable(false);
+    window.dispatchEvent(new MouseEvent('mouseup', { clientX: 140 }));
+    expect(getFirstRowColwidths(editor)).toEqual([[200], [200]]);
+    expect(Array.from(editor.view.dom.querySelectorAll('col'), col => col.style.width)).toEqual(['200px', '200px']);
+    expect(getResizeState(editor)?.dragging).toBeFalsy();
+  });
+
   it('intercepts mousedown and prevents default', () => {
     editor = new Editor({
       extensions: extensionsWithBehavior('neighbor'),
