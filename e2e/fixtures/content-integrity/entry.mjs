@@ -1,4 +1,4 @@
-import { CharacterCount, Editor, Extension, StarterKit, generateText } from '@domternal/core';
+import { CharacterCount, Editor, Extension, Selection, StarterKit, generateText } from '@domternal/core';
 import { Mention } from '@domternal/extension-mention';
 import * as Y from 'yjs';
 import { redo, undo, ySyncPlugin, yUndoPlugin, yUndoPluginKey } from 'y-prosemirror';
@@ -57,7 +57,9 @@ if (scenario === 'peers') {
 } else {
   const extensions = [StarterKit];
   let content = '<p>Keep this draft</p>';
-  if (scenario === 'words' || scenario === 'limit') {
+  if (scenario === 'selection') {
+    extensions.push(Selection);
+  } else if (scenario === 'words' || scenario === 'limit') {
     extensions.push(CharacterCount.configure({ wordLimit: scenario === 'limit' ? 1 : 3 }));
     content = '<p>one</p>';
   } else if (scenario === 'mention') {

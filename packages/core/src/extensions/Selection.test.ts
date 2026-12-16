@@ -82,6 +82,43 @@ describe('Selection', () => {
       }
     });
 
+    it('uses the preview document and selection in either direction without dispatching', () => {
+      editor = new Editor({ extensions: [Document, Text, Paragraph, Selection], content: '<p>xyz</p>' });
+      const before = editor.state;
+      expect(editor.can().chain().selectAll().setSelection(1).deleteSelection().run()).toBe(false);
+      expect(editor.chain().selectAll().setSelection(1).deleteSelection().run()).toBe(false);
+      expect(editor.can().chain().setContent('<p>abc</p>').setSelection(3, 1).deleteSelection().run()).toBe(true);
+      expect(editor.can().chain().extendSelection('right').deleteSelection().run()).toBe(true);
+      expect(editor.can().chain().selectParentNode().deleteSelection().run()).toBe(true);
+      expect(editor.can().chain().selectNode(0).deleteSelection().run()).toBe(true);
+      expect(editor.state).toBe(before);
+      expect(editor.chain().setContent('<p>abc</p>').setSelection(3, 1).deleteSelection().run()).toBe(true);
+      expect(editor.getText()).toBe('c');
+    });
+
+    it('previews selecting a preceding node after the document has changed', () => {
+      editor = new Editor({ extensions: [Document, Text, Paragraph, HorizontalRule, Selection], content: '<p>xyz</p>' });
+      const before = editor.state;
+      const html = '<hr><p>abc</p>';
+      expect(editor.can().chain().setContent(html).setSelection(2).selectNodeBackward().deleteSelection().run()).toBe(true);
+      expect(editor.state).toBe(before);
+      expect(editor.chain().setContent(html).setSelection(2).selectNodeBackward().deleteSelection().run()).toBe(true);
+      expect(editor.getHTML()).toBe('<p>abc</p>');
+    });
+
+    it('refuses invalid anchor and head positions without throwing or changing the selection', () => {
+      editor = new Editor({ extensions: [Document, Text, Paragraph, Selection], content: '<p>xyz</p>' });
+      const before = editor.state;
+      for (const pos of [-1, 100, NaN, 1.2, Infinity]) {
+        expect(editor.can().chain().setSelection(pos, 1).run()).toBe(false);
+        expect(editor.commands.setSelection(1, pos)).toBe(false);
+        expect(editor.commands.setSelection(pos, 1)).toBe(false);
+        expect(editor.commands.selectNode(pos)).toBe(false);
+      }
+      expect(editor.commands.selectNode(2)).toBe(false);
+      expect(editor.state).toBe(before);
+    });
+
     it('works with Editor', () => {
       editor = new Editor({
         extensions: [Document, Text, Paragraph, Selection],

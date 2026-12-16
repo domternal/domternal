@@ -125,7 +125,10 @@ export const selectAll: CommandSpec =
  */
 export const selectNodeBackward: CommandSpec =
   () =>
-  ({ state, dispatch }) => {
+  ({ state, tr, dispatch }) => {
+    if (!dispatch && isPreview(tr)) {
+      return pmSelectNodeBackward(state, next => { tr.setSelection(next.selection); });
+    }
     return pmSelectNodeBackward(state, dispatch);
   };
 

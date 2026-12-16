@@ -30,6 +30,7 @@
  * editor.commands.setSelection(5, 10);
  * ```
  */
+import { isPreview } from '../helpers/chainPreview.js';
 import { plainTextLeaf } from '../helpers/plainText.js';
 import { Extension } from '../Extension.js';
 import { NodeSelection, TextSelection, Selection as PMSelection } from '@domternal/pm/state';
@@ -142,14 +143,16 @@ export const Selection = Extension.create<SelectionOptions, SelectionStorage>({
           const resolvedTo = to ?? from;
 
           // Use tr.doc for chain compatibility - prior commands may have modified the document
-          if (from < 0 || resolvedTo > tr.doc.content.size) {
+          const size = tr.doc.content.size;
+          if (!Number.isInteger(from) || from < 0 || from > size
+            || !Number.isInteger(resolvedTo) || resolvedTo < 0 || resolvedTo > size) {
             return false;
           }
 
-          if (dispatch) {
+          if (dispatch || isPreview(tr)) {
             const selection = TextSelection.create(tr.doc, from, resolvedTo);
             tr.setSelection(selection);
-            dispatch(tr);
+            dispatch?.(tr);
           }
 
           return true;
@@ -159,18 +162,18 @@ export const Selection = Extension.create<SelectionOptions, SelectionStorage>({
         (pos: number) =>
         ({ tr, dispatch }) => {
           // Use tr.doc for chain compatibility - prior commands may have modified the document
-          if (pos < 0 || pos >= tr.doc.content.size) {
+          if (!Number.isInteger(pos) || pos < 0 || pos >= tr.doc.content.size) {
             return false;
           }
 
           const node = tr.doc.nodeAt(pos);
 
-          if (!node) return false;
+          if (!node || !NodeSelection.isSelectable(node)) return false;
 
-          if (dispatch) {
+          if (dispatch || isPreview(tr)) {
             const selection = NodeSelection.create(tr.doc, pos);
             tr.setSelection(selection);
-            dispatch(tr);
+            dispatch?.(tr);
           }
 
           return true;
@@ -188,10 +191,10 @@ export const Selection = Extension.create<SelectionOptions, SelectionStorage>({
             const pos = $from.before(depth);
 
             if (node.type.spec.selectable !== false) {
-              if (dispatch) {
+              if (dispatch || isPreview(tr)) {
                 const sel = NodeSelection.create(tr.doc, pos);
                 tr.setSelection(sel);
-                dispatch(tr);
+                dispatch?.(tr);
               }
               return true;
             }
@@ -225,10 +228,10 @@ export const Selection = Extension.create<SelectionOptions, SelectionStorage>({
               break;
           }
 
-          if (dispatch) {
+          if (dispatch || isPreview(tr)) {
             const newSelection = TextSelection.create(tr.doc, from, to);
             tr.setSelection(newSelection);
-            dispatch(tr);
+            dispatch?.(tr);
           }
 
           return true;

@@ -165,3 +165,26 @@ test('a chained insertion and mention deletion undo as one edit at the shifted p
   await page.keyboard.press('ControlOrMeta+Shift+z');
   await expect.poll(snapshot).toEqual({ html: '<p>Dear team</p>', ids: [] });
 });
+
+test('explicit selection chains preview both collapsed and reversed ranges on the next document', async ({ page }) => {
+  await open(page, 'selection');
+  await focus(page, 3);
+  const results = await page.evaluate(() => {
+    const { editor, updates } = window.__contentIntegrity;
+    const before = editor.state;
+    const collapsed = editor.can().chain().selectAll().setSelection(1).deleteSelection().run();
+    const invalid = editor.can().chain().setSelection(99, 1).run();
+    const html = '<hr><p>abc</p>';
+    const reversed = editor.can().chain().setContent(html).setSelection(4, 2).deleteSelection().run();
+    const previous = editor.can().chain().setContent(html).setSelection(2).selectNodeBackward().deleteSelection().run();
+    return { collapsed, invalid, reversed, previous, unchanged: before === editor.state, updates: updates() };
+  });
+  expect(results).toEqual({ collapsed: false, invalid: false, reversed: true, previous: true, unchanged: true, updates: 0 });
+  await expect(page.locator('.ProseMirror')).toHaveText('Keep this draft');
+  expect(await page.evaluate(() => window.__contentIntegrity.editor.chain()
+    .setContent('<hr><p>abc</p>').setSelection(4, 2).deleteSelection().run())).toBe(true);
+  await expect(page.locator('.ProseMirror hr')).toHaveCount(1);
+  await expect(page.locator('.ProseMirror p')).toHaveText('c');
+  await page.keyboard.press('ControlOrMeta+z');
+  await expect(page.locator('.ProseMirror')).toHaveText('Keep this draft');
+});
