@@ -1,6 +1,7 @@
 /**
  * Mark commands - toggleMark, setMark, unsetMark, unsetAllMarks
  */
+import { isPreview } from '../helpers/chainPreview.js';
 import type { AttributeSpec, Attrs, MarkType } from '@domternal/pm/model';
 import type { EditorState, Transaction } from '@domternal/pm/state';
 import type { CommandSpec } from '../types/Commands.js';
@@ -117,7 +118,7 @@ export const toggleMark: CommandSpec<[markName: string, attributes?: Attrs]> =
     const firstRange = ranges[0];
     if (!firstRange) return false;
 
-    if (!dispatch) return true;
+    if (!dispatch && !isPreview(tr)) return true;
 
     if (empty) {
       // Cursor mode - toggle stored mark
@@ -145,7 +146,7 @@ export const toggleMark: CommandSpec<[markName: string, attributes?: Attrs]> =
       }
     }
 
-    dispatch(tr);
+    dispatch?.(tr);
     return true;
   };
 
@@ -183,14 +184,14 @@ export const setMark: CommandSpec<[markName: string, attributes?: Attrs]> =
         ?? tr.doc.resolve(from).marks().find(m => m.type === markType)
         ?? null;
       if (!acceptsAttributes(state, markName, attributes, existingMark?.attrs)) return false;
-      if (!dispatch) return true;
+      if (!dispatch && !isPreview(tr)) return true;
       const mergedAttrs = existingMark
         ? { ...existingMark.attrs, ...attributes }
         : attributes;
 
       const mark = markType.create(mergedAttrs);
       tr.addStoredMark(mark);
-      dispatch(tr);
+      dispatch?.(tr);
       return true;
     }
 
@@ -224,7 +225,7 @@ export const setMark: CommandSpec<[markName: string, attributes?: Attrs]> =
       return false;
     }
 
-    if (!dispatch) {
+    if (!dispatch && !isPreview(tr)) {
       return true;
     }
 
@@ -261,7 +262,7 @@ export const setMark: CommandSpec<[markName: string, attributes?: Attrs]> =
       }
     }
 
-    dispatch(tr);
+    dispatch?.(tr);
     return true;
   };
 
@@ -283,23 +284,23 @@ export const unsetMark: CommandSpec<[markName: string]> =
 
     // For empty selection, remove from stored marks
     if (empty) {
-      if (!dispatch) {
+      if (!dispatch && !isPreview(tr)) {
         return true;
       }
 
       tr.removeStoredMark(markType);
-      dispatch(tr);
+      dispatch?.(tr);
       return true;
     }
 
-    if (!dispatch) {
+    if (!dispatch && !isPreview(tr)) {
       return true;
     }
 
     for (const range of ranges) {
       tr.removeMark(range.$from.pos, range.$to.pos, markType);
     }
-    dispatch(tr);
+    dispatch?.(tr);
     return true;
   };
 
@@ -318,7 +319,7 @@ export const unsetAllMarks: CommandSpec =
     const { empty, ranges } = tr.selection;
 
     if (empty) return false;
-    if (!dispatch) return true;
+    if (!dispatch && !isPreview(tr)) return true;
 
     // Build set of non-formatting mark names to skip.
     // Mark extensions with isFormatting: false (e.g. Link) survive clear formatting.
@@ -338,6 +339,6 @@ export const unsetAllMarks: CommandSpec =
       }
     }
     tr.setStoredMarks([]);
-    dispatch(tr);
+    dispatch?.(tr);
     return true;
   };
