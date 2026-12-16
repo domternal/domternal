@@ -9,6 +9,8 @@ import {
   BaseKeymap,
   History,
   normalizeContent,
+  createSchema,
+  createDocument,
 } from '@domternal/core';
 import type {
   Content,
@@ -69,7 +71,7 @@ export interface UseEditorOptions {
   onDestroy?: () => void;
   /**
    * Called when the initial content does not match the schema, so the editor
-   * starts empty. Delivered once the editor is ready, before `onCreate`.
+   * starts empty. Also reports rejected external writes and schema changes.
    */
   onContentError?: (props: Omit<ContentErrorProps, 'editor'> & { editor: Editor }) => void;
   /**
@@ -140,11 +142,13 @@ export function useEditorBinding(
   let syncedContent: Content | undefined;
   let emitted: { value: Content; doc: Editor['state']['doc'] } | undefined;
   let builtExtensions: readonly AnyExtension[] = [];
+  let blocked = false;
 
   function wireEvents(ed: Editor): void {
     // Follow core's events, which count changes that appended transactions make
     // and skip programmatic writes (setContent(content, false)) that set skipUpdate.
     ed.on('update', () => {
+      if (blocked) return;
       options.onUpdate?.({ editor: ed });
       if (!emitModelValue || ed.isDestroyed) return;
       const value = options.outputFormat === 'json' ? ed.getJSON() : ed.getHTML();
@@ -164,13 +168,15 @@ export function useEditorBinding(
     });
   }
 
-  function createEditorInstance(element: HTMLElement, initialContent: Content, focus: FocusPosition): Editor {
-    const extensions = options.extensions ?? [];
-    const editable = options.editable ?? true;
+  function configuredExtensions(): AnyExtension[] {
     const defaults = (options.history ?? true)
       ? DEFAULT_EXTENSIONS
       : DEFAULT_EXTENSIONS.filter((extension) => extension.name !== 'history');
 
+    return [...defaults, ...(options.extensions ?? [])];
+  }
+
+  function createEditorInstance(element: HTMLElement, initialContent: Content, focus: FocusPosition): Editor {
     // Reports the editor makes while it is constructed wait until it is
     // announced, just before onCreate: its view does not exist yet.
     let constructionReports: (() => void)[] | null = [];
@@ -181,9 +187,9 @@ export function useEditorBinding(
 
     const ed: Editor = new Editor({
       element,
-      extensions: [...defaults, ...extensions],
+      extensions: configuredExtensions(),
       content: initialContent,
-      editable,
+      editable: options.editable ?? true,
       autofocus: focus,
       ...(options.preset ? { preset: options.preset } : {}),
       ...(options.i18n !== undefined ? { i18n: options.i18n } : {}),
@@ -204,7 +210,8 @@ export function useEditorBinding(
     wireEvents(ed);
     emitted = undefined;
     syncedContent = readContent();
-    builtExtensions = [...extensions];
+    builtExtensions = [...(options.extensions ?? [])];
+    blocked = false;
     editor.value = ed;
     const reports = constructionReports;
     constructionReports = null;
@@ -269,7 +276,7 @@ export function useEditorBinding(
     (newEditable) => {
       const ed = editor.value;
       if (ed && !ed.isDestroyed) {
-        ed.setEditable(newEditable);
+        if (!blocked) ed.setEditable(newEditable);
       }
     },
   );
@@ -283,47 +290,55 @@ export function useEditorBinding(
     },
   );
 
-  // Inline arrays may change on every parent render. Rebuild only if the
-  // actual extension instances or their order changed.
-  watch(
-    () => options.extensions,
-    (newExtensions) => {
-      if (!editor.value || editor.value.isDestroyed) return;
-      const next = newExtensions ?? [];
-      if (next.length === builtExtensions.length
-          && next.every((extension, index) => extension === builtExtensions[index])) return;
+  function reject(ed: Editor, candidate: Content, error: unknown): void {
+    blocked = readContent() !== syncedContent;
+    if (blocked && ed.isEditable) ed.setEditable(false);
+    options.onContentError?.({
+      editor: ed, content: candidate,
+      error: error instanceof Error ? error : new Error('The editor rejected the replacement document.'),
+    });
+  }
 
-      const element = editor.value.view.dom.parentElement ?? document.createElement('div');
-      const content = readContent();
-      destroyCurrentEditor(false);
-      const initialContent = content !== undefined && content !== syncedContent ? content : pendingContent ?? '';
-      pendingContent = null;
-      createEditorInstance(element, initialContent, false);
-    },
-  );
-
-  // Sync content from outside
+  // Read both inputs in one pass so a document for a new schema never goes
+  // through the previous schema. Compare inline extension arrays by item.
   watch(
-    readContent,
-    (newContent) => {
+    [readContent, () => options.extensions],
+    ([content, list], [oldContent, oldList]) => {
       const ed = editor.value;
-      if (!ed || ed.isDestroyed || newContent === syncedContent) return;
-      syncedContent = newContent;
-      // Avoid serializing the document again when v-model echoes this edit.
-      const echo = emitted?.doc === ed.state.doc && emitted.value === newContent;
-      emitted = undefined;
-      if (newContent === undefined || echo) return;
-
-      const outputFormat = options.outputFormat ?? 'html';
-      if (outputFormat === 'html') {
-        if (newContent !== ed.getHTML()) {
-          ed.setContent(newContent, false);
+      if (!ed || ed.isDestroyed) return;
+      const next = list ?? [];
+      const matches = (items: readonly AnyExtension[]): boolean =>
+        next.length === items.length && next.every((item, index) => item === items[index]);
+      if (content === oldContent && matches(oldList ?? [])) return;
+      const changed = content !== undefined && content !== syncedContent;
+      if (!matches(builtExtensions)) {
+        const candidate = changed ? content : ed.getJSON();
+        try {
+          createDocument(candidate, createSchema(configuredExtensions()));
+        } catch (error) {
+          reject(ed, candidate, error);
+          return;
         }
-      } else {
-        if (!holdsJSONContent(ed, newContent)) {
-          ed.setContent(newContent, false);
+        const element = ed.view.dom.parentElement ?? document.createElement('div');
+        destroyCurrentEditor(false);
+        pendingContent = null;
+        createEditorInstance(element, candidate, false);
+        return;
+      }
+
+      // Avoid serializing the document again when v-model echoes this edit.
+      const echo = emitted?.doc === ed.state.doc && emitted.value === content;
+      emitted = undefined;
+      if (changed && !echo) {
+        const holds = options.outputFormat === 'json' ? holdsJSONContent(ed, content) : content === ed.getHTML();
+        if (!holds && !ed.setContent(content, false)) {
+          reject(ed, content, null);
+          return;
         }
       }
+      syncedContent = content;
+      if (blocked && (options.editable ?? true)) ed.setEditable(true);
+      blocked = false;
     },
     { flush: 'post' },
   );

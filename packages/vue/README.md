@@ -95,7 +95,11 @@ editability alone skips serialization.
   setup. Leave `immediatelyRender` off for SSR. See [Nuxt integration](https://domternal.dev/v1/guides/vue/#ssr-nuxt).
 - `editable` controls read-only mode. `preset="notion"` is read at creation.
   Replace `i18n` to update UI translations without recreating the editor.
-- `onContentError` reports invalid initial content. `onContentDiagnostic` reports
+- `onContentError` reports invalid initial content and rejected replacements.
+  A rejected `content` or `v-model` update leaves the previous draft read-only
+  and pauses updates until a valid replacement arrives. An incompatible
+  extension change alone leaves the original editor and its draft active.
+  `onContentDiagnostic` reports
   normalized content values. The [Vue guide](https://domternal.dev/v1/guides/vue/#options)
   documents callback options. The [Editor API](https://domternal.dev/v1/guides/editor-api/#content-diagnostics)
   explains diagnostics.

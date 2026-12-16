@@ -1,6 +1,6 @@
 import { createApp, defineComponent, h, nextTick, shallowRef, type App } from 'vue';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { Bold, Extension, type Content, type Editor } from '@domternal/core';
+import { Bold, CharacterCount, Extension, type Content, type Editor } from '@domternal/core';
 import { Plugin, TextSelection } from '@domternal/pm/state';
 import { DomternalEditor } from './DomternalEditor.js';
 import { Domternal } from './Domternal.js';
@@ -53,6 +53,58 @@ afterEach(() => {
 });
 
 describe('Vue transaction callbacks', () => {
+  it('keeps the live draft and its undo history on an incompatible schema change', async () => {
+    const strong = shallowRef(true);
+    const model = shallowRef('<p><strong>A</strong> draft</p>');
+    const errors: unknown[] = [];
+    mount(() => h(DomternalEditor, {
+      extensions: strong.value ? [Bold] : [], modelValue: model.value, onCreate,
+      onContentError: ({ content }: { content: unknown }) => { errors.push(content); },
+    }));
+    await nextTick();
+    const first = liveEditor();
+    first.view.dispatch(first.state.tr.insertText('!', 8));
+    const before = first.state;
+    strong.value = false;
+    await nextTick();
+    expect(first.isDestroyed).toBe(false);
+    expect(first.state).toBe(before);
+    expect(first.getHTML()).toBe('<p><strong>A</strong> draft!</p>');
+    expect(errors).toEqual([first.getJSON()]);
+    model.value = '<p>Next</p>';
+    await nextTick();
+    expect(first.isDestroyed).toBe(true);
+    expect(liveEditor().getText()).toBe('Next');
+  });
+
+  it.each([false, true])('blocks stale saves after a rejected switch and recovers, rebuild=%s', async rebuild => {
+    const model = shallowRef<Content>('<p>A</p>');
+    const changes: Content[] = [];
+    const errors: unknown[] = [];
+    const limit = CharacterCount.configure({ limit: 5 });
+    mount(() => h(DomternalEditor, {
+      extensions: rebuild && model.value !== '<p>A</p>' ? [limit, Bold] : [limit], modelValue: model.value, onCreate,
+      onContentError: ({ content }: { content: unknown }) => { errors.push(content); },
+      onUpdate: () => { changes.push('update'); },
+      'onUpdate:modelValue': (value: Content) => { changes.push(value); },
+    }));
+    await nextTick();
+    const first = liveEditor();
+    model.value = rebuild ? { type: 'text', text: 'Invalid' } : '<p>Too long</p>';
+    await nextTick();
+    expect(errors).toEqual([model.value]);
+    expect(first.isEditable).toBe(false);
+    expect(first.getText()).toBe('A');
+    first.view.dispatch(first.state.tr.insertText('!', 2));
+    expect(changes).toEqual([]);
+    model.value = '<p>B</p>';
+    await nextTick();
+    const next = liveEditor();
+    expect(next.isEditable).toBe(true);
+    next.view.dispatch(next.state.tr.insertText('!', 2));
+    expect(changes).toEqual(['update', '<p>B!</p>']);
+  });
+
   it.each(['content', 'v-model', 'compound'] as const)(
     'routes edits to the current document when %s and the save callback change together',
     async (path) => {
