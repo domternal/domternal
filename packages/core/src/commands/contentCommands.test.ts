@@ -51,6 +51,22 @@ describe('contentCommands', () => {
       expect(editor.getText()).toBe('New');
     });
 
+    it('checks raw JSON before conversion can discard misplaced text or nested content', () => {
+      editor = new Editor({ extensions, content: '<p>Keep this</p>' });
+      setSelection(editor, 1, 5);
+      const before = editor.state;
+      for (const node of [{ type: 'paragraph', text: 'Lost' }, { ...text, content: [text] }, { type: 'paragraph', content: false }]) {
+        const bad = { type: 'doc', content: [node] } as Content;
+        expect(editor.setContent(bad)).toBe(false);
+        expect(editor.commands.insertContent(node as Content)).toBe(false);
+      }
+      for (const bad of [[{ type: 'doc', content: [] }], [text, { type: 'doc' }], '']) {
+        expect(editor.can().insertContent(bad)).toBe(false);
+        expect(editor.commands.insertContent(bad)).toBe(false);
+      }
+      expect(editor.state).toBe(before);
+    });
+
     it('does not replace a selection with an invalid fragment or an empty document', () => {
       editor = new Editor({ extensions, content: '<p>Keep this</p>' });
       setSelection(editor, 1, 5);
@@ -155,6 +171,21 @@ describe('contentCommands', () => {
       setSelection(editor, 2);
       editor.commands.insertContent(content);
       expect(editor.getHTML()).toBe(html);
+    });
+
+    it.each<[string, Content]>([
+      ['text', { type: 'text', text: 'Hi' }],
+      ['html', '<strong>Hi</strong>'],
+      ['blocks', [{ type: 'paragraph', content: [{ type: 'text', text: 'Hi' }] }]],
+    ])('places the caret after replacing a selection with %s', (_kind, content) => {
+      editor = new Editor({ extensions, content: '<p>abcDEFghi</p>' });
+      setSelection(editor, 4, 7);
+      expect(editor.commands.insertContent(content)).toBe(true);
+      expect(editor.state.selection.empty).toBe(true);
+      editor.commands.insertText('!');
+      expect(editor.state.doc.textContent).toBe('abcHi!ghi');
+      expect(editor.chain().selectAll().insertContent(content).insertText('!').run()).toBe(true);
+      expect(editor.state.doc.textContent).toBe('Hi!');
     });
 
     it('inserts HTML content', () => {

@@ -7,7 +7,7 @@ import { Fragment, Slice, DOMParser as ProseMirrorDOMParser } from '@domternal/p
 import type { CommandSpec } from '../types/Commands.js';
 import type { Content } from '../types/index.js';
 import { createDocument } from '../helpers/index.js';
-import { buildDocument } from '../helpers/createDocument.js';
+import { buildDocument, checkJSONShape } from '../helpers/createDocument.js';
 import { contentReport, normalizeInto, recordContentDiagnostics } from '../helpers/normalizeContent.js';
 import { checkedContent } from '../helpers/fillRequiredContent.js';
 
@@ -160,7 +160,6 @@ export const insertContent: CommandSpec<[content: Content]> =
   (content: Content) =>
   ({ state, tr, dispatch }) => {
     const { schema } = state;
-    const { from, to } = tr.selection;
 
     // Parse content based on type
     let fragment: Fragment | undefined;
@@ -169,7 +168,7 @@ export const insertContent: CommandSpec<[content: Content]> =
     try {
       if (typeof content === 'string') {
         // HTML string - parse using DOMParser
-        if (typeof window === 'undefined') {
+        if (!content.trim() || typeof window === 'undefined') {
           return false; // Can't parse HTML in SSR without DOM
         }
 
@@ -184,10 +183,12 @@ export const insertContent: CommandSpec<[content: Content]> =
           // An empty array would replace the selection with nothing, silently
           // deleting it; treat it as a no-op failure instead.
           if (content.length === 0) return false;
+          for (const item of content) checkJSONShape(item, schema);
           const nodes = normalizeInto(content, schema, report).map(item => checkedContent(schema.nodeFromJSON(item)));
           fragment = Fragment.from(nodes);
         } else if ('type' in content) {
           // Single node or document
+          checkJSONShape(content, schema, content.type === schema.topNodeType.name);
           const node = schema.nodeFromJSON(normalizeInto(content, schema, report));
           if (node.type === schema.topNodeType && node.childCount === 0) return false;
           const checked = checkedContent(node);
@@ -207,8 +208,9 @@ export const insertContent: CommandSpec<[content: Content]> =
       return true;
     }
 
-    // Insert the content
-    tr.replaceRange(from, to, new Slice(fragment, 0, 0));
+    // Let the selection place the caret after the fitted slice, including
+    // when it spans several blocks or replaces an AllSelection.
+    tr.replaceSelection(new Slice(fragment, 0, 0));
     recordContentDiagnostics(tr, 'insertContent', report);
     dispatch?.(tr);
     return true;

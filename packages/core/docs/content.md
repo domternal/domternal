@@ -269,8 +269,10 @@ Keep the original data and suspend autosave until that error has been resolved.
 
 `setContent` refuses invalid JSON without changing the current document.
 `insertContent` also accepts individual nodes and arrays of nodes. Invalid
-subtrees, empty arrays and empty document fragments are rejected before they
-can replace a selection.
+subtrees, misplaced text fields, empty arrays and document roots inside an array
+are rejected before they can replace a selection. Pass a complete document on
+its own or pass its children as an array. A successful insertion places the
+caret after the inserted content, ready for the next edit.
 
 ## Content normalization
 

@@ -4,7 +4,7 @@
  * Supports JSON and HTML content formats (AD-11).
  * Plain text is NOT supported - use HTML or JSON explicitly.
  */
-import type { Schema} from '@domternal/pm/model';
+import type { Schema } from '@domternal/pm/model';
 import { Node as PMNode, DOMParser, Fragment } from '@domternal/pm/model';
 import type { Content, ContentDiagnostic, JSONContent } from '../types/index.js';
 import { contentReport, deliverDiagnostics, normalizeInto, type ContentReport } from './normalizeContent.js';
@@ -176,6 +176,22 @@ export function createDocument(
   return doc;
 }
 
+/**
+ * @internal Check fields that Node.fromJSON would silently discard. A document
+ * may stand alone, but is never a child or one element of an insertion array.
+ */
+export function checkJSONShape(node: JSONContent | null | undefined, schema: Schema, root = false): void {
+  if (!node || typeof node.type !== 'string' || (node.type === schema.topNodeType.name) !== root) {
+    throw new RangeError(root ? `Expected document root "${schema.topNodeType.name}"` : 'Expected a child node');
+  }
+  if (node.type !== 'text' && node.text !== undefined) throw new RangeError('Unexpected text on a non-text node');
+  if (node.content === undefined) return;
+  if (!Array.isArray(node.content) || (node.type === 'text' && node.content.length > 0)) {
+    throw new RangeError('Invalid node content');
+  }
+  for (const child of node.content) checkJSONShape(child, schema);
+}
+
 /** @internal createDocument that leaves its diagnostics in `report` for the caller. */
 export function buildDocument(
   content: Content | null | undefined,
@@ -192,11 +208,8 @@ export function buildDocument(
   // unsupported heading levels as the nearest configured level. Blocks the
   // schema requires, such as a list item's first paragraph, are filled in.
   if (isJSONContent(content)) {
-    const node = PMNode.fromJSON(schema, normalizeInto(content, schema, report));
-    if (node.type !== schema.topNodeType) {
-      throw new RangeError(`Expected document root "${schema.topNodeType.name}", got "${node.type.name}"`);
-    }
-    return checkedContent(node);
+    checkJSONShape(content, schema, true);
+    return checkedContent(PMNode.fromJSON(schema, normalizeInto(content, schema, report)));
   }
 
   // Handle HTML string
