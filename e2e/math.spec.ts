@@ -9,6 +9,7 @@
 import { test } from './fixtures.js';
 import { expect, type Page } from '@playwright/test';
 import type { Editor } from '@domternal/core';
+import type {} from '@domternal/extension-math';
 import { demoTargets, type DemoTarget } from './targets.js';
 
 interface DemoWindow {
@@ -119,6 +120,25 @@ for (const target of demoTargets) {
     test.beforeEach(async ({ page }) => {
       await goNotion(page, target);
       await setContent(page, '<p></p>');
+    });
+
+    test('block math refuses to split a disclosure at the summary cursor', async ({ page }) => {
+      await setContent(page, '<details><summary>Terms</summary><p>Keep this body</p></details>');
+      const attempts = await page.evaluate(() => {
+        const editor = (window as unknown as DemoWindow).__DEMO_EDITOR__;
+        editor.commands.focus(4);
+        const before = editor.state.doc;
+        const can = editor.can().insertMathBlock();
+        const empty = editor.commands.insertMathBlock();
+        const filled = editor.commands.insertMathBlock('x^2');
+        return { can, empty, filled, same: before.eq(editor.state.doc) };
+      });
+      expect(attempts).toEqual({ can: false, empty: false, filled: false, same: true });
+      const editor = page.locator(target.editorSelector);
+      await expect(editor.locator('summary')).toHaveText('Terms');
+      await expect(editor.locator('[data-details-content] p')).toHaveText('Keep this body');
+      await expect(page.locator(blockSelector)).toHaveCount(0);
+      await expect(page.locator('.dm-math-popover[data-show]')).toHaveCount(0);
     });
 
     test('an intervening insertion keeps the draft on the second equation', async ({ page }) => {
