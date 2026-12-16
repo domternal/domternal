@@ -201,6 +201,7 @@ export const Details = Node.create<DetailsOptions>({
           if (currentNode?.type !== nodeType) return;
 
           const tr = state.tr.setNodeMarkup(pos, undefined, {
+            ...currentNode.attrs,
             open: !currentNode.attrs['open'],
           });
           tr.setSelection(TextSelection.create(tr.doc, from, to));

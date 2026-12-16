@@ -2,7 +2,7 @@ import { describe, it, expect, afterEach } from 'vitest';
 import { Details } from './Details.js';
 import { DetailsSummary } from './DetailsSummary.js';
 import { DetailsContent } from './DetailsContent.js';
-import { Document, Text, Paragraph, Editor, Bold, HardBreak, History, Italic } from '@domternal/core';
+import { Document, Text, Paragraph, Editor, Bold, HardBreak, History, Italic, UniqueID } from '@domternal/core';
 import { TextSelection } from '@domternal/pm/state';
 
 const allExtensions = [Document, Text, Paragraph, Details, DetailsSummary, DetailsContent];
@@ -2013,6 +2013,19 @@ describe('persist mode toggle via NodeView', () => {
   afterEach(() => {
     if (editor && !editor.isDestroyed) {
       editor.destroy();
+    }
+  });
+
+  it('keeps the existing disclosure anchor through both toggle directions', () => {
+    editor = new Editor({
+      extensions: [...persistExtensions, UniqueID.configure({ types: ['details'] })],
+      content: '<details id="terms"><summary>Terms</summary><p>Body</p></details>',
+    });
+    const button = editor.view.dom.querySelector<HTMLButtonElement>('[data-type="details"] > button')!;
+    for (const open of [true, false]) {
+      button.click();
+      expect(editor.state.doc.child(0).attrs).toMatchObject({ open, id: 'terms' });
+      expect(editor.getHTML()).toContain('id="terms"');
     }
   });
 

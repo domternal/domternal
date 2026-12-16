@@ -1,5 +1,5 @@
 import { expect } from '@playwright/test';
-import type { Editor } from '@domternal/core';
+import type { Editor, UniqueID } from '@domternal/core';
 import type { Details } from '@domternal/extension-details';
 import { test } from './fixtures.js';
 import { demoTargets } from './targets.js';
@@ -39,6 +39,39 @@ for (const target of demoTargets) {
         await expect.poll(() => summary.textContent()).toBe(remaining);
       }
       await expect(editor.locator('[data-details-content] p')).toHaveText('Body');
+    });
+
+    test('opening and closing a persistent disclosure preserves its document ID', async ({ page }) => {
+      const fixture = await page.evaluateHandle(() => {
+        const live = (window as unknown as DemoWindow).__DEMO_EDITOR__;
+        const EditorClass = live.constructor as typeof Editor;
+        const extensions = live.extensionManager.extensions
+          .filter(ext => ['doc', 'paragraph', 'text', 'details', 'uniqueID'].includes(ext.name))
+          .map(ext => {
+            if (ext.name === 'details') return (ext as typeof Details).configure({ persist: true });
+            if (ext.name === 'uniqueID') return (ext as typeof UniqueID).configure({ types: ['details'] });
+            return ext;
+          });
+        const element = document.body.appendChild(document.createElement('div'));
+        element.id = 'persistent-disclosure';
+        element.className = 'dm-editor';
+        const editor = new EditorClass({
+          element, extensions, content: '<details id="terms"><summary>Terms</summary><p>Body</p></details>',
+        });
+        return { editor, element };
+      });
+      try {
+        const button = page.locator('#persistent-disclosure [data-type="details"] > button');
+        for (const open of [true, false]) {
+          await button.click();
+          await expect(button).toHaveAttribute('aria-expanded', String(open));
+          expect(await fixture.evaluate(({ editor }) => editor.state.doc.child(0).attrs))
+            .toMatchObject({ open, id: 'terms' });
+        }
+      } finally {
+        await fixture.evaluate(({ editor, element }) => { editor.destroy(); element.remove(); });
+        await fixture.dispose();
+      }
     });
 
     test('a chain wraps and opens a persistent disclosure in one undo step', async ({ page }) => {
