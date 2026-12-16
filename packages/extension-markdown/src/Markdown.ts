@@ -9,7 +9,7 @@ import type { CommandSpec, Editor, JSONContent, SetContentOptions } from '@domte
 import type { Schema } from '@domternal/pm/model';
 import { createMarkdownParser } from './parser/parser.js';
 import type { MarkdownParser } from './parser/parser.js';
-import { markdownPastePlugin } from './pastePlugin.js';
+import { blocksWouldSplitParent, markdownPastePlugin } from './pastePlugin.js';
 import { createMarkdownSerializer } from './serializer/serializer.js';
 import type {
   MarkdownSerializer,
@@ -99,15 +99,17 @@ export const Markdown = Extension.create<MarkdownOptions, MarkdownStorage>({
     return {
       insertMarkdown:
         (markdown: string) =>
-        ({ state, commands }) => {
+        ({ state, tr, commands }) => {
           const doc = parserFor(state.schema).parse(markdown);
           const first = doc.content.firstChild;
-          // A single paragraph inserts as inline content so it merges into
-          // the text at the cursor, matching the paste plugin's behavior.
-          const content: unknown =
-            doc.content.childCount === 1 && first !== null && first.type.name === 'paragraph'
-              ? first.content.toJSON()
-              : doc.content.toJSON();
+          const inline = doc.childCount === 1 && first?.type.name === 'paragraph';
+          // A command has no clipboard placement handler. Keep inline edits in
+          // one summary, but refuse a block or a range that would split it.
+          const { $from, $to } = tr.selection;
+          const crosses = !$from.sameParent($to);
+          if ((!inline || crosses) && blocksWouldSplitParent($from, doc)) return false;
+          if (crosses && blocksWouldSplitParent($to, doc)) return false;
+          const content: unknown = inline ? first.content.toJSON() : doc.content.toJSON();
           return commands.insertContent((content ?? []) as JSONContent[]);
         },
 

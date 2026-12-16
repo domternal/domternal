@@ -6,6 +6,8 @@
 import { test } from './fixtures.js';
 import { test as clipboardTest } from './native-clipboard.js';
 import { expect, type Page } from '@playwright/test';
+import type { Editor } from '@domternal/core';
+import type {} from '@domternal/extension-markdown';
 import { demoTargets, type DemoTarget } from './targets.js';
 
 const README_MARKDOWN = [
@@ -216,6 +218,25 @@ for (const target of demoTargets) {
       await expect(editor.locator('ul[data-type="taskList"] li')).toHaveCount(1);
     });
 
+    test('insertMarkdown keeps a summary intact when blocks cannot fit', async ({ page }) => {
+      await setContent(page, '<details><summary>Terms</summary><p>Keep this body</p></details>');
+      await focusEditor(page, 4);
+      const attempts = await page.evaluate(() => {
+        const editor = (window as unknown as { __DEMO_EDITOR__: Editor }).__DEMO_EDITOR__;
+        const before = editor.state.doc;
+        const can = editor.can().insertMarkdown('# Head');
+        const heading = editor.commands.insertMarkdown('# Head');
+        const blocks = editor.commands.insertMarkdown('First\n\nSecond');
+        return { can, heading, blocks, same: before.eq(editor.state.doc) };
+      });
+      expect(attempts).toEqual({ can: false, heading: false, blocks: false, same: true });
+      expect(await runCommand(page, 'insertMarkdown', '**X**')).toBe(true);
+      const editor = page.locator(target.editorSelector);
+      await expect(editor.locator('summary')).toHaveText('TeXrms');
+      await expect(editor.locator('summary strong')).toHaveText('X');
+      await expect(editor.locator('[data-details-content] p')).toHaveText('Keep this body');
+    });
+
     test('setMarkdownContent replaces the document', async ({ page }) => {
       const ok = await runCommand(page, 'setMarkdownContent', '1. first\n2. second');
       expect(ok).toBe(true);
@@ -326,6 +347,50 @@ for (const target of demoTargets) {
       const ok = await runCommand(page, 'setMarkdownContent', '## Title\n\n- [x] done\n- [ ] open');
       expect(ok).toBe(true);
       expect(await exportMarkdown(page)).toBe('## Title\n\n- [x] done\n- [ ] open');
+    });
+
+    test('export and reimport keep adjacent lists, checked tasks and numbering separate', async ({ page }) => {
+      const source = '- [x] Done\n- [ ] Later\n\n* Note\n\n+ [ ] Review\n\n1. First\n\n5) Fifth';
+      expect(await runCommand(page, 'setMarkdownContent', source)).toBe(true);
+      const markdown = await exportMarkdown(page);
+      await setContent(page, '<p></p>');
+      expect(await runCommand(page, 'setMarkdownContent', markdown)).toBe(true);
+      const editor = page.locator(target.editorSelector);
+      await expect(editor.locator('ul[data-type="taskList"]')).toHaveCount(2);
+      const tasks = editor.locator('li[data-type="taskItem"]');
+      await expect(tasks).toHaveText(['Done', 'Later', 'Review']);
+      await expect(tasks.first()).toHaveAttribute('data-checked', 'true');
+      await expect(tasks.last()).toHaveAttribute('data-checked', 'false');
+      await expect(editor.locator('ul:not([data-type="taskList"]) li')).toHaveText('Note');
+      await expect(editor.locator('ol')).toHaveCount(2);
+      await expect(editor.locator('ol').last()).toHaveAttribute('start', '5');
+    });
+
+    test('a pipe table preserves literal backslashes in code, text and LaTeX', async ({ page }) => {
+      const norm = '\\|x\\|';
+      await setContent(page,
+        '<table><tr><th>Text</th><th>Code</th><th>Math</th><th>Last</th></tr>' +
+        `<tr><td>${norm}</td><td><code>${norm}</code></td>` +
+        `<td><span data-type="math-inline" data-latex="${norm}"></span></td><td>end</td></tr></table>`,
+      );
+      const markdown = await exportMarkdown(page);
+      await setContent(page, '<p></p>');
+      expect(await runCommand(page, 'setMarkdownContent', markdown)).toBe(true);
+      const cells = page.locator(target.editorSelector).locator('table td');
+      await expect(cells).toHaveCount(4);
+      await expect(cells.first()).toHaveText(norm);
+      await expect(cells.nth(1).locator('code')).toHaveText(norm);
+      await expect(cells.nth(2).locator('.dm-math-inline')).toHaveCount(1);
+      await expect(cells.last()).toHaveText('end');
+      const latex = await page.evaluate(() => {
+        const editor = (window as unknown as { __DEMO_EDITOR__: Editor }).__DEMO_EDITOR__;
+        const sources: string[] = [];
+        editor.state.doc.descendants(node => {
+          if (node.type.name === 'mathInline') sources.push(String(node.attrs['latex']));
+        });
+        return sources;
+      });
+      expect(latex).toEqual([norm]);
     });
 
     test('export and reimport keep URL punctuation, signs and line breaks literal', async ({ page }) => {
