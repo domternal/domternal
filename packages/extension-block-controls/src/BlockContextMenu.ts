@@ -341,7 +341,7 @@ export function createBlockContextMenuPlugin(
 
   let editorEl: HTMLElement | null = null;
   let cleanupFloating: (() => void) | null = null;
-  let currentBlockPos: number | null = null;
+  const activePosition = (): number | null => pluginKey.getState(editor.view.state)?.activeBlockPos ?? null;
   // Roving tabindex: currently-focused menuitem. Starts at 0 (auto-focused on open).
   let focusedIndex = 0;
   let menuItemButtons: HTMLButtonElement[] = [];
@@ -384,7 +384,7 @@ export function createBlockContextMenuPlugin(
     document.removeEventListener('touchmove', onBlockScroll);
   };
 
-  const hide = (): void => {
+  const resetMenu = (): void => {
     if (initialFocusRaf !== null) {
       cancelAnimationFrame(initialFocusRaf);
       initialFocusRaf = null;
@@ -393,6 +393,13 @@ export function createBlockContextMenuPlugin(
     cleanupFloating = null;
     unlockScroll();
     editorEl?.removeAttribute('data-block-context-menu-open');
+    root.removeAttribute('data-show');
+    menuItemButtons = [];
+    focusedIndex = 0;
+  };
+
+  const hide = (): void => {
+    resetMenu();
     // `editor.view` is undefined during the first `hide()` at plugin init - skip dispatch.
     const view = editor.view as typeof editor.view | undefined;
     if (view) {
@@ -400,10 +407,6 @@ export function createBlockContextMenuPlugin(
       tr.setMeta('addToHistory', false);
       view.dispatch(tr);
     }
-    root.removeAttribute('data-show');
-    currentBlockPos = null;
-    menuItemButtons = [];
-    focusedIndex = 0;
   };
 
   const focusItem = (index: number): void => {
@@ -432,14 +435,14 @@ export function createBlockContextMenuPlugin(
   };
 
   const runDelete = (): void => {
-    if (currentBlockPos === null) return;
-    const pos = currentBlockPos;
+    const pos = activePosition();
+    if (pos === null) return;
     runAndClose((tr) => { deleteBlock(tr, pos); });
   };
 
   const runDuplicate = (): void => {
-    if (currentBlockPos === null) return;
-    const pos = currentBlockPos;
+    const pos = activePosition();
+    if (pos === null) return;
     // When UniqueID is loaded, regenerate the id on the copy to avoid
     // colliding with the source; all other attrs are preserved by spreading.
     const transformAttrs = uniqueIDAttrName && uniqueIDGenerate
@@ -464,8 +467,8 @@ export function createBlockContextMenuPlugin(
   };
 
   const runTurnInto = (target: TurnIntoTarget): void => {
-    if (currentBlockPos === null) return;
-    const blockPos = currentBlockPos;
+    const blockPos = activePosition();
+    if (blockPos === null) return;
     const sourceNode = editor.view.state.doc.nodeAt(blockPos);
     if (!sourceNode) return;
     const sourceIsTextblock = sourceNode.type.isTextblock;
@@ -520,8 +523,8 @@ export function createBlockContextMenuPlugin(
    * tint wins ("last action wins"); see `stripInlineColorConflicts`.
    */
   const runSetColor = (attr: 'bgColor' | 'textColor', color: string | null): void => {
-    if (currentBlockPos === null) return;
-    const pos = currentBlockPos;
+    const pos = activePosition();
+    if (pos === null) return;
     runAndClose((tr) => {
       const n = tr.doc.nodeAt(pos);
       if (!n) return;
@@ -743,6 +746,7 @@ export function createBlockContextMenuPlugin(
     btn.addEventListener('mousedown', (e: MouseEvent) => { e.preventDefault(); });
     btn.addEventListener('click', (e: MouseEvent) => {
       e.preventDefault();
+      if (!isOpen() || !root.contains(btn)) return;
       config.onClick();
     });
     menuItemButtons.push(btn);
@@ -904,7 +908,6 @@ export function createBlockContextMenuPlugin(
     const node = editor.view.state.doc.nodeAt(detail.blockPos);
     if (!node) return;
 
-    currentBlockPos = detail.blockPos;
     renderItems(detail.blockPos);
     if (menuItemButtons.length === 0) return;
 
@@ -1058,6 +1061,21 @@ export function createBlockContextMenuPlugin(
       root.addEventListener('keydown', onKeyDown);
 
       return {
+        update(next, previous) {
+          if (!isOpen() || previous.doc === next.state.doc) return;
+          const pos = activePosition();
+          if (pos === null) {
+            // The mapping already cleared the target. Avoid dispatching during view updates.
+            resetMenu();
+            return;
+          }
+          const before = pluginKey.getState(previous)?.activeBlockPos;
+          if (before === pos && previous.doc.nodeAt(pos) === next.state.doc.nodeAt(pos)) return;
+          // Contributed actions also receive the current position, node and block ID.
+          const hadFocus = root.contains(root.ownerDocument.activeElement);
+          renderItems(pos);
+          if (hadFocus) focusItem(focusedIndex);
+        },
         destroy: () => {
           unsubscribeI18n();
           labelUpdates = [];
