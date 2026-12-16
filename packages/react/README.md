@@ -105,7 +105,11 @@ for component props, selectors, custom node views, and additional menus.
 - Editor creation waits until the component mounts, so `editor` starts as `null`.
   Keep the default `immediatelyRender: false` for SSR. Next.js App Router editor
   components need `'use client'`. See [SSR setup](https://domternal.dev/v1/guides/react/#ssr-nextjs).
-- `onContentError` reports invalid initial content. `onContentDiagnostic` reports
+- `onContentError` reports invalid initial content and rejected replacements.
+  When a new `content` or `value` is rejected, the previous draft stays visible
+  and read-only. Updates resume after a valid replacement. If only the schema
+  changes and cannot load the current draft, the original editor stays active.
+  `onContentDiagnostic` reports
   normalized content values. See [content diagnostics](https://domternal.dev/v1/guides/editor-api/#content-diagnostics)
   and [event behavior](https://domternal.dev/v1/guides/editor-api/#transaction-flow).
 - Custom `icons` contain raw SVG. Supply trusted, developer-authored constants.

@@ -1,4 +1,4 @@
-import { forwardRef, useEffect, useImperativeHandle, useRef } from 'react';
+import { forwardRef, useImperativeHandle } from 'react';
 import type { Content, JSONContent, Editor } from '@domternal/core';
 import { useEditor, type UseEditorOptions } from './useEditor.js';
 import { useEditorState } from './useEditorState.js';
@@ -66,6 +66,10 @@ export const DomternalEditor = forwardRef<DomternalEditorRef, DomternalEditorPro
       ...editorOptions,
       content: value !== undefined ? value : content ?? '',
       outputFormat,
+      onUpdate: ({ editor }) => {
+        editorOptions.onUpdate?.({ editor });
+        if (!editor.isDestroyed) onChange?.(outputFormat === 'html' ? editor.getHTML() : editor.getJSON());
+      },
     });
 
     const state = useEditorState(editor);
@@ -79,23 +83,6 @@ export const DomternalEditor = forwardRef<DomternalEditorRef, DomternalEditorPro
       isFocused: state.isFocused,
       isEditable: state.isEditable,
     }), [editor, state]);
-
-    // Controlled mode: call onChange on content changes
-    const onChangeRef = useRef(onChange);
-    onChangeRef.current = onChange;
-    useEffect(() => {
-      if (!editor || editor.isDestroyed) return;
-
-      const handler = (): void => {
-        const cb = onChangeRef.current;
-        if (!cb) return;
-        const val = outputFormat === 'html' ? editor.getHTML() : editor.getJSON();
-        cb(val);
-      };
-
-      editor.on('update', handler);
-      return () => { editor.off('update', handler); };
-    }, [editor, outputFormat]);
 
     const classes = className ? `dm-editor ${className}` : 'dm-editor';
 

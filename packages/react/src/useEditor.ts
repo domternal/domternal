@@ -8,6 +8,8 @@ import {
   BaseKeymap,
   History,
   normalizeContent,
+  createSchema,
+  createDocument,
 } from '@domternal/core';
 import type {
   Content,
@@ -79,7 +81,7 @@ export interface UseEditorOptions {
   onDestroy?: () => void;
   /**
    * Called when the initial content does not match the schema, so the editor
-   * starts empty. Delivered once the editor is ready, before `onCreate`.
+   * starts empty. Also reports rejected external writes and schema changes.
    */
   onContentError?: (props: Omit<ContentErrorProps, 'editor'> & { editor: Editor }) => void;
   /**
@@ -176,11 +178,10 @@ export function useEditor(options: UseEditorOptions = {}, deps?: DependencyList)
   const callbacksRef = useRef(options);
   callbacksRef.current = options;
 
-  // Store latest content/format for comparison
-  const contentRef = useRef(content);
-  contentRef.current = content;
-  const formatRef = useRef(outputFormat);
-  formatRef.current = outputFormat;
+  // Keep the previous draft available for recovery, without sending its
+  // edits to a parent that has switched to a rejected document.
+  const blockedRef = useRef(false);
+  const failedRef = useRef<{ content: Content; extensions: AnyExtension[]; deps: DependencyList | undefined } | null>(null);
 
   // The `content` prop value the current editor already carries, so the
   // content-sync effect only reacts to REAL prop changes. Without it, the
@@ -223,7 +224,7 @@ export function useEditor(options: UseEditorOptions = {}, deps?: DependencyList)
     // Follow core's events, which count changes that appended transactions make
     // and skip programmatic writes (setContent(content, false)) that set skipUpdate.
     ed.on('update', () => {
-      callbacksRef.current.onUpdate?.({ editor: ed });
+      if (!blockedRef.current) callbacksRef.current.onUpdate?.({ editor: ed });
     });
     ed.on('selectionUpdate', () => {
       callbacksRef.current.onSelectionChange?.({ editor: ed });
@@ -238,15 +239,19 @@ export function useEditor(options: UseEditorOptions = {}, deps?: DependencyList)
     });
   }
 
-  /** Construct an editor, wire events, and register it in refs. */
-  function buildEditorInstance(element: HTMLElement, initialContent: Content, focus: FocusPosition): Editor {
+  function configuredExtensions(): AnyExtension[] {
     const defaults = history
       ? DEFAULT_EXTENSIONS
       : DEFAULT_EXTENSIONS.filter((extension) => extension.name !== 'history');
+    return [...defaults, ...extensions];
+  }
+
+  /** Construct an editor, wire events, and register it in refs. */
+  function buildEditorInstance(element: HTMLElement, initialContent: Content, focus: FocusPosition): Editor {
     constructionReportsRef.current = [];
     const ed: Editor = new Editor({
       element,
-      extensions: [...defaults, ...extensions],
+      extensions: configuredExtensions(),
       content: initialContent,
       editable,
       autofocus: focus,
@@ -273,7 +278,9 @@ export function useEditor(options: UseEditorOptions = {}, deps?: DependencyList)
     // The new editor carries the current prop value (directly, or as the
     // preserved snapshot of it on recreation): the content-sync effect must
     // not echo it back as a full-document replace.
-    syncedContentRef.current = contentRef.current;
+    syncedContentRef.current = content;
+    blockedRef.current = false;
+    failedRef.current = null;
     return ed;
   }
 
@@ -298,17 +305,30 @@ export function useEditor(options: UseEditorOptions = {}, deps?: DependencyList)
     setEditor(null);
   }
 
+  function reject(current: Editor, candidate: Content, error: unknown): void {
+    failedRef.current = { content, extensions: [...extensions], deps };
+    blockedRef.current = content !== syncedContentRef.current;
+    if (blockedRef.current && current.isEditable) current.setEditable(false);
+    callbacksRef.current.onContentError?.({
+      editor: current, content: candidate,
+      error: error instanceof Error ? error : new Error('The editor rejected the replacement document.'),
+    });
+  }
+
   function recreateEditor(current: Editor): void {
     const element = current.view.dom.parentElement ?? document.createElement('div');
-    // A parent may switch documents and configuration together. Load the new
-    // document before onCreate runs, preserving local edits only for an
-    // unchanged content prop.
-    const next = contentRef.current;
-    const changed = next !== syncedContentRef.current;
+    const candidate = content !== syncedContentRef.current ? content : current.getJSON();
+    // An incompatible schema would otherwise start empty after the old
+    // editor and its undo history have already been destroyed.
+    try {
+      createDocument(candidate, createSchema(configuredExtensions()));
+    } catch (error) {
+      reject(current, candidate, error);
+      return;
+    }
     destroyCurrentEditor();
-    const initialContent = changed ? next : pendingContentRef.current ?? '';
     pendingContentRef.current = null;
-    createEditorInstance(element, initialContent, false);
+    createEditorInstance(element, candidate, false);
   }
 
   // With immediatelyRender, the editor is constructed during the first
@@ -363,20 +383,10 @@ export function useEditor(options: UseEditorOptions = {}, deps?: DependencyList)
     return () => {
       destroyCurrentEditor();
     };
-    // Mount-only effect: refs (extensionsRef, depsRef, formatRef) and props are
+    // Mount-only effect: refs (extensionsRef, depsRef) and props are
     // intentionally omitted - separate effects below sync extensions, deps, content.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
-
-  // Sync editable. The editor is built with the current value, so the mount run
-  // changes nothing; setEditable would still dispatch, and plugins such as
-  // TrailingNode answer any dispatch with a change that reaches onUpdate.
-  useEffect(() => {
-    const ed = instanceRef.current;
-    if (ed && !ed.isDestroyed && ed.isEditable !== editable) {
-      ed.setEditable(editable);
-    }
-  }, [editable]);
 
   useEffect(() => {
     const ed = instanceRef.current;
@@ -385,59 +395,40 @@ export function useEditor(options: UseEditorOptions = {}, deps?: DependencyList)
     ed.i18n.set(options.i18n ?? {});
   }, [options.i18n]);
 
-  // Recreate the editor when its extension list changes: an item added,
-  // removed, reordered or replaced. A new array with the same items keeps the
-  // editor, so an inline array neither loops the hook pattern (each recreation
-  // renders a new array) nor drops focus, selection and undo history whenever
-  // a parent renders.
-  useEffect(() => {
-    if (!instanceRef.current || instanceRef.current.isDestroyed) return;
-    if (sameExtensions(extensions, extensionsRef.current)) return;
-
-    recreateEditor(instanceRef.current);
-    // Runs when the array identity changes; sameExtensions then compares the
-    // items. Other refs are stable.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [extensions]);
-
-  // Recreate editor when deps change
-  useEffect(() => {
-    if (!deps || !instanceRef.current || instanceRef.current.isDestroyed) return;
-    // Skip if deps haven't actually changed (initial render)
-    if (depsRef.current === deps) return;
-    const prevDeps = depsRef.current;
-    if (prevDeps?.length === deps.length
-        && deps.every((d, i) => d === prevDeps[i])) {
-      return;
-    }
-
-    recreateEditor(instanceRef.current);
-    // Effect tracks the user-provided `deps` array directly; identity comparison
-    // and shallow equality are handled above to avoid spurious recreations.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, deps ?? []);
-
-  // Sync content from outside. Reacts only to a `content` value the current
-  // editor does not already carry (see `syncedContentRef`); the value
-  // comparison below still guards against a re-render handing us a NEW
-  // string with identical content.
+  // Evaluate the document and its schema together, including a retry when
+  // corrected content arrives after a failed schema change.
   useEffect(() => {
     const ed = instanceRef.current;
     if (!ed || ed.isDestroyed) return;
-    if (syncedContentRef.current === content) return;
-    syncedContentRef.current = content;
-
-    const format = formatRef.current;
-    if (format === 'html') {
-      if (content !== ed.getHTML()) {
-        ed.setContent(content, false);
-      }
-    } else {
-      if (!holdsJSONContent(ed, content)) {
-        ed.setContent(content, false);
-      }
+    const matches = (items: readonly AnyExtension[], previous: DependencyList | undefined): boolean =>
+      sameExtensions(extensions, items) && (deps === previous || (deps?.length === previous?.length
+        && !!deps && deps.every((item, index) => Object.is(item, previous?.[index]))));
+    const failed = failedRef.current;
+    if (failed?.content === content && matches(failed.extensions, failed.deps)) return;
+    failedRef.current = null;
+    if (!matches(extensionsRef.current, depsRef.current)) {
+      recreateEditor(ed);
+      return;
     }
-  }, [content]);
+    if (content !== syncedContentRef.current) {
+      const holds = outputFormat === 'html' ? content === ed.getHTML() : holdsJSONContent(ed, content);
+      if (!holds && !ed.setContent(content, false)) {
+        reject(ed, content, null);
+        return;
+      }
+      syncedContentRef.current = content;
+    }
+    blockedRef.current = false;
+    // The effect compares extension items and deps above. Remaining options
+    // are read on rebuild, without triggering one.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [extensions, deps, content]);
+
+  useEffect(() => {
+    const ed = instanceRef.current;
+    const next = editable && !blockedRef.current;
+    if (ed && !ed.isDestroyed && ed.isEditable !== next) ed.setEditable(next);
+  }, [editable, extensions, deps, content]);
 
   return { editor, editorRef };
 }
