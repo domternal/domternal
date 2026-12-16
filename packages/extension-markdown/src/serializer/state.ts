@@ -66,12 +66,17 @@ export class MarkdownSerializerState {
   private out = '';
   private closed: PMNode | null = null;
   private inTightList = false;
+  private lastList: { node: PMNode; alternate: boolean } | null = null;
   // True until the first content of a textblock is written; drives
   // start-of-line escaping (a list item's first line starts after `- `,
   // which the output buffer alone cannot reveal).
   private atBlockStart = false;
 
-  constructor(specs: MarkdownSerializerSpecs, options: MarkdownSerializerOptions = {}) {
+  constructor(
+    specs: MarkdownSerializerSpecs,
+    options: MarkdownSerializerOptions = {},
+    private readonly inTableCell = false,
+  ) {
     this.nodes = specs.nodes;
     this.marks = specs.marks;
     this.tightLists = options.tightLists ?? true;
@@ -323,23 +328,26 @@ export class MarkdownSerializerState {
     this.atBlockStart = false;
   }
 
-  renderList(node: PMNode, delim: string, firstDelim: (index: number) => string): void {
-    if (this.closed !== null && this.closed.type === node.type) {
-      this.flushClose(3);
-    } else if (this.inTightList) {
-      this.flushClose(1);
-    }
+  renderList(node: PMNode, delim: string, firstDelim: (index: number, alternate: boolean) => string): void {
+    // Blank lines alone do not end a Markdown list. Change the marker for
+    // adjacent lists of the same kind. Task and bullet lists both use bullets.
+    const previous = this.lastList?.node === this.closed ? this.lastList : null;
+    const alternate = previous !== null && !previous.alternate &&
+      (previous.node.type.name === 'orderedList') === (node.type.name === 'orderedList');
+    if (this.inTightList) this.flushClose(1);
 
     const isTight = this.tightLists;
     const prevTight = this.inTightList;
     this.inTightList = isTight;
     node.forEach((child, _offset, index) => {
       if (index > 0 && isTight) this.flushClose(1);
-      this.wrapBlock(delim, firstDelim(index), node, () => {
+      this.wrapBlock(delim, firstDelim(index, alternate), node, () => {
         this.render(child, node, index);
       });
     });
     this.inTightList = prevTight;
+    // Nested lists finish first. Restore this list's marker for its siblings.
+    this.lastList = { node, alternate };
   }
 
   /**
@@ -352,6 +360,8 @@ export class MarkdownSerializerState {
     // Single pass: each char is escaped exactly once, so a literal `\`
     // can never neutralize a later escape (CodeQL).
     let escaped = str.replace(/[`*\\~[\]_<$|&]/g, (m, i: number) => {
+      // The table serializer escapes pipes once across the entire cell.
+      if (m === '|' && this.inTableCell) return m;
       if (m === '_') {
         return i > 0 && i + 1 < str.length && /\w/.test(str[i - 1] ?? '') && /\w/.test(str[i + 1] ?? '')
           ? m

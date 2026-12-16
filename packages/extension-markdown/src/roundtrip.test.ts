@@ -152,6 +152,40 @@ describe('markdown round trip', () => {
   });
 
   it.each([
+    '- [x] Done\n- [ ] Later\n\n* Note',
+    '- Notes\n\n* [ ] Review\n\n+ Follow up',
+    '- One\n\n* Two\n\n+ Three',
+    '1. First\n\n5) Fifth\n\n1. Restart',
+    '- Parent\n  - [x] Done\n  * Note\n  + [ ] Later\n\n* [x] Next',
+    '> 1. First\n>\n> 7) Seventh',
+    '- First\n\n* Second\n  - Nested item\n\n+ Third',
+  ])('preserves adjacent list boundaries, starts and task states in %s', source => {
+    const original = parseMarkdown(source, schema);
+    expect(original.childCount > 1 || original.firstChild?.childCount === 2).toBe(true);
+    for (const tightLists of [true, false]) {
+      const { markdown, warnings } = serializeMarkdown(original, { tightLists });
+      expect(warnings).toEqual([]);
+      expect(parseMarkdown(markdown, schema).eq(original), markdown).toBe(true);
+    }
+  });
+
+  it.each(['a|b', 'a\\|b', 'a\\\\|b', '\\|x\\|'])('keeps literal pipes and backslashes in a table cell with %s', value => {
+    const original = docFrom(
+      '<table><tr><th>Text</th><th>Code</th><th>Math</th><th>Last</th></tr>' +
+      `<tr><td>${value}</td><td><code>${value}</code></td>` +
+      `<td><span data-type="math-inline" data-latex="${value}"></span></td><td>end</td></tr></table>`
+    );
+    const { markdown, warnings } = serializeMarkdown(original);
+    expect(warnings).toEqual([]);
+    const rebuilt = parseMarkdown(markdown, schema);
+    const row = rebuilt.child(0).child(1);
+    expect(row.child(0).textContent).toBe(value);
+    expect(row.child(1).textContent).toBe(value);
+    expect(row.child(2).child(0).child(0).attrs['latex']).toBe(value);
+    expect(rebuilt.eq(original), markdown).toBe(true);
+  });
+
+  it.each([
     '<p>1) Introduction</p>',
     '<p>Balance<br>- 250 €</p>',
     '<p>Credit<br>+ 75 €</p>',

@@ -166,7 +166,8 @@ function leafText(node: PMNode): string | null {
 function serializeCell(state: MarkdownSerializerState, cell: PMNode): string {
   const sub = new MarkdownSerializerState(
     { nodes: state.nodes, marks: state.marks },
-    { tightLists: state.tightLists }
+    { tightLists: state.tightLists },
+    true,
   );
   sub.renderContent(cell);
   for (const warning of sub.warnings) state.warn(warning.code, warning.message, warning.nodeType);
@@ -183,8 +184,9 @@ function serializeCell(state: MarkdownSerializerState, cell: PMNode): string {
       .replace(/\\\n/g, ' ')
       .replace(/\n+/g, ' ')
       .trim()
-      // Pipes inside code spans bypass esc(); unescaped they split the cell.
-      .replace(/(?<!\\)\|/g, '\\|')
+      // The table parser consumes one backslash before every pipe, including
+      // a pipe preceded by literal backslashes in code or LaTeX.
+      .replace(/\|/g, '\\|')
   );
 }
 
@@ -302,7 +304,7 @@ export const defaultNodeSerializers: Record<string, MarkdownNodeSerializer> = {
 
   bulletList: (state, node) => {
     warnListMarker(state, node);
-    state.renderList(node, '  ', () => '- ');
+    state.renderList(node, '  ', (_index, alternate) => alternate ? '* ' : '- ');
   },
 
   orderedList: (state, node) => {
@@ -310,9 +312,9 @@ export const defaultNodeSerializers: Record<string, MarkdownNodeSerializer> = {
     const start = attrNumber(node, 'start') ?? 1;
     const maxWidth = String(start + node.childCount - 1).length;
     const indent = ' '.repeat(maxWidth + 2);
-    state.renderList(node, indent, (index) => {
+    state.renderList(node, indent, (index, alternate) => {
       const marker = String(start + index);
-      return ' '.repeat(maxWidth - marker.length) + marker + '. ';
+      return ' '.repeat(maxWidth - marker.length) + marker + (alternate ? ') ' : '. ');
     });
   },
 
@@ -321,7 +323,7 @@ export const defaultNodeSerializers: Record<string, MarkdownNodeSerializer> = {
   },
 
   taskList: (state, node) => {
-    state.renderList(node, '  ', () => '- ');
+    state.renderList(node, '  ', (_index, alternate) => alternate ? '* ' : '- ');
   },
 
   taskItem: (state, node) => {
