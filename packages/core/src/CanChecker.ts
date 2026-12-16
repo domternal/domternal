@@ -27,7 +27,7 @@ import type {
   ChainedCommands,
 } from './types/Commands.js';
 import { buildCommandProps, pendingState } from './commandPropsBuilder.js';
-import { markPreview } from './helpers/chainPreview.js';
+import { markPreview, mixesHistoryWithEdits } from './helpers/chainPreview.js';
 
 /**
  * Editor interface for CanChecker
@@ -174,7 +174,7 @@ class Preview {
         return (...args: unknown[]) => {
           if (failure) return chain;
           const ready = !editor.isDestroyed && rawCommand?.(...args)(this.buildDryRunProps(tr));
-          if (!ready) failure = { command: name, args, index };
+          if (!ready || mixesHistoryWithEdits(tr)) failure = { command: name, args, index };
           index++;
           return chain;
         };

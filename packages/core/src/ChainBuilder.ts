@@ -11,6 +11,7 @@
  *   .toggleBold()
  *   .run();
  */
+import { mixesHistoryWithEdits } from './helpers/chainPreview.js';
 import { previewCommands } from './CanChecker.js';
 import type { EditorState, Transaction } from '@domternal/pm/state';
 import type { EditorView } from '@domternal/pm/view';
@@ -150,7 +151,7 @@ export class ChainBuilder {
     const commandIndex = this._commandIndex++;
     const props = this.buildCommandProps();
     const result = fn(props);
-    if (!result && !this._failure) {
+    if ((!result || mixesHistoryWithEdits(this.tr)) && !this._failure) {
       this.shouldDispatch = false;
       this._failure = { command: 'command', args: [fn], index: commandIndex };
     }
@@ -185,7 +186,7 @@ export class ChainBuilder {
       return false;
     }
 
-    if (!shouldDispatch) {
+    if (!shouldDispatch || mixesHistoryWithEdits(tr)) {
       return false;
     }
 
@@ -248,7 +249,7 @@ export class ChainBuilder {
           const commandIndex = this._commandIndex++;
           const props = this.buildCommandProps();
           const result = (rawCommand as (...a: unknown[]) => Command)(...args)(props);
-          if (!result && !this._failure) {
+          if ((!result || mixesHistoryWithEdits(this.tr)) && !this._failure) {
             this.shouldDispatch = false;
             this._failure = { command: name, args, index: commandIndex };
           }

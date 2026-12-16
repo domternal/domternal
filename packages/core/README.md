@@ -218,18 +218,23 @@ makes `editor.setContent()` and `editor.clearContent()` return false. The lower-
 when connecting autosave or external state.
 
 Use `editor.can().chain()` to check a sequence without dispatching it. Built-in
-content and selection operations such as `selectAll().deleteSelection()` preview
+content, mark and selection operations such as `selectAll().deleteSelection()` preview
 their changes on a separate transaction. Extension commands receive an undefined
 `dispatch` and may only check availability. A successful check does not guarantee
 that plugins will accept the final transaction.
+
+Use undo or redo as a separate history action. You can combine it with focus
+and selection changes. A chain that mixes a history action with a document
+edit or another history action returns `false` without applying its changes.
 
 ### Character and word limits
 
 `CharacterCount` counts words across paragraphs and hard breaks. Plain text from
 `getText()` and `generateText()` preserves hard breaks as newlines. If an initial
 or shared document exceeds a limit, users can shorten it in stages. The editor
-blocks local increases over the limit and accepts changes already applied to a
-shared Yjs document, including undo and redo. Concurrent edits can therefore
+blocks local increases over the limit. Undo and redo can restore a previously
+accepted document, and changes already applied to a shared Yjs document are
+accepted too. Concurrent edits can therefore
 exceed a limit. Use `isLimitExceeded()` before publishing when the limit is strict.
 
 ## Server-side rendering

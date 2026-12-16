@@ -11,3 +11,17 @@ export function markPreview(tr: Transaction): void {
 export function isPreview(tr: Transaction): boolean {
   return previews.has(tr);
 }
+
+// A history event contains steps mapped against the committed document.
+// Subsequent selection changes are safe, but extra steps invalidate the
+// event's inverse and would also inherit its history metadata.
+const historySteps = new WeakMap<Transaction, number>();
+
+export function recordHistorySteps(tr: Transaction): void {
+  historySteps.set(tr, tr.steps.length);
+}
+
+export function mixesHistoryWithEdits(tr: Transaction): boolean {
+  const count = historySteps.get(tr);
+  return count !== undefined && (tr.steps.length !== count || tr.storedMarksSet);
+}

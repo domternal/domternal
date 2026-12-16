@@ -4,6 +4,7 @@
  * Provides character and word counting with optional limits.
  * Access counts via editor.storage.characterCount.characters() and .words()
  */
+import { isHistoryTransaction } from '@domternal/pm/history';
 import { plainTextLeaf } from '../helpers/plainText.js';
 import type { Node as PMNode } from '@domternal/pm/model';
 import { Plugin, PluginKey, type Transaction } from '@domternal/pm/state';
@@ -173,7 +174,9 @@ export const CharacterCount = Extension.create<
       new Plugin({
         key: characterCountPluginKey,
         filterTransaction: (transaction) => {
-          if (!transaction.docChanged || projectsSharedState(transaction)) return true;
+          // History restores previously accepted content, including a document
+          // loaded over the limit. Blocking it strands the history cursor.
+          if (!transaction.docChanged || isHistoryTransaction(transaction) || projectsSharedState(transaction)) return true;
 
           // An initial or shared document may already exceed either limit.
           // Let users reduce it in stages, or format it without increasing it.
