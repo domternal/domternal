@@ -225,7 +225,14 @@ export class Editor extends EventEmitter<EditorEvents> {
       this._localeRepaintPending = true;
       this.repaintLocalizedView();
     });
-    this.createEditor();
+    try {
+      this.createEditor();
+    } catch (error) {
+      // A host callback can fail after the view is mounted but before the
+      // caller has an editor reference. Preserve the setup error.
+      this.teardown(this.view, this._extensionManager, false);
+      throw error;
+    }
   }
 
   // === Getters ===
@@ -780,43 +787,48 @@ export class Editor extends EventEmitter<EditorEvents> {
    * After calling destroy(), the editor instance should not be used.
    */
   destroy(): void {
-    if (this._isDestroyed) {
-      return;
-    }
-
-    this._localeRepaintPending = false;
-    this.view.dom.removeEventListener('compositionend', this.queueLocalizedViewRepaint);
-
-    // Clear autofocus timer if pending
-    if (this._autofocusTimer) {
-      clearTimeout(this._autofocusTimer);
-      this._autofocusTimer = null;
-    }
-
-    this.emit('destroy');
-    this.options.onDestroy?.();
-
-    // Remove the preset class only if this editor painted it (see step 7.5)
-    if (this._presetClassHost) {
-      this._presetClassHost.classList.remove('dm-notion-mode');
-      this._presetClassHost = null;
-    }
-
-    // Destroy ProseMirror view
-    this.view.destroy();
-    this._domContext = null;
-
-    // Destroy managers
-    this._extensionManager.destroy();
-    this.i18n.destroy();
-
-    // Clear all event listeners
-    this.removeAllListeners();
-
-    this._isDestroyed = true;
+    this.teardown(this.view, this._extensionManager, true);
   }
 
   // === Private Methods ===
+
+  private teardown(view: EditorView | undefined, manager: ExtensionManager | undefined, notify: boolean): void {
+    if (this._isDestroyed) return;
+    // Set this before invoking application code, which may call destroy again.
+    this._isDestroyed = true;
+    const errors: unknown[] = [];
+    const attempt = (fn: () => void): void => {
+      try { fn(); } catch (error) { errors.push(error); }
+    };
+
+    this._localeRepaintPending = false;
+    view?.dom.removeEventListener('compositionend', this.queueLocalizedViewRepaint);
+    if (this._autofocusTimer !== null) {
+      clearTimeout(this._autofocusTimer);
+      this._autofocusTimer = null;
+    }
+    if (notify) {
+      attempt(() => { this.emit('destroy'); });
+      attempt(() => { this.options.onDestroy?.(); });
+    }
+
+    this._presetClassHost?.classList.remove('dm-notion-mode');
+    this._presetClassHost = null;
+    if (view) Editor.destroyView(view, view.state.plugins.length, errors);
+    this._domContext = null;
+    attempt(() => { manager?.destroy(); });
+    attempt(() => { this.i18n.destroy(); });
+    this.removeAllListeners();
+    if (notify && errors.length) throw errors[0];
+  }
+
+  // ProseMirror pops each plugin view before invoking its destroy hook.
+  // Retry a bounded number of times so one broken hook cannot strand the rest.
+  private static destroyView(view: EditorView, pluginCount: number, errors: unknown[]): void {
+    for (let attempt = 0; !view.isDestroyed && attempt <= pluginCount + 1; attempt++) {
+      try { view.destroy(); } catch (error) { errors.push(error); }
+    }
+  }
 
   private repaintLocalizedView(): void {
     // A view refresh with stored marks can terminate an active IME composition.
@@ -876,6 +888,8 @@ export class Editor extends EventEmitter<EditorEvents> {
    * Creates the editor instance
    */
   private createEditor(): void {
+    // Any setup callback can destroy the instance. Check again after each callback.
+    const stopped = (): boolean => this._isDestroyed;
     // Wire the onError callback before extension setup: extension hook errors
     // are isolated into 'error' events from step 2 onward (safeCall), and a
     // listener registered any later misses construction-time errors.
@@ -885,7 +899,9 @@ export class Editor extends EventEmitter<EditorEvents> {
 
     // 1. Emit beforeCreate - extensions can modify options in Step 2
     this.emit('beforeCreate', { editor: this });
+    if (stopped()) return;
     this.options.onBeforeCreate?.({ editor: this });
+    if (stopped()) return;
     // Note: Extension onBeforeCreate is called after ExtensionManager is created (step 2)
 
     // 2. Initialize ExtensionManager with extensions or schema
@@ -899,6 +915,7 @@ export class Editor extends EventEmitter<EditorEvents> {
 
     // 2.1 Call onBeforeCreate on all extensions (now that they have editor reference)
     this._extensionManager.callOnBeforeCreate();
+    if (stopped()) return;
 
     this._extensionManager.validateSchema();
 
@@ -916,6 +933,7 @@ export class Editor extends EventEmitter<EditorEvents> {
         error: contentError,
         content: this.options.content,
       });
+      if (stopped()) return;
       this.options.onContentError?.({
         editor: this,
         error: contentError,
@@ -926,6 +944,7 @@ export class Editor extends EventEmitter<EditorEvents> {
       doc = createDocument(null, this._extensionManager.schema);
     }
 
+    if (stopped()) return;
     const plugins = this._extensionManager.plugins;
 
     // 5. Create EditorState
@@ -1001,14 +1020,14 @@ export class Editor extends EventEmitter<EditorEvents> {
     this.adoptPresetClass();
     this._domContext = this.captureDomContext();
 
-    // 8. Emit mount event - view is now attached to DOM element
-    this.emit('mount', { editor: this, view: this.view });
-    this.options.onMount?.({ editor: this, view: this.view });
-
-    // 9. Initialize CommandManager
+    // Mount handlers may use commands immediately or destroy the editor.
     this.commandManager = new CommandManager(this);
+    this.emit('mount', { editor: this, view: this.view });
+    if (stopped()) return;
+    this.options.onMount?.({ editor: this, view: this.view });
+    if (stopped()) return;
 
-    // 10. Handle autofocus
+    // Handle autofocus
     if (this.options.autofocus) {
       // Use setTimeout to ensure DOM is ready
       // Store reference for cleanup on destroy
@@ -1020,10 +1039,11 @@ export class Editor extends EventEmitter<EditorEvents> {
       }, 0);
     }
 
-    // 11. Emit create event and call extension onCreate hooks
+    // Emit create event and call extension onCreate hooks
     this.emit('create', { editor: this });
+    if (stopped()) return;
     this.options.onCreate?.({ editor: this });
-    this._extensionManager.callOnCreate();
+    if (!stopped()) this._extensionManager.callOnCreate();
   }
 
   private captureDomContext(): EditorDomContext {
@@ -1064,14 +1084,7 @@ export class Editor extends EventEmitter<EditorEvents> {
     try {
       return create(constructionGuard);
     } catch (error) {
-      const view = construction.view;
-      for (let attempt = 0; view !== undefined && !view.isDestroyed && attempt <= pluginCount + 1; attempt++) {
-        try {
-          view.destroy();
-        } catch {
-          // Keep tearing down; the construction error is rethrown below.
-        }
-      }
+      if (construction.view) Editor.destroyView(construction.view, pluginCount, []);
       throw error;
     }
   }
