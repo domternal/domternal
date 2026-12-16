@@ -6,6 +6,8 @@ import { Selection } from './Selection.js';
 import { Document } from '../nodes/Document.js';
 import { Text } from '../nodes/Text.js';
 import { Paragraph } from '../nodes/Paragraph.js';
+import { Bold } from '../marks/Bold.js';
+import { HardBreak } from '../nodes/HardBreak.js';
 import { HorizontalRule } from '../nodes/HorizontalRule.js';
 import { Editor } from '../Editor.js';
 
@@ -288,6 +290,37 @@ describe('Selection', () => {
     });
 
     describe('extendSelection command', () => {
+      it.each(['😀', '👩‍💻', '🇭🇷', 'e\u0301'])('extends over a whole %s from either side', character => {
+        editor = new Editor({ extensions: [Document, Text, Paragraph, Selection], content: '<p>A' + character + 'B</p>' });
+        editor.commands.setSelection(2);
+        expect(editor.commands.extendSelection('right')).toBe(true);
+        expect(editor.state.selection.to).toBe(2 + character.length);
+        editor.commands.setSelection(2 + character.length);
+        expect(editor.commands.extendSelection('left')).toBe(true);
+        expect(editor.state.selection.from).toBe(2);
+        editor.commands.deleteSelection();
+        expect(editor.getText()).toBe('AB');
+      });
+
+      it('joins marks for segmentation, treats inline atoms as units and steps between paragraphs', () => {
+        editor = new Editor({
+          extensions: [Document, Text, Paragraph, Selection, Bold, HardBreak],
+          content: '<p>A<strong>e</strong>\u0301<br>B</p><p>C</p>',
+        });
+        expect(editor.chain().setSelection(2).extendSelection('right').run()).toBe(true);
+        expect(editor.state.selection.to).toBe(4);
+        editor.commands.extendSelection('right');
+        expect(editor.state.selection.to).toBe(5);
+        editor.commands.setSelection(6);
+        editor.commands.extendSelection('right');
+        expect(editor.state.selection.to).toBe(8);
+        expect(editor.state.selection.$to.parent.inlineContent).toBe(true);
+        editor.commands.setSelection(8);
+        editor.commands.extendSelection('left');
+        expect(editor.state.selection.from).toBe(6);
+        expect(editor.commands.setSelection(7)).toBe(false);
+      });
+
       it('extends selection left', () => {
         editor = new Editor({
           extensions: [Document, Text, Paragraph, Selection],

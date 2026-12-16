@@ -34,7 +34,7 @@ import { isPreview } from '../helpers/chainPreview.js';
 import { plainTextLeaf } from '../helpers/plainText.js';
 import { Extension } from '../Extension.js';
 import { NodeSelection, TextSelection, Selection as PMSelection } from '@domternal/pm/state';
-import type { Node as PMNode } from '@domternal/pm/model';
+import type { Node as PMNode, ResolvedPos } from '@domternal/pm/model';
 import type { Editor } from '../Editor.js';
 import type { CommandSpec } from '../types/Commands.js';
 
@@ -74,6 +74,38 @@ export interface SelectionStorage {
    * Returns the current cursor position (null if range selection).
    */
   getCursor: () => number | null;
+}
+
+const graphemes = typeof Intl.Segmenter === 'function'
+  ? new Intl.Segmenter(undefined, { granularity: 'grapheme' })
+  : null;
+
+/** Find the next text boundary without treating a mark change as a character boundary. */
+function adjacentPosition(edge: ResolvedPos, direction: -1 | 1): number {
+  const { parent, pos, doc } = edge;
+  const left = direction < 0;
+  const adjacent = left ? edge.nodeBefore : edge.nodeAfter;
+  if (!adjacent || !parent.inlineContent) {
+    // At a paragraph boundary a single position step would enter the wrapper.
+    const outside = parent.inlineContent && edge.depth > 0
+      ? doc.resolve(left ? edge.before() : edge.after())
+      : edge;
+    return PMSelection.findFrom(outside, direction, true)?.head ?? pos;
+  }
+  if (!adjacent.isText) return pos + direction * adjacent.nodeSize;
+
+  let first = edge.index();
+  let end = edge.indexAfter();
+  while (first > 0 && parent.child(first - 1).isText) first--;
+  while (end < parent.childCount && parent.child(end).isText) end++;
+  const start = edge.posAtIndex(first);
+  const text = parent.textBetween(start - edge.start(), edge.posAtIndex(end) - edge.start());
+  const offset = pos - start;
+  const part = graphemes?.segment(text).containing(left ? offset - 1 : offset);
+  if (part) return start + part.index + (left ? 0 : part.segment.length);
+  // Older runtimes can still advance by an entire Unicode code point.
+  const point = left ? Array.from(text.slice(0, offset)).at(-1) : text.slice(offset)[Symbol.iterator]().next().value;
+  return pos + direction * (point?.length ?? 0);
 }
 
 export const Selection = Extension.create<SelectionOptions, SelectionStorage>({
@@ -145,7 +177,8 @@ export const Selection = Extension.create<SelectionOptions, SelectionStorage>({
           // Use tr.doc for chain compatibility - prior commands may have modified the document
           const size = tr.doc.content.size;
           if (!Number.isInteger(from) || from < 0 || from > size
-            || !Number.isInteger(resolvedTo) || resolvedTo < 0 || resolvedTo > size) {
+            || !Number.isInteger(resolvedTo) || resolvedTo < 0 || resolvedTo > size
+            || !tr.doc.resolve(from).parent.inlineContent || !tr.doc.resolve(resolvedTo).parent.inlineContent) {
             return false;
           }
 
@@ -215,10 +248,10 @@ export const Selection = Extension.create<SelectionOptions, SelectionStorage>({
           // inside a textblock).
           switch (direction) {
             case 'left':
-              from = Math.max(PMSelection.atStart(tr.doc).from, from - 1);
+              from = adjacentPosition(tr.selection.$from, -1);
               break;
             case 'right':
-              to = Math.min(PMSelection.atEnd(tr.doc).to, to + 1);
+              to = adjacentPosition(tr.selection.$to, 1);
               break;
             case 'start':
               from = PMSelection.atStart(tr.doc).from;
@@ -229,7 +262,7 @@ export const Selection = Extension.create<SelectionOptions, SelectionStorage>({
           }
 
           if (dispatch || isPreview(tr)) {
-            const newSelection = TextSelection.create(tr.doc, from, to);
+            const newSelection = TextSelection.between(tr.doc.resolve(from), tr.doc.resolve(to));
             tr.setSelection(newSelection);
             dispatch?.(tr);
           }
