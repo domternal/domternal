@@ -26,6 +26,8 @@ import type { EditorView } from '@domternal/pm/view';
 import { Fragment, Slice } from '@domternal/pm/model';
 import type { Node as PMNode, NodeType } from '@domternal/pm/model';
 import { ReplaceStep } from '@domternal/pm/transform';
+import type { Mappable } from '@domternal/pm/transform';
+import { isHistoryTransaction } from '@domternal/pm/history';
 import { imageMessages } from './messages.js';
 
 export const imageUploadPluginKey = new PluginKey<DecorationSet>('imageUpload');
@@ -134,6 +136,25 @@ function placeholder(pos: number, id: string, i18n?: I18nService): Decoration {
 const byId = (id: string) => (spec: { id?: string }): boolean => spec.id === id;
 
 /**
+ * Attach pending IDs to the edit that removed a selection. An empty structural
+ * replace changes no content, cannot merge with a neighboring replace and
+ * serializes as an ordinary empty replace without the IDs. History retains the
+ * local step even after mapping through edits excluded from history. A depth
+ * or position alone cannot distinguish simultaneous uploads or a trimmed stack.
+ */
+class PendingPasteStep extends ReplaceStep {
+  constructor(pos: number, readonly ids: readonly string[]) {
+    super(pos, pos, Slice.empty, true);
+  }
+
+  override invert(): this { return this; }
+
+  override map(mapping: Mappable): PendingPasteStep {
+    return new PendingPasteStep(mapping.map(this.from, -1), this.ids);
+  }
+}
+
+/**
  * The metadata key of y-prosemirror's sync plugin (its `ySyncPluginKey`, a
  * PluginKey named 'y-sync'). A transaction that carries it with
  * `isChangeOrigin` applies a change that arrived from the shared document.
@@ -175,11 +196,17 @@ function mapPlaceholders(tr: Transaction, decorations: DecorationSet, i18n?: I18
   if (!tr.docChanged) return decorations;
   const found = decorations.find();
   if (found.length === 0) return decorations.map(tr.mapping, tr.doc);
+  const cancelled = new Set<string>();
+  if (isHistoryTransaction(tr)) {
+    for (const step of tr.steps) {
+      if (step instanceof PendingPasteStep) for (const id of step.ids) cancelled.add(id);
+    }
+  }
   let change: DocumentChange | null | undefined;
   const widgets: Decoration[] = [];
   for (const widget of found) {
     const id = (widget.spec as { id?: string }).id;
-    if (id === undefined) continue;
+    if (id === undefined || cancelled.has(id)) continue;
     const mapped = tr.mapping.mapResult(widget.from, -1);
     let pos: number | undefined = mapped.deletedAcross ? undefined : mapped.pos;
     if (pos === undefined && appliesRemoteChange(tr)) {
@@ -384,6 +411,7 @@ export function imageFileInsertion(options: ImageFileInsertionOptions): ImageFil
       id: createPlaceholderId(), file, status: 'pending',
       alt: accepted.length === 1 ? alt : undefined,
     }));
+    if (tr.docChanged) tr.step(new PendingPasteStep(pos, entries.map(entry => entry.id)));
     tr.setMeta(imageUploadPluginKey, { type: 'add', placeholders: entries.map(({ id }) => ({ id, pos })) } satisfies Action);
     // Placeholders alone are not an edit to undo; a replaced selection is.
     if (!tr.docChanged) tr.setMeta('addToHistory', false);

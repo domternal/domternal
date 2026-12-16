@@ -322,6 +322,51 @@ describe('image files: order and uploads', () => {
     }
   });
 
+  it('undoing a replacement cancels all late files of that paste and preserves redo', async () => {
+    const upload = uploads();
+    const ed = mount({ uploadHandler: upload.handler });
+    ed.view.dispatch(ed.state.tr.setSelection(TextSelection.create(ed.state.doc, 2, 5)));
+    pasteFiles(ed, [png('a.png'), png('b.png')]);
+    expect(html(ed)).toBe('<p>Ho</p>');
+    expect(ed.commands.undo()).toBe(true);
+    expect(placeholders(ed)).toBe(0);
+    upload.resolve('b.png');
+    upload.resolve('a.png');
+    await flush();
+    expect(html(ed)).toBe('<p>Hello</p>');
+    expect(ed.commands.redo()).toBe(true);
+    expect(html(ed)).toBe('<p>Ho</p>');
+  });
+
+  it('keeps another pending replacement and a concurrent edit when undo cancels only the second paste', async () => {
+    const upload = uploads();
+    const ed = mount({ uploadHandler: upload.handler }, '<p>Alpha</p><p>Bravo</p>');
+    ed.view.dispatch(ed.state.tr.setSelection(TextSelection.create(ed.state.doc, 1, 6)));
+    pasteFiles(ed, [png('first.png')]);
+    ed.view.dispatch(ed.state.tr.setSelection(TextSelection.create(ed.state.doc, 3, 8)));
+    pasteFiles(ed, [png('second.png')]);
+    ed.view.dispatch(ed.state.tr.insertText('!', 1).setMeta('addToHistory', false));
+    expect(ed.commands.undo()).toBe(true);
+    expect(placeholders(ed)).toBe(1);
+    upload.resolve('second.png');
+    upload.resolve('first.png');
+    await flush();
+    expect(html(ed)).toBe('<img src="https://cdn.example/first.png"><p>!</p><p>Bravo</p>');
+  });
+
+  it('does not cancel the pending upload on undo of an unrelated edit', async () => {
+    const upload = uploads();
+    const ed = mount({ uploadHandler: upload.handler }, '<p>Hello</p><p>World</p>');
+    ed.view.dispatch(ed.state.tr.setSelection(TextSelection.create(ed.state.doc, 2, 5)));
+    pasteFiles(ed, [png('a.png')]);
+    ed.view.dispatch(ed.state.tr.insertText('!', 10));
+    expect(ed.commands.undo()).toBe(true);
+    expect(placeholders(ed)).toBe(1);
+    upload.resolve('a.png');
+    await flush();
+    expect(html(ed)).toBe('<p>H</p><img src="https://cdn.example/a.png"><p>o</p><p>World</p>');
+  });
+
   it('leaves the text a paste replaced deleted until undone when every upload fails', async () => {
     const upload = uploads();
     const ed = mount({ uploadHandler: upload.handler }, '<p>Hello</p>');
