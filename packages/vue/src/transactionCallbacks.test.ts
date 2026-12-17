@@ -53,6 +53,48 @@ afterEach(() => {
 });
 
 describe('Vue transaction callbacks', () => {
+  it.each([true, false])('restores the draft after a rejected write and schema change, editable=%s', async editable => {
+    const initial = '<p><strong>A</strong></p>';
+    const strong = shallowRef(true);
+    const model = shallowRef<Content>(initial);
+    mount(() => h(DomternalEditor, {
+      extensions: strong.value ? [Bold] : [], modelValue: model.value, editable, onCreate,
+    }));
+    await nextTick();
+    const editor = liveEditor();
+    model.value = { type: 'text', text: 'Invalid' };
+    await nextTick();
+    expect(editor.isEditable).toBe(false);
+    model.value = initial;
+    strong.value = false;
+    await nextTick();
+    expect(editor.getHTML()).toBe(initial);
+    expect(editor.isEditable).toBe(editable);
+    strong.value = true;
+    await nextTick();
+    expect(liveEditor()).toBe(editor);
+    expect(editor.isEditable).toBe(editable);
+  });
+
+  it('retries a mark when a changed extension list is copied after mutation', async () => {
+    const list = shallowRef<typeof Bold[]>([]);
+    const model = shallowRef<Content>('<p>A</p>');
+    mount(() => h(DomternalEditor, {
+      extensions: list.value, modelValue: model.value, onCreate,
+    }));
+    await nextTick();
+    model.value = { type: 'doc', content: [
+      { type: 'paragraph', content: [{ type: 'text', text: 'B', marks: [{ type: 'bold' }] }] },
+    ] };
+    await nextTick();
+    expect(liveEditor().isEditable).toBe(false);
+    list.value.push(Bold);
+    list.value = [...list.value];
+    await nextTick();
+    expect(liveEditor().getHTML()).toBe('<p><strong>B</strong></p>');
+    expect(liveEditor().isEditable).toBe(true);
+  });
+
   it('keeps the live draft and its undo history on an incompatible schema change', async () => {
     const strong = shallowRef(true);
     const model = shallowRef('<p><strong>A</strong> draft</p>');

@@ -292,7 +292,8 @@ export function useEditorBinding(
 
   function reject(ed: Editor, candidate: Content, error: unknown): void {
     blocked = readContent() !== syncedContent;
-    if (blocked && ed.isEditable) ed.setEditable(false);
+    const editable = !blocked && (options.editable ?? true);
+    if (ed.isEditable !== editable) ed.setEditable(editable);
     options.onContentError?.({
       editor: ed, content: candidate,
       error: error instanceof Error ? error : new Error('The editor rejected the replacement document.'),
@@ -302,14 +303,13 @@ export function useEditorBinding(
   // Read both inputs in one pass so a document for a new schema never goes
   // through the previous schema. Compare inline extension arrays by item.
   watch(
-    [readContent, () => options.extensions],
-    ([content, list], [oldContent, oldList]) => {
+    [readContent, () => [...(options.extensions ?? [])]],
+    ([content, next], [oldContent, oldList]) => {
       const ed = editor.value;
       if (!ed || ed.isDestroyed) return;
-      const next = list ?? [];
       const matches = (items: readonly AnyExtension[]): boolean =>
         next.length === items.length && next.every((item, index) => item === items[index]);
-      if (content === oldContent && matches(oldList ?? [])) return;
+      if (content === oldContent && matches(oldList)) return;
       const changed = content !== undefined && content !== syncedContent;
       if (!matches(builtExtensions)) {
         const candidate = changed ? content : ed.getJSON();
