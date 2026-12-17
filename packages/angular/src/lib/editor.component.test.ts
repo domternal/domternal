@@ -5,7 +5,7 @@ import { FormControl, FormsModule, ReactiveFormsModule } from '@angular/forms';
 import { By } from '@angular/platform-browser';
 import { BrowserTestingModule, platformBrowserTesting } from '@angular/platform-browser/testing';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { Editor, Link, ListItem, OrderedList, type AnyExtension, type Content, type ContentDiagnosticProps, type JSONContent } from '@domternal/core';
+import { Bold, CharacterCount, Editor, Link, ListItem, OrderedList, type AnyExtension, type Content, type ContentDiagnosticProps, type JSONContent } from '@domternal/core';
 import { DEFAULT_EXTENSIONS, DomternalEditorComponent } from './editor.component.js';
 
 TestBed.initTestEnvironment(BrowserTestingModule, platformBrowserTesting());
@@ -154,6 +154,52 @@ const modelPaths = [
 ];
 
 describe('DomternalEditorComponent content reports', () => {
+  it('uses the new schema for simultaneous inputs and retains the draft on incompatible changes', async () => {
+    const fixture = TestBed.createComponent(DomternalEditorComponent);
+    const component = fixture.componentInstance;
+    const errors: unknown[] = [];
+    component.contentError.subscribe(({ content }) => { errors.push(content); });
+    fixture.componentRef.setInput('content', '<p>First</p>');
+    await fixture.whenStable();
+    fixture.componentRef.setInput('extensions', [Bold]);
+    fixture.componentRef.setInput('content', { type: 'doc', content: [
+      { type: 'paragraph', content: [{ type: 'text', text: 'B', marks: [{ type: 'bold' }] }] },
+    ] });
+    fixture.componentRef.setInput('outputFormat', 'json');
+    await fixture.whenStable();
+    const editor = component.editor;
+    if (!editor) throw new Error('Expected a live editor.');
+    expect(editor.getHTML()).toBe('<p><strong>B</strong></p>');
+    editor.view.dispatch(editor.state.tr.insertText('!', 2));
+    const before = editor.state;
+    fixture.componentRef.setInput('extensions', []);
+    await fixture.whenStable();
+    expect(component.editor).toBe(editor);
+    expect(editor.state).toBe(before);
+    expect(errors).toEqual([editor.getJSON()]);
+    fixture.componentRef.setInput('content', '<p>Next</p>');
+    await fixture.whenStable();
+    expect(editor.isDestroyed).toBe(true);
+    expect(component.htmlContent()).toBe('<p>Next</p>');
+  });
+
+  it('blocks stale form edits after a veto and recovers when the replacement is accepted', async () => {
+    const fixture = TestBed.createComponent(EditableFormHost);
+    const host = fixture.componentInstance;
+    host.editorExtensions.set([CharacterCount.configure({ limit: 5 })]);
+    await fixture.whenStable();
+    host.control.setValue('<p>Too long</p>');
+    expect(host.errors).toHaveLength(1);
+    expect(host.editor.isEditable).toBe(false);
+    expect(host.editor.getText()).toBe('text');
+    host.editor.view.dispatch(host.editor.state.tr.insertText('!', 5));
+    expect(host.control.value).toBe('<p>Too long</p>');
+    host.control.setValue('<p>B</p>');
+    expect(host.editor.isEditable).toBe(true);
+    host.editor.view.dispatch(host.editor.state.tr.insertText('!', 2));
+    expect(host.control.value).toBe('<p>B!</p>');
+  });
+
   it('emits the initial report once the editor is ready, before editorCreated, then later reports', async () => {
     const fixture = TestBed.createComponent(ContentHost);
     await fixture.whenStable();

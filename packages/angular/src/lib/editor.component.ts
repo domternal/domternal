@@ -27,6 +27,8 @@ import {
   BaseKeymap,
   History,
   normalizeContent,
+  createSchema,
+  createDocument,
 } from '@domternal/core';
 import type {
   Content,
@@ -110,7 +112,7 @@ export class DomternalEditorComponent implements ControlValueAccessor, OnDestroy
   readonly editorDestroyed = output();
   /**
    * The initial content does not match the schema, so the editor starts
-   * empty. Emitted once the editor is ready, before `editorCreated`.
+   * empty. Also reports rejected form writes, content inputs and schema changes.
    */
   readonly contentError = output<Omit<ContentErrorProps, 'editor'> & { editor: Editor }>();
   /**
@@ -146,6 +148,7 @@ export class DomternalEditorComponent implements ControlValueAccessor, OnDestroy
    * as a linked signal would.
    */
   readonly isEditable = computed(() => {
+    if (this._rejected()) return false;
     const input = this._editableInput();
     const form = this._formReport();
     return form?.after === input ? !form.disabled : input.editable;
@@ -156,6 +159,9 @@ export class DomternalEditorComponent implements ControlValueAccessor, OnDestroy
   /** The editable state the current editor was last given. */
   private _appliedEditable: boolean | null = null;
   private _hadI18nInput = false;
+  private _rejected = signal<{ content: Content } | null>(null);
+  private _builtExtensions: AnyExtension[] = [];
+  private _lastContent: Content = '';
 
   get editor(): Editor | null {
     return this._editor;
@@ -164,7 +170,7 @@ export class DomternalEditorComponent implements ControlValueAccessor, OnDestroy
   // === ControlValueAccessor ===
   private onChange: (value: Content) => void = () => { /* noop until registerOnChange */ };
   private onTouched: () => void = () => { /* noop until registerOnTouched */ };
-  private _pendingContent: Content | null = null;
+  private _pendingContent: Content | undefined;
 
   private ngZone = inject(NgZone);
 
@@ -190,28 +196,22 @@ export class DomternalEditorComponent implements ControlValueAccessor, OnDestroy
       });
     });
 
-    // Only a new content input should replace the document. Changing the
-    // form's output format must not reapply a stale or default input.
+    // Read the two inputs in one effect so a replacement document never
+    // passes through the previous schema. A format change alone is inert.
     effect(() => {
       const content = this.content();
-      if (!this._editor || this._editor.isDestroyed) return;
-      const ed = this._editor;
+      const extensions = this.extensions();
+      const changed = content !== this._lastContent;
+      this._lastContent = content;
+      const editor = this._editor;
+      if (!editor || editor.isDestroyed) return;
       untracked(() => {
-        const holds = this.outputFormat() === 'html'
-          ? content === ed.getHTML()
-          : holdsJSONContent(ed, content);
-        if (!holds) {
-          ed.setContent(content, false);
+        if (changed) {
+          this.writeValue(content);
+        } else if (this._builtExtensions !== extensions) {
+          const rejected = this._rejected();
+          this.recreateEditor(rejected ? rejected.content : editor.getJSON(), !!rejected);
         }
-      });
-    });
-
-    // React to extensions input changes
-    effect(() => {
-      this.extensions(); // track the signal
-      if (!this._editor || this._editor.isDestroyed) return;
-      untracked(() => {
-        this.recreateEditor();
       });
     });
   }
@@ -234,14 +234,21 @@ export class DomternalEditorComponent implements ControlValueAccessor, OnDestroy
       return;
     }
 
-    // Compare current content to avoid unnecessary setContent (which resets cursor)
-    if (this.outputFormat() === 'html') {
-      if (value === this._editor.getHTML()) return;
-    } else {
-      if (holdsJSONContent(this._editor, value)) return;
+    if (this._builtExtensions !== this.extensions()) {
+      this.recreateEditor(value, true);
+      return;
     }
-
-    this._editor.setContent(value, false);
+    const holds = this.outputFormat() === 'html'
+      ? value === this._editor.getHTML()
+      : holdsJSONContent(this._editor, value);
+    if (!holds && !this._editor.setContent(value, false)) {
+      this.reject(this._editor, value, true, null);
+      return;
+    }
+    if (this._rejected()) {
+      this._rejected.set(null);
+      this.applyEditable(this.isEditable());
+    }
   }
 
   registerOnChange(fn: (value: Content) => void): void {
@@ -277,22 +284,44 @@ export class DomternalEditorComponent implements ControlValueAccessor, OnDestroy
     editor.setEditable(editable);
   }
 
-  private recreateEditor(): void {
-    if (!this._editor || this._editor.isDestroyed) return;
-    const currentContent = this._editor.getJSON();
-    this._editor.destroy();
+  private reject(editor: Editor, content: Content, external: boolean, cause: unknown): void {
+    if (external) {
+      this._rejected.set({ content });
+      this.applyEditable(false);
+    }
+    this.contentError.emit({
+      editor, content,
+      error: cause instanceof Error ? cause : new Error('The editor rejected the replacement document.'),
+    });
+  }
+
+  private recreateEditor(candidate: Content, external: boolean): void {
+    const editor = this._editor;
+    if (!editor || editor.isDestroyed) return;
+    try {
+      createDocument(candidate, createSchema(this.configuredExtensions()));
+    } catch (error) {
+      this.reject(editor, candidate, external, error);
+      return;
+    }
+    editor.destroy();
     this.editorDestroyed.emit();
-    this._pendingContent = currentContent;
+    this._rejected.set(null);
+    this._pendingContent = candidate;
     this.createEditor();
   }
 
-  private createEditor(): void {
-    const initialContent = this._pendingContent ?? this.content();
-    this._pendingContent = null;
-
+  private configuredExtensions(): AnyExtension[] {
     const defaults = this.history()
       ? DEFAULT_EXTENSIONS
       : DEFAULT_EXTENSIONS.filter((extension) => extension.name !== 'history');
+    return [...defaults, ...this.extensions()];
+  }
+
+  private createEditor(): void {
+    const initialContent = this._pendingContent !== undefined ? this._pendingContent : this.content();
+    this._pendingContent = undefined;
+    this._builtExtensions = this.extensions();
     const preset = this.preset();
     const i18n = this.i18n();
     const editable = this.isEditable();
@@ -308,7 +337,7 @@ export class DomternalEditorComponent implements ControlValueAccessor, OnDestroy
 
     const editor: Editor = new Editor({
       element: this.editorRef().nativeElement,
-      extensions: [...defaults, ...this.extensions()],
+      extensions: this.configuredExtensions(),
       content: initialContent,
       editable,
       autofocus: this.autofocus(),
@@ -343,6 +372,7 @@ export class DomternalEditorComponent implements ControlValueAccessor, OnDestroy
     });
 
     editor.on('update', () => {
+      if (this._rejected()) return;
       this.ngZone.run(() => {
         this.contentUpdated.emit({ editor });
         // The transaction listener above has already refreshed the signals for this change. The

@@ -86,6 +86,10 @@ contribute. Subscribe to the form control's `valueChanges` to save content.
 - Without a form, pass HTML or JSON through `[content]`, handle `(contentUpdated)`,
   and read `event.editor.getHTML()` or `getJSON()`. The component also exposes
   `htmlContent`, `jsonContent`, `isEmpty`, `isFocused`, and `isEditable` signals.
+- A rejected form value or content input emits `contentError`. The previous
+  draft remains visible and read-only until a valid replacement arrives.
+  When the extensions and content change together, the new schema reads the
+  new document. An incompatible extension change alone keeps the editor and draft.
 - The wrapper includes `Document`, `Paragraph`, `Text`, `BaseKeymap`, and `History`.
   For another undo manager, set `[history]="false"` and omit History from your
   extensions, including [StarterKit's history](https://domternal.dev/v1/extensions/history/#disabling-the-built-in-history).
