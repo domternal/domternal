@@ -1,5 +1,6 @@
 import stringify from 'fast-json-stable-stringify';
-import { type DependencyList, useEffect, useRef, useState } from 'react';
+import { type DependencyList, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { readUpdateHTML } from './useEditorState.js';
 import {
   Editor,
   Document,
@@ -24,6 +25,7 @@ import type {
 
 export const DEFAULT_EXTENSIONS: AnyExtension[] = [Document, Paragraph, Text, BaseKeymap, History];
 const EMPTY_EXTENSIONS: AnyExtension[] = [];
+const useCommitEffect = typeof window === 'undefined' ? useEffect : useLayoutEffect;
 
 export interface UseEditorOptions {
   /**
@@ -174,9 +176,10 @@ export function useEditor(options: UseEditorOptions = {}, deps?: DependencyList)
   const pendingContentRef = useRef<Content | null>(null);
   const syncedI18nRef = useRef(options.i18n);
 
-  // Store latest callbacks in refs to avoid stale closures
+  // Suspense can abandon a render while the previous document remains editable.
+  // Publish handlers only at commit, in the same phase as the document switch.
   const callbacksRef = useRef(options);
-  callbacksRef.current = options;
+  useCommitEffect(() => { callbacksRef.current = options; });
 
   // Keep the previous draft available for recovery, without sending its
   // edits to a parent that has switched to a rejected document.
@@ -284,25 +287,36 @@ export function useEditor(options: UseEditorOptions = {}, deps?: DependencyList)
     return ed;
   }
 
-  /** Create editor, publish it to state, and announce creation. */
-  function createEditorInstance(element: HTMLElement, initialContent: Content, focus: FocusPosition): Editor {
+  function announceEditor(ed: Editor): void {
+    try {
+      deliverConstructionReports();
+      callbacksRef.current.onCreate?.(ed);
+    } catch (error) {
+      // React has no effect cleanup to run if setup never returned.
+      instanceRef.current = null;
+      try { ed.destroy(); } catch { /* Preserve the host error. */ }
+      throw error;
+    }
+  }
+
+  function createEditorInstance(element: HTMLElement, initialContent: Content, focus: FocusPosition): void {
     const ed = buildEditorInstance(element, initialContent, focus);
     setEditor(ed);
-    deliverConstructionReports();
-    callbacksRef.current.onCreate?.(ed);
-    return ed;
+    announceEditor(ed);
   }
 
   /** Destroy current editor, preserving content for recreation. */
   function destroyCurrentEditor(): void {
     const current = instanceRef.current;
-    if (current && !current.isDestroyed) {
-      pendingContentRef.current = current.getJSON();
-      callbacksRef.current.onDestroy?.();
-      current.destroy();
-    }
     instanceRef.current = null;
     setEditor(null);
+    if (!current || current.isDestroyed) return;
+    try {
+      pendingContentRef.current = current.getJSON();
+      callbacksRef.current.onDestroy?.();
+    } finally {
+      current.destroy();
+    }
   }
 
   function reject(current: Editor, candidate: Content, error: unknown): void {
@@ -364,8 +378,7 @@ export function useEditor(options: UseEditorOptions = {}, deps?: DependencyList)
       // EditorContent instead), then announce creation.
       const mount = editorRef.current;
       if (mount) existing.adoptDom(mount);
-      deliverConstructionReports();
-      callbacksRef.current.onCreate?.(existing);
+      announceEditor(existing);
       return () => {
         destroyCurrentEditor();
       };
@@ -388,7 +401,7 @@ export function useEditor(options: UseEditorOptions = {}, deps?: DependencyList)
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  useEffect(() => {
+  useCommitEffect(() => {
     const ed = instanceRef.current;
     if (!ed || ed.isDestroyed || syncedI18nRef.current === options.i18n) return;
     syncedI18nRef.current = options.i18n;
@@ -397,7 +410,7 @@ export function useEditor(options: UseEditorOptions = {}, deps?: DependencyList)
 
   // Evaluate the document and its schema together, including a retry when
   // corrected content arrives after a failed schema change.
-  useEffect(() => {
+  useCommitEffect(() => {
     const ed = instanceRef.current;
     if (!ed || ed.isDestroyed) return;
     const matches = (items: readonly AnyExtension[], previous: DependencyList | undefined): boolean =>
@@ -411,7 +424,7 @@ export function useEditor(options: UseEditorOptions = {}, deps?: DependencyList)
       return;
     }
     if (content !== syncedContentRef.current) {
-      const holds = outputFormat === 'html' ? content === ed.getHTML() : holdsJSONContent(ed, content);
+      const holds = outputFormat === 'html' ? content === readUpdateHTML(ed) : holdsJSONContent(ed, content);
       if (!holds && !ed.setContent(content, false)) {
         reject(ed, content, null);
         return;
@@ -421,10 +434,9 @@ export function useEditor(options: UseEditorOptions = {}, deps?: DependencyList)
     blockedRef.current = false;
     // The effect compares extension items and deps above. Remaining options
     // are read on rebuild, without triggering one.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [extensions, deps, content]);
 
-  useEffect(() => {
+  useCommitEffect(() => {
     const ed = instanceRef.current;
     const next = editable && !blockedRef.current;
     if (ed && !ed.isDestroyed && ed.isEditable !== next) ed.setEditable(next);

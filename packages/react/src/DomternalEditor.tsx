@@ -1,7 +1,7 @@
 import { forwardRef, useImperativeHandle } from 'react';
 import type { Content, JSONContent, Editor } from '@domternal/core';
 import { useEditor, type UseEditorOptions } from './useEditor.js';
-import { useEditorState } from './useEditorState.js';
+import { readUpdateHTML, useEditorState } from './useEditorState.js';
 import { EditorProvider } from './EditorContext.js';
 
 export interface DomternalEditorProps extends Omit<UseEditorOptions, 'outputFormat'> {
@@ -68,7 +68,7 @@ export const DomternalEditor = forwardRef<DomternalEditorRef, DomternalEditorPro
       outputFormat,
       onUpdate: ({ editor }) => {
         editorOptions.onUpdate?.({ editor });
-        if (!editor.isDestroyed) onChange?.(outputFormat === 'html' ? editor.getHTML() : editor.getJSON());
+        if (!editor.isDestroyed) onChange?.(outputFormat === 'html' ? readUpdateHTML(editor) : editor.getJSON());
       },
     });
 

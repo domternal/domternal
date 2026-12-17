@@ -52,6 +52,20 @@ export function useEditorState<T>(
 
 // --- Full state mode ---
 
+// Share only immutable HTML between the state listener, onChange and the
+// controlled echo. A new editor state or translation invalidates the snapshot.
+const updateHTML = new WeakMap<Editor['state'], { revision: number; html: string }>();
+
+export function readUpdateHTML(editor: Editor): string {
+  const { state } = editor;
+  const { revision } = editor.i18n.getSnapshot();
+  const snapshot = updateHTML.get(state);
+  if (snapshot?.revision === revision) return snapshot.html;
+  const html = editor.getHTML();
+  updateHTML.set(state, { revision, html });
+  return html;
+}
+
 function useEditorStateFull(editor: Editor | null): EditorState {
   const [state, setState] = useState<EditorState>(() => getFullState(editor));
 
@@ -73,7 +87,7 @@ function useEditorStateFull(editor: Editor | null): EditorState {
           if (prev.isEditable === editable) return prev;
           return { ...prev, isEditable: editable };
         }
-        const html = editor.getHTML();
+        const html = readUpdateHTML(editor);
         const json = editor.getJSON();
         const empty = editor.isEmpty;
         const editable = editor.isEditable;

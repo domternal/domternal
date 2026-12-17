@@ -1,6 +1,6 @@
-import { act, createElement, type ReactNode } from 'react';
+import { act, createElement, lazy, startTransition, Suspense, useState, type ReactNode } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { Document, Editor, Extension, Heading, Paragraph, Text, TrailingNode } from '@domternal/core';
 import { Plugin, TextSelection } from '@domternal/pm/state';
 import { DomternalEditor } from './DomternalEditor.js';
@@ -55,6 +55,58 @@ afterEach(async () => {
 });
 
 describe('React transaction callbacks', () => {
+  it('only switches save handlers when a suspended document commits', async () => {
+    const saved: string[] = [];
+    const Gate = lazy(() => new Promise<never>(() => { /* abandoned transition */ }));
+    const view = (id: string): ReactNode => (
+      <Suspense fallback="Loading">
+        <DomternalEditor value={`<p>${id}</p>`} onCreate={onCreate}
+          onChange={value => { if (typeof value === 'string') saved.push(`${id}:${value}`); }} />
+        {id === 'B' ? <Gate /> : <output>{id}</output>}
+      </Suspense>
+    );
+    await update(() => { root.render(view('A')); });
+    await update(() => { startTransition(() => { root.render(view('B')); }); });
+    expect(container.querySelector('output')?.textContent).toBe('A');
+    await update(() => { liveEditor().commands.insertText('!'); });
+    expect(saved).toEqual(['A:<p>!A</p>']);
+    await update(() => { root.render(view('C')); });
+    await update(() => { liveEditor().commands.insertText('?'); });
+    expect(saved).toEqual(['A:<p>!A</p>', 'C:<p>C?</p>']);
+  });
+
+  it('serializes HTML once per edit across state, onChange and the controlled echo', async () => {
+    function Controlled(): ReactNode {
+      const [value, setValue] = useState('<p>A</p>');
+      return <DomternalEditor value={value} onCreate={onCreate} onChange={next => {
+        if (typeof next === 'string') setValue(next);
+      }} />;
+    }
+    await update(() => { root.render(<Controlled />); });
+    const editor = liveEditor();
+    const html = vi.spyOn(editor, 'getHTML');
+    await update(() => { editor.commands.insertText('1'); });
+    await update(() => { editor.commands.insertText('2'); });
+    expect(html).toHaveBeenCalledTimes(2);
+    expect(editor.getText()).toBe('12A');
+  });
+
+  it.each([false, true])('disposes the view if creation throws, immediate=%s', async immediatelyRender => {
+    await expect(update(() => {
+      root.render(<DomternalEditor immediatelyRender={immediatelyRender}
+        onCreate={editor => { onCreate(editor); throw new Error('Creation failed'); }} />);
+    })).rejects.toThrow('Creation failed');
+    expect(liveEditor().view.isDestroyed).toBe(true);
+  });
+
+  it('disposes the view if the host throws during unmount', async () => {
+    await update(() => {
+      root.render(<DomternalEditor onCreate={onCreate} onDestroy={() => { throw new Error('Cleanup failed'); }} />);
+    });
+    await expect(update(() => { root.render(null); })).rejects.toThrow('Cleanup failed');
+    expect(liveEditor().view.isDestroyed).toBe(true);
+  });
+
   it('reports a selection move that a plugin answers with a change to onSelectionChange, then onUpdate', async () => {
     const calls: string[] = [];
     await update(() => {
