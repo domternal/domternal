@@ -1,11 +1,59 @@
-const framework = new URLSearchParams(location.search).get('framework');
+const params = new URLSearchParams(location.search);
+const framework = params.get('framework');
 const saved = document.querySelector('#saved');
 const capture = editor => {
   document.querySelector('#append').onclick = () => editor.commands.focus('end');
+  if (params.has('measure')) {
+    const read = editor.getHTML.bind(editor);
+    let reads = 0;
+    editor.getHTML = () => { reads++; return read(); };
+    document.querySelector('#append').onclick = () => {
+      editor.commands.focus('end');
+      reads = 0;
+      editor.commands.insertText('!');
+      requestAnimationFrame(() => { saved.dataset.reads = String(reads); });
+    };
+  }
 };
 const saveTo = id => ({ editor }) => { saved.textContent = `${id}: ${editor.getText()}`; };
 
-if (new URLSearchParams(location.search).has('recovery')) {
+if (params.has('transition')) {
+  const { createElement: h, lazy, startTransition, Suspense, useState } = await import('react');
+  const { createRoot } = await import('react-dom/client');
+  const { DomternalEditor } = await import('@domternal/react');
+  const ready = document.body.appendChild(document.createElement('button'));
+  ready.textContent = 'Finish loading';
+  ready.disabled = true;
+  const WaitForDocument = lazy(() => new Promise(resolve => {
+    ready.onclick = () => resolve({ default: () => h('output', { id: 'active' }, 'Second') });
+    ready.disabled = false;
+  }));
+  function App() {
+    const [id, open] = useState('First');
+    return h(Suspense, { fallback: 'Loading' },
+      h('button', { onClick: () => startTransition(() => open('Second')) }, 'Open second'),
+      h(DomternalEditor, {
+        value: `<p>${id}</p>`, onCreate: capture,
+        onChange: html => { saved.textContent = `${id}: ${html}`; },
+      }),
+      id === 'Second' ? h(WaitForDocument) : h('output', { id: 'active' }, id),
+    );
+  }
+  createRoot(document.querySelector('switch-app')).render(h(App));
+} else if (params.has('cleanup')) {
+  const { DomternalEditor } = await import('@domternal/vanilla');
+  const host = document.querySelector('switch-app');
+  const fail = () => { throw new Error('Host failed'); };
+  for (const hook of ['onCreate', 'onDestroy']) {
+    try {
+      const wrapper = new DomternalEditor(host, { [hook]: fail });
+      wrapper.destroy();
+    } catch (error) {
+      saved.textContent += `${hook}: ${error.message}, ${host.childElementCount} views. `;
+    }
+  }
+  new DomternalEditor(host, { content: '<p>Recovered</p>', onCreate: capture });
+} else if (params.has('recovery')) {
   const { Bold, CharacterCount } = await import('@domternal/core');
   const limited = [CharacterCount.configure({ limit: 5 })];
   const withBold = [...limited, Bold];
@@ -113,11 +161,13 @@ if (new URLSearchParams(location.search).has('recovery')) {
   }).mount('switch-app');
 } else if (framework === 'angular') {
   await import('@angular/compiler');
+  const { Bold } = await import('@domternal/core');
   const { Component, provideZonelessChangeDetection, signal } = await import('@angular/core');
   const { bootstrapApplication } = await import('@angular/platform-browser');
   const { FormControl, ReactiveFormsModule } = await import('@angular/forms');
   const { DomternalEditorComponent } = await import('@domternal/angular');
   class App {
+    extensions = signal([]);
     format = signal('html');
     control = new FormControl('<p>First</p>', { nonNullable: true });
     created = capture;
@@ -129,12 +179,19 @@ if (new URLSearchParams(location.search).has('recovery')) {
     toggle() {
       this.format.update(current => current === 'html' ? 'json' : 'html');
     }
+    openBold() {
+      this.extensions.set([Bold]);
+      this.control.setValue('<p><strong>Second</strong></p>');
+    }
   }
   Component({
     selector: 'switch-app', standalone: true,
     imports: [ReactiveFormsModule, DomternalEditorComponent],
     template: `<button (click)="toggle()">Format {{format()}}</button>
-      <domternal-editor [formControl]="control" [outputFormat]="format()" (editorCreated)="created($event)" />`,
+      <button (mousedown)="$event.preventDefault()" (click)="openBold()">Open bold</button>
+      <domternal-editor #editor [extensions]="extensions()" [formControl]="control"
+        [outputFormat]="format()" (editorCreated)="created($event)" />
+      <output id="focused">{{editor.isFocused()}}</output>`,
   })(App);
   await bootstrapApplication(App, { providers: [provideZonelessChangeDetection()] });
 } else {

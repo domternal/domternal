@@ -8,6 +8,53 @@ async function append(page: Page, text: string): Promise<void> {
   await page.keyboard.type(text);
 }
 
+test('react: a suspended replacement cannot take over the visible draft save handler', async ({ page }) => {
+  await page.goto(`${fixture}?framework=react&transition`);
+  const load = page.getByRole('button', { name: 'Finish loading' });
+  const active = page.locator('#active');
+  const saved = page.locator('#saved');
+  await page.getByRole('button', { name: 'Open second' }).click();
+  await expect(load).toBeEnabled();
+  await expect(active).toHaveText('First');
+  await append(page, '!');
+  await expect(saved).toHaveText('First: <p>First!</p>');
+  await load.click();
+  await expect(active).toHaveText('Second');
+  await expect(page.locator('.ProseMirror')).toHaveText('Second');
+  await append(page, '?');
+  await expect(saved).toHaveText('Second: <p>Second?</p>');
+});
+
+test('angular: a simultaneous form and extension change preserves formatting and resets focus', async ({ page }) => {
+  await page.goto(`${fixture}?framework=angular`);
+  const focus = page.locator('#focused');
+  await expect(page.locator('.ProseMirror')).toHaveText('First');
+  await append(page, '!');
+  await expect(focus).toHaveText('true');
+  await page.getByRole('button', { name: 'Open bold' }).click();
+  await expect(page.locator('.ProseMirror strong')).toHaveText('Second');
+  await expect(focus).toHaveText('false');
+  await append(page, '?');
+  await expect(page.locator('#saved')).toHaveText('<p><strong>Second?</strong></p>');
+});
+
+test('vanilla: throwing lifecycle hooks release the editor host for a replacement', async ({ page }) => {
+  await page.goto(`${fixture}?framework=vanilla&cleanup`);
+  await expect(page.locator('#saved')).toHaveText('onCreate: Host failed, 0 views. onDestroy: Host failed, 0 views.');
+  await append(page, '!');
+  await expect(page.locator('.ProseMirror')).toHaveText('Recovered!');
+});
+
+for (const framework of ['react', 'vue']) {
+  test(`${framework}: one HTML serialization feeds both state and the save handler`, async ({ page }) => {
+    await page.goto(`${fixture}?framework=${framework}&recovery&measure`);
+    await expect(page.locator('.ProseMirror')).toHaveText('A');
+    await page.getByRole('button', { name: 'Focus end' }).click();
+    await expect(page.locator('#saved')).toHaveText('<p>A!</p>');
+    await expect(page.locator('#saved')).toHaveAttribute('data-reads', '1');
+  });
+}
+
 for (const framework of ['react', 'vue', 'angular', 'vanilla']) {
   test(`${framework}: a rejected write preserves the draft and allows recovery`, async ({ page }) => {
     await page.goto(`${fixture}?framework=${framework}&recovery`);
