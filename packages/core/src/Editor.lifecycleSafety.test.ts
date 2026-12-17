@@ -5,6 +5,25 @@ import { Extension } from './Extension.js';
 import { StarterKit } from './extensions/StarterKit.js';
 
 describe('Editor setup and teardown', () => {
+  it('skips later setup hooks when an extension destroys the editor before mount', () => {
+    const setup = vi.fn();
+    const editor = new Editor({
+      extensions: [
+        StarterKit,
+        Extension.create({
+          name: 'earlyStop',
+          priority: 1000,
+          onBeforeCreate() { if (this.editor instanceof Editor) this.editor.destroy(); },
+        }),
+        Extension.create({ name: 'lateSetup', onBeforeCreate: setup }),
+      ],
+      onMount: setup,
+      onCreate: setup,
+    });
+    expect(editor.isDestroyed).toBe(true);
+    expect(setup).not.toHaveBeenCalled();
+  });
+
   it('exposes commands during mount and skips creation after an early destroy', () => {
     const created = vi.fn();
     const editor = new Editor({

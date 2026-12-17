@@ -975,6 +975,7 @@ export class ExtensionManager {
    */
   callOnBeforeCreate(): void {
     for (const ext of this._extensions) {
+      if (this.isDestroyed) return;
       const hook = (ext as Extension).config.onBeforeCreate;
       if (hook) {
         this.safeCall(() => {
