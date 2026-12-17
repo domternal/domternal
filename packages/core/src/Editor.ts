@@ -3,6 +3,7 @@
  *
  * Manages extensions, schema, commands, and the ProseMirror EditorView/State.
  */
+import { detachAttributes } from './helpers/jsonSnapshot.js';
 import { plainTextLeaf } from './helpers/plainText.js';
 import type { Transaction, PluginKey } from '@domternal/pm/state';
 import { EditorState, Plugin } from '@domternal/pm/state';
@@ -609,10 +610,10 @@ export class Editor extends EventEmitter<EditorEvents> {
   // === Content Methods ===
 
   /**
-   * Gets the document content as JSON
+   * Gets an independent JSON snapshot, including nested node and mark attributes.
    */
   getJSON(): JSONContent {
-    return this.state.doc.toJSON() as JSONContent;
+    return detachAttributes(this.state.doc.toJSON() as JSONContent);
   }
 
   /**
