@@ -30,7 +30,61 @@ function send(from, to) {
   Y.applyUpdate(to.doc, Y.encodeStateAsUpdate(from.doc, Y.encodeStateVector(to.doc)), 'remote');
 }
 
-if (scenario === 'peers') {
+function runLifecycle(action) {
+  const element = document.getElementById('first');
+  let instance;
+  let mounted;
+  let error = null;
+  let destroyCalls = 0;
+  let cleanups = 0;
+  const earlyStop = Extension.create({
+    name: 'earlyStop',
+    priority: 1000,
+    onBeforeCreate() { if (action === 'stopEarly') this.editor.destroy(); },
+  });
+  const observer = Extension.create({
+    name: 'observeCleanup',
+    onBeforeCreate() { if (action === 'stopEarly') mounted = true; },
+    onDestroy() { cleanups++; },
+  });
+  try {
+    instance = new Editor({
+      element,
+      extensions: [StarterKit, earlyStop, observer],
+      preset: 'notion',
+      onMount({ editor }) {
+        instance = editor;
+        if (action === 'failMount') throw new Error('Mount failed');
+        if (action === 'edit') mounted = editor.commands.insertText('Mounted');
+      },
+      onCreate() {
+        if (action === 'failCreate') throw new Error('Create failed');
+      },
+      onDestroy() {
+        destroyCalls++;
+        if (action === 'reenter' && destroyCalls === 1) instance.destroy();
+        if (action === 'failDestroy') throw new Error('Destroy failed');
+      },
+    });
+    if (action === 'reenter' || action === 'failDestroy') instance.destroy();
+    if (action === 'edit') instance.commands.focus('end');
+  } catch (cause) {
+    error = cause.message;
+  }
+  return {
+    error,
+    mounted,
+    destroyCalls,
+    cleanups,
+    destroyed: instance?.isDestroyed,
+    viewDestroyed: instance?.view?.isDestroyed,
+    preset: element.classList.contains('dm-notion-mode'),
+  };
+}
+
+if (scenario === 'lifecycle') {
+  window.__runLifecycle = runLifecycle;
+} else if (scenario === 'peers') {
   const first = peer('first');
   const second = peer('second');
   first.editor.setContent('<p>abc</p>');
@@ -57,7 +111,18 @@ if (scenario === 'peers') {
 } else {
   const extensions = [StarterKit];
   let content = '<p>Keep this draft</p>';
-  if (scenario === 'selection') {
+  if (scenario === 'editing' || scenario === 'graphemes') {
+    extensions.push(Selection);
+    content = scenario === 'editing' ? '<p>abcDEFghi</p>' : '<p>A<strong>c</strong>\u030c🇭🇷👩🏽‍💻B</p>';
+  } else if (scenario === 'over-limit' || scenario === 'over-words' || scenario === 'over-size') {
+    const limits = {
+      'over-limit': { limit: 3 },
+      'over-words': { wordLimit: 1 },
+      'over-size': { mode: 'nodeSize', limit: 7 },
+    };
+    extensions.push(CharacterCount.configure(limits[scenario]));
+    content = '<p>abc def</p>';
+  } else if (scenario === 'selection') {
     extensions.push(Selection);
   } else if (scenario === 'words' || scenario === 'limit') {
     extensions.push(CharacterCount.configure({ wordLimit: scenario === 'limit' ? 1 : 3 }));
