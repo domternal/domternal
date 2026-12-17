@@ -5,7 +5,83 @@ const capture = editor => {
 };
 const saveTo = id => ({ editor }) => { saved.textContent = `${id}: ${editor.getText()}`; };
 
-if (framework === 'react') {
+if (new URLSearchParams(location.search).has('recovery')) {
+  const { Bold, CharacterCount } = await import('@domternal/core');
+  const limited = [CharacterCount.configure({ limit: 5 })];
+  const withBold = [...limited, Bold];
+  const marked = { type: 'doc', content: [
+    { type: 'paragraph', content: [{ type: 'text', text: 'D', marks: [{ type: 'bold' }] }] },
+  ] };
+  const initial = { extensions: limited, content: '<p>A</p>' };
+  const error = document.body.appendChild(document.createElement('output'));
+  error.id = 'errors';
+  const report = () => { error.textContent += '!'; };
+  const save = value => { saved.textContent = value; };
+  const controls = open => {
+    for (const [label, content, extensions] of [
+      ['Over limit', '<p>Too long</p>', limited],
+      ['Recover', '<p>B</p>', limited],
+      ['Load bold', '<p><strong>C</strong></p>', withBold],
+      ['Missing mark', marked, limited],
+      ['Restore mark', marked, withBold],
+      ['Reject bold', '<p>Too long</p>', withBold],
+      ['Remove bold', '<p><strong>C</strong></p>', limited],
+    ]) {
+      const button = document.body.appendChild(document.createElement('button'));
+      button.textContent = label;
+      button.onclick = () => open({ extensions, content });
+    }
+  };
+  if (framework === 'react') {
+    const { createElement: h, useEffect, useState } = await import('react');
+    const { createRoot } = await import('react-dom/client');
+    const { DomternalEditor } = await import('@domternal/react');
+    function App() {
+      const [input, open] = useState(initial);
+      useEffect(() => { controls(open); }, []);
+      return h(DomternalEditor, {
+        extensions: input.extensions, value: input.content, onChange: save, onContentError: report,
+        onCreate: capture,
+      });
+    }
+    createRoot(document.querySelector('switch-app')).render(h(App));
+  } else if (framework === 'vue') {
+    const { createApp, h, shallowRef } = await import('vue');
+    const { DomternalEditor } = await import('@domternal/vue');
+    const input = shallowRef(initial);
+    controls(value => { input.value = value; });
+    createApp({
+      setup: () => () => h(DomternalEditor, {
+        extensions: input.value.extensions, modelValue: input.value.content, onCreate: capture,
+        onContentError: report, 'onUpdate:modelValue': save,
+      }),
+    }).mount('switch-app');
+  } else if (framework === 'angular') {
+    await import('@angular/compiler');
+    const { Component, signal, provideZonelessChangeDetection } = await import('@angular/core');
+    const { bootstrapApplication } = await import('@angular/platform-browser');
+    const { DomternalEditorComponent } = await import('@domternal/angular');
+    class App {
+      input = signal(initial);
+      created = capture;
+      rejected = report;
+      changed = ({ editor }) => save(editor.getHTML());
+      constructor() { controls(value => this.input.set(value)); }
+    }
+    Component({
+      selector: 'switch-app', standalone: true, imports: [DomternalEditorComponent],
+      template: `<domternal-editor [extensions]="input().extensions" [content]="input().content"
+        (editorCreated)="created($event)" (contentError)="rejected()" (contentUpdated)="changed($event)" />`,
+    })(App);
+    await bootstrapApplication(App, { providers: [provideZonelessChangeDetection()] });
+  } else {
+    const { DomternalEditor } = await import('@domternal/vanilla');
+    const wrapper = new DomternalEditor(document.querySelector('switch-app'), {
+      ...initial, onCreate: capture, onContentError: report, onUpdate: ({ editor }) => save(editor.getHTML()),
+    });
+    controls(({ content }) => { error.dataset.accepted = String(wrapper.setContent(content)); });
+  }
+} else if (framework === 'react') {
   const { createElement: h, useState } = await import('react');
   const { createRoot } = await import('react-dom/client');
   const { Domternal } = await import('@domternal/react');

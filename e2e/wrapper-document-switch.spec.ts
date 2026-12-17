@@ -8,6 +8,83 @@ async function append(page: Page, text: string): Promise<void> {
   await page.keyboard.type(text);
 }
 
+for (const framework of ['react', 'vue', 'angular', 'vanilla']) {
+  test(`${framework}: a rejected write preserves the draft and allows recovery`, async ({ page }) => {
+    await page.goto(`${fixture}?framework=${framework}&recovery`);
+    const editor = page.locator('.ProseMirror');
+    const errors = page.locator('#errors');
+    const saved = page.locator('#saved');
+    await expect(editor).toHaveText('A');
+    await append(page, '!');
+    await expect(saved).toHaveText('<p>A!</p>');
+    await page.getByRole('button', { name: 'Over limit' }).click();
+    await expect(errors).toHaveText('!');
+    if (framework === 'vanilla') {
+      await expect(errors).toHaveAttribute('data-accepted', 'false');
+    } else {
+      await expect(editor).toHaveAttribute('contenteditable', 'false');
+      await editor.click();
+      await page.keyboard.type('x');
+    }
+    await expect(editor).toHaveText('A!');
+    await expect(saved).toHaveText('<p>A!</p>');
+    await page.getByRole('button', { name: 'Recover' }).click();
+    await expect(editor).toHaveText('B');
+    await expect(editor).toHaveAttribute('contenteditable', 'true');
+    await append(page, '?');
+    await expect(saved).toHaveText('<p>B?</p>');
+    if (framework === 'vanilla') {
+      await expect(errors).toHaveAttribute('data-accepted', 'true');
+      return;
+    }
+    await page.getByRole('button', { name: 'Load bold' }).click();
+    await expect(editor.locator('strong')).toHaveText('C');
+    await append(page, '!');
+    await page.getByRole('button', { name: 'Remove bold' }).click();
+    await expect(errors).toHaveText('!!');
+    await expect(editor).toHaveText('C!');
+    await expect(editor).toHaveAttribute('contenteditable', 'true');
+    await expect(editor.locator('strong')).toContainText('C');
+  });
+}
+
+for (const framework of ['react', 'vue', 'angular']) {
+  test(`${framework}: restoring the schema retries the pending document`, async ({ page }) => {
+    await page.goto(`${fixture}?framework=${framework}&recovery`);
+    const editor = page.locator('.ProseMirror');
+    await expect(editor).toHaveText('A');
+    await page.getByRole('button', { name: 'Load bold' }).click();
+    await expect(editor.locator('strong')).toHaveText('C');
+    await page.getByRole('button', { name: 'Missing mark' }).click();
+    await expect(editor).toHaveAttribute('contenteditable', 'false');
+    await expect(editor.locator('strong')).toHaveText('C');
+    await page.getByRole('button', { name: 'Restore mark' }).click();
+    await expect(editor.locator('strong')).toHaveText('D');
+    await expect(editor).toHaveAttribute('contenteditable', 'true');
+    await expect(page.locator('#errors')).toHaveText('!');
+    await expect(page.locator('#saved')).toBeEmpty();
+    await append(page, '!');
+    await expect(editor).toHaveText('D!');
+    await expect(page.locator('#saved')).toContainText('D');
+  });
+}
+
+test('vue: returning to a draft with an incompatible schema leaves the original editor usable', async ({ page }) => {
+  await page.goto(`${fixture}?framework=vue&recovery`);
+  const editor = page.locator('.ProseMirror');
+  await expect(editor).toHaveText('A');
+  await page.getByRole('button', { name: 'Load bold' }).click();
+  await expect(editor.locator('strong')).toHaveText('C');
+  await page.getByRole('button', { name: 'Reject bold' }).click();
+  await expect(editor).toHaveAttribute('contenteditable', 'false');
+  await page.getByRole('button', { name: 'Remove bold' }).click();
+  await expect(page.locator('#errors')).toHaveText('!!');
+  await expect(editor).toHaveAttribute('contenteditable', 'true');
+  await append(page, '!');
+  await expect(editor).toHaveText('C!');
+  await expect(page.locator('#saved')).toContainText('!');
+});
+
 for (const framework of ['react', 'vue']) {
   test(`${framework}: the next edit uses both the new document and its save handler`, async ({ page }) => {
     await page.goto(`${fixture}?framework=${framework}`);
