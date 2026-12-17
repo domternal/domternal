@@ -217,6 +217,13 @@ makes `editor.setContent()` and `editor.clearContent()` return false. The lower-
 [transaction contract](https://domternal.dev/v1/guides/editor-api/#transaction-flow)
 when connecting autosave or external state.
 
+When switching documents, use `editor.setContent(next, false)`. Silent writes and
+silent clears reset the built-in undo and redo stacks after acceptance. For a
+switch that should emit an update, pass `{ resetHistory: true }`. For an echo
+of the same document, `{ emitUpdate: false, resetHistory: false }` retains
+local history and avoids replacing identical content. Ordinary edits are
+undoable as before. Collaboration bindings manage their own history.
+
 Use `editor.can().chain()` to check a sequence without dispatching it. Built-in
 content, mark and selection operations such as `selectAll().deleteSelection()` preview
 their changes on a separate transaction. Extension commands receive an undefined

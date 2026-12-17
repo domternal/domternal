@@ -2,7 +2,7 @@
  * Content commands - setContent, clearContent, insertText, insertContent
  */
 import { isPreview } from '../helpers/chainPreview.js';
-import { TextSelection } from '@domternal/pm/state';
+import { TextSelection, type Transaction } from '@domternal/pm/state';
 import { Fragment, Slice, DOMParser as ProseMirrorDOMParser } from '@domternal/pm/model';
 import type { CommandSpec } from '../types/Commands.js';
 import type { Content } from '../types/index.js';
@@ -14,28 +14,28 @@ import { checkedContent } from '../helpers/fillRequiredContent.js';
 /**
  * Options for setContent command
  */
-export interface SetContentOptions {
+export interface SetContentOptions extends ClearContentOptions {
+  /** Parse options for HTML content. */
+  parseOptions?: Record<string, unknown>;
+}
+
+/** Update notification and local undo settings for a full replacement. */
+export interface ClearContentOptions {
   /**
    * Emit update event after setting content
    * @default true
    */
   emitUpdate?: boolean;
 
-  /**
-   * Parse options for HTML content
-   */
-  parseOptions?: Record<string, unknown>;
+  /** Reset local undo and redo. Defaults to true for silent writes. */
+  resetHistory?: boolean;
 }
 
-/**
- * Options for clearContent command
- */
-export interface ClearContentOptions {
-  /**
-   * Emit update event after clearing content
-   * @default true
-   */
-  emitUpdate?: boolean;
+function markReplacement(tr: Transaction, { emitUpdate = true, resetHistory = !emitUpdate }: ClearContentOptions): void {
+  tr.setMeta('domternal:replaceDocument', true);
+  if (resetHistory) tr.setMeta('domternal:resetHistory', true);
+  if (resetHistory || !emitUpdate) tr.setMeta('addToHistory', false);
+  if (!emitUpdate) tr.setMeta('skipUpdate', true);
 }
 
 /**
@@ -64,9 +64,17 @@ export const setContent: CommandSpec<[content: Content, options?: SetContentOpti
       return true;
     }
 
-    // Replace entire document
-    // Use tr.doc for chain compatibility - prior commands may have modified the document
+    // A same-document echo should not remap a live selection or undo steps.
+    if (!emitUpdate && options.resetHistory === false && tr.doc.eq(doc)) {
+      recordContentDiagnostics(tr, 'setContent', report);
+      dispatch?.(tr);
+      return true;
+    }
+
     tr.replaceWith(0, tr.doc.content.size, doc.content);
+    for (const [key, value] of Object.entries(doc.attrs)) {
+      if (value !== tr.doc.attrs[key]) tr.setDocAttribute(key, value);
+    }
 
     // A full-document replace otherwise leaves the selection wherever the
     // mapping strands it: with a document ENDING in an atom (e.g. block
@@ -80,11 +88,7 @@ export const setContent: CommandSpec<[content: Content, options?: SetContentOpti
     const $end = tr.doc.resolve(tr.doc.content.size);
     tr.setSelection(TextSelection.between($end, $end, -1));
 
-    // Mark transaction to potentially skip update event
-    if (!emitUpdate) {
-      tr.setMeta('addToHistory', false);
-      tr.setMeta('skipUpdate', true);
-    }
+    markReplacement(tr, options);
 
     recordContentDiagnostics(tr, 'setContent', report);
     dispatch?.(tr);
@@ -99,7 +103,6 @@ export const setContent: CommandSpec<[content: Content, options?: SetContentOpti
 export const clearContent: CommandSpec<[options?: ClearContentOptions]> =
   (options: ClearContentOptions = {}) =>
   ({ state, tr, dispatch }) => {
-    const { emitUpdate = true } = options;
     const { schema } = state;
 
     // Create empty document
@@ -113,10 +116,7 @@ export const clearContent: CommandSpec<[options?: ClearContentOptions]> =
     // Use tr.doc for chain compatibility - prior commands may have modified the document
     tr.replaceWith(0, tr.doc.content.size, doc.content);
 
-    if (!emitUpdate) {
-      tr.setMeta('addToHistory', false);
-      tr.setMeta('skipUpdate', true);
-    }
+    markReplacement(tr, options);
 
     dispatch?.(tr);
     return true;

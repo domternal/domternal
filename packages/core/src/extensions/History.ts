@@ -8,6 +8,7 @@ import { localizedGroup } from '../messages/presentation.js';
  */
 import { createAccumulatingDispatch } from '../commandPropsBuilder.js';
 import { isPreview, recordHistorySteps } from '../helpers/chainPreview.js';
+import { Plugin } from '@domternal/pm/state';
 import { history, isHistoryTransaction, undo, redo } from '@domternal/pm/history';
 import { Extension } from '../Extension.js';
 import type { CommandSpec } from '../types/Commands.js';
@@ -98,11 +99,22 @@ export const History = Extension.create<HistoryOptions>({
   },
 
   addProseMirrorPlugins() {
-    return [
-      history({
-        depth: this.options.depth,
-        newGroupDelay: this.options.newGroupDelay,
-      }),
-    ];
+    // Keep the upstream key, commands and beforeinput handler. Reinitialize
+    // only this field, and only when a replacement survives all filters.
+    const { spec }: Plugin<unknown> = history(this.options);
+    const field = spec.state;
+    if (!field) throw new Error('History requires a state field');
+    return [new Plugin<unknown>({
+      ...spec,
+      state: {
+        ...field,
+        apply(tr, previous, oldState, next) {
+          if (tr.getMeta('domternal:resetHistory') === true) {
+            return field.init.call(this, { doc: tr.doc }, next);
+          }
+          return field.apply.call(this, tr, previous, oldState, next);
+        },
+      },
+    })];
   },
 });

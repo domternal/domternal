@@ -35,6 +35,8 @@ import {
   blur as blurCommand,
   setContent as setContentCommand,
   clearContent as clearContentCommand,
+  type SetContentOptions,
+  type ClearContentOptions,
 } from './commands/index.js';
 import type {
   EditorOptions,
@@ -692,21 +694,21 @@ export class Editor extends EventEmitter<EditorEvents> {
    * Sets the editor content
    *
    * @param content - JSON or HTML content
-   * @param emitUpdate - Whether to emit update event (default: true)
+   * @param options - Whether to emit an update, or replacement options. Silent writes reset local history by default.
    * @returns true if the editor accepted the replacement
    */
-  setContent(content: Content, emitUpdate = true): boolean {
-    return this.replaceContent(setContentCommand(content, { emitUpdate }));
+  setContent(content: Content, options: boolean | SetContentOptions = true): boolean {
+    return this.replaceContent(setContentCommand(content, typeof options === 'boolean' ? { emitUpdate: options } : options));
   }
 
   /**
    * Clears the editor content
    *
-   * @param emitUpdate - Whether to emit update event (default: true)
+   * @param options - Whether to emit an update, or replacement options. Silent writes reset local history by default.
    * @returns true if content was cleared successfully
    */
-  clearContent(emitUpdate = true): boolean {
-    return this.replaceContent(clearContentCommand({ emitUpdate }));
+  clearContent(options: boolean | ClearContentOptions = true): boolean {
+    return this.replaceContent(clearContentCommand(typeof options === 'boolean' ? { emitUpdate: options } : options));
   }
 
   // === Lifecycle Methods ===
