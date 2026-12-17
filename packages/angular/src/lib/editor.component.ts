@@ -171,6 +171,10 @@ export class DomternalEditorComponent implements ControlValueAccessor, OnDestroy
   private onChange: (value: Content) => void = () => { /* noop until registerOnChange */ };
   private onTouched: () => void = () => { /* noop until registerOnTouched */ };
   private _pendingContent: Content | undefined;
+  // FormControl writes are synchronous, while Angular may still have to bind
+  // new extensions. Retain the source until the next input reconciliation.
+  private readonly _formWrites = signal(0);
+  private _formSource: { value: Content; doc: Editor['state']['doc'] } | undefined;
 
   private ngZone = inject(NgZone);
 
@@ -198,21 +202,30 @@ export class DomternalEditorComponent implements ControlValueAccessor, OnDestroy
 
     // Read the two inputs in one effect so a replacement document never
     // passes through the previous schema. A format change alone is inert.
+    let previousExtensions: AnyExtension[] | undefined;
     effect(() => {
       const content = this.content();
       const extensions = this.extensions();
+      this._formWrites();
+      const form = this._formSource;
+      this._formSource = undefined;
       const changed = content !== this._lastContent;
+      if (!changed && extensions === previousExtensions) return;
       this._lastContent = content;
+      previousExtensions = extensions;
       const editor = this._editor;
       if (!editor || editor.isDestroyed) return;
       untracked(() => {
         const rejected = this._rejected();
         if (changed) {
-          this.writeValue(content);
+          this.applyContent(content);
         } else if (rejected) {
-          this.writeValue(rejected.content);
+          this.applyContent(rejected.content);
         } else if (this._builtExtensions !== extensions) {
-          this.recreateEditor(editor.getJSON(), false);
+          // A mark unknown to the previous schema would be lost in getJSON().
+          // Never replay the form source over a newer local edit.
+          if (form?.doc === editor.state.doc) this.recreateEditor(form.value, true);
+          else this.recreateEditor(editor.getJSON(), false);
         }
       });
     });
@@ -231,6 +244,16 @@ export class DomternalEditorComponent implements ControlValueAccessor, OnDestroy
   // === ControlValueAccessor implementation ===
 
   writeValue(value: Content): void {
+    this._formSource = undefined;
+    this.applyContent(value);
+    const editor = this._editor;
+    if (editor && !editor.isDestroyed && !this._rejected()) {
+      this._formSource = { value, doc: editor.state.doc };
+      this._formWrites.update(count => count + 1);
+    }
+  }
+
+  private applyContent(value: Content): void {
     if (!this._editor || this._editor.isDestroyed) {
       this._pendingContent = value;
       return;
@@ -359,6 +382,7 @@ export class DomternalEditorComponent implements ControlValueAccessor, OnDestroy
     this._htmlContent.set(editor.getHTML());
     this._jsonContent.set(editor.getJSON());
     this._isEmpty.set(editor.isEmpty);
+    this._isFocused.set(editor.isFocused);
 
     // The signals follow every accepted document change, including one an
     // appended transaction made and programmatic writes (writeValue, [content])

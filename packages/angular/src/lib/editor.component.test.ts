@@ -154,6 +154,66 @@ const modelPaths = [
 ];
 
 describe('DomternalEditorComponent content reports', () => {
+  it('parses a form write with the extensions bound during the same change detection cycle', async () => {
+    const fixture = TestBed.createComponent(EditableFormHost);
+    await fixture.whenStable();
+    const host = fixture.componentInstance;
+    host.editorExtensions.set([Bold]);
+    host.control.setValue('<p><strong>A</strong></p>');
+    await fixture.whenStable();
+    expect(host.editor.getHTML()).toBe(host.control.value);
+    expect(host.control.pristine).toBe(true);
+    host.editor.view.dispatch(host.editor.state.tr.insertText('!', 2));
+    expect(host.control.value).toBe('<p><strong>A!</strong></p>');
+  });
+
+  it('preserves local edits made after a form write while waiting for the new extensions', async () => {
+    const fixture = TestBed.createComponent(EditableFormHost);
+    await fixture.whenStable();
+    const host = fixture.componentInstance;
+    host.editorExtensions.set([Bold]);
+    host.control.setValue('<p>A</p>');
+    host.editor.view.dispatch(host.editor.state.tr.insertText('!', 2));
+    await fixture.whenStable();
+    expect(host.editor.getHTML()).toBe('<p>A!</p>');
+  });
+
+  it('does not reapply a past form write on a later extension change', async () => {
+    const fixture = TestBed.createComponent(EditableFormHost);
+    await fixture.whenStable();
+    const host = fixture.componentInstance;
+    host.control.setValue('<p><strong>A</strong></p>');
+    await fixture.whenStable();
+    expect(host.editor.getHTML()).toBe('<p>A</p>');
+    host.editorExtensions.set([Bold]);
+    await fixture.whenStable();
+    expect(host.editor.getHTML()).toBe('<p>A</p>');
+  });
+
+  it('reports an invalid write once even if another form write preceded it in the same tick', async () => {
+    const fixture = TestBed.createComponent(EditableFormHost);
+    await fixture.whenStable();
+    const host = fixture.componentInstance;
+    host.control.setValue('<p>A</p>');
+    host.control.setValue({ type: 'text', text: 'Invalid' });
+    await fixture.whenStable();
+    expect(host.errors).toHaveLength(1);
+    expect(host.editor.isEditable).toBe(false);
+  });
+
+  it('clears the old focus signal when recreating the editor', async () => {
+    const fixture = TestBed.createComponent(EditableFormHost);
+    await fixture.whenStable();
+    const host = fixture.componentInstance;
+    const component = editorComponent(fixture);
+    host.editor.commands.focus('end');
+    expect(component.isFocused()).toBe(true);
+    host.editorExtensions.set([Bold]);
+    await fixture.whenStable();
+    expect(host.editor.isFocused).toBe(false);
+    expect(component.isFocused()).toBe(false);
+  });
+
   it('retries a rejected document when the original extension list returns', async () => {
     const fixture = TestBed.createComponent(DomternalEditorComponent);
     const extensions = [Bold];
