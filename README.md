@@ -63,7 +63,7 @@ For a styled editor, install and import [`@domternal/theme`](packages/theme/READ
 - **Appearance.** Customize light and dark themes with 150+ CSS custom properties. Improve text contrast on supported backgrounds while preserving authored colors in saved content.
 - **TypeScript and testing.** All packages use strict TypeScript. The test suite covers 17,000+ automated test executions across unit tests and browser tests in four demo apps.
 
-JavaScript exports are tree-shakeable, and the optional theme ships as one complete CSS stylesheet. The full `@domternal/core` entry measures **~95 KiB minified and gzipped** (own code), [**~176 KiB minified and gzipped total**](https://domternal.dev/v1/packages/) with runtime dependencies. Wrappers, optional extension packages and theme CSS are separate.
+JavaScript exports are tree-shakeable, and the optional theme ships as one complete CSS stylesheet. The full `@domternal/core` entry measures **~97 KiB minified and gzipped** (own code), [**~178 KiB minified and gzipped total**](https://domternal.dev/v1/packages/) with runtime dependencies. Wrappers, optional extension packages and theme CSS are separate.
 
 ### Localization
 
