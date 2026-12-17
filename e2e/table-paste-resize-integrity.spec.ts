@@ -1,4 +1,4 @@
-import { expect } from '@playwright/test';
+import { expect, type Page } from '@playwright/test';
 import type { Editor } from '@domternal/core';
 import type {} from '@domternal/extension-table';
 import { test } from './fixtures.js';
@@ -7,6 +7,19 @@ import { demoTargets } from './targets.js';
 const root = '.dm-editor .ProseMirror';
 const table = '<table><tr><td data-colwidth="200"><p>A</p></td><td data-colwidth="200"><p>B</p></td></tr>' +
   '<tr><td data-colwidth="200"><p>C</p></td><td data-colwidth="200"><p>D</p></td></tr></table><p>After</p>';
+
+async function beginResize(page: Page): Promise<void> {
+  const cell = page.locator(`${root} td`).first();
+  await cell.click();
+  const box = await cell.boundingBox();
+  if (!box) throw new Error('Missing resize cell');
+  const x = box.x + box.width - 2;
+  const y = box.y + box.height / 2;
+  await page.mouse.move(x, y);
+  await expect(page.locator(`${root}.resize-cursor`)).toBeVisible();
+  await page.mouse.down();
+  await page.mouse.move(x + 25, y);
+}
 
 for (const target of demoTargets) {
   test.describe(`${target.name} table edits`, () => {
@@ -41,19 +54,26 @@ for (const target of demoTargets) {
       await expect(page.locator(`${root} .selectedCell`)).toHaveCount(2);
     });
 
+    test('a resize survives plugin view reconfiguration', async ({ page }) => {
+      await beginResize(page);
+      await page.evaluate(() => {
+        const editor = (window as unknown as Record<string, unknown>)['__DEMO_EDITOR__'] as Editor;
+        editor.view.updateState(editor.state.reconfigure({ plugins: [...editor.state.plugins] }));
+      });
+      await page.mouse.up();
+      await expect(page.locator(root)).not.toHaveClass(/resize-cursor/);
+      const widths = await page.evaluate(() => {
+        const editor = (window as unknown as Record<string, unknown>)['__DEMO_EDITOR__'] as Editor;
+        const row = editor.state.doc.firstChild!.firstChild!;
+        return [row.child(0).attrs['colwidth'], row.child(1).attrs['colwidth']];
+      });
+      expect(widths).toEqual([[225], [175]]);
+    });
+
     test('a removed table cancels a pointer resize and leaves the next table usable', async ({ page }) => {
       const errors: string[] = [];
       page.on('pageerror', error => errors.push(error.message));
-      const cell = page.locator(`${root} td`).first();
-      await cell.click();
-      const box = await cell.boundingBox();
-      if (!box) throw new Error('Missing resize cell');
-      const x = box.x + box.width - 2;
-      const y = box.y + box.height / 2;
-      await page.mouse.move(x, y);
-      await expect(page.locator(`${root}.resize-cursor`)).toBeVisible();
-      await page.mouse.down();
-      await page.mouse.move(x + 25, y);
+      await beginResize(page);
       expect(await page.evaluate(() => {
         const editor = (window as unknown as Record<string, unknown>)['__DEMO_EDITOR__'] as Editor;
         return editor.commands.deleteTable();

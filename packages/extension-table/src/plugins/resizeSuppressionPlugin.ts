@@ -33,8 +33,18 @@ export interface ResizeSuppressionOptions {
 export function createResizeSuppressionPlugin(options: ResizeSuppressionOptions): Plugin {
   const { resizeBehavior, cellMinWidth, defaultCellMinWidth, constrainToContainer } = options;
 
-  return new Plugin({
-    view: view => ({ destroy: () => { stopResize.get(view)?.(); } }),
+  const plugin: Plugin = new Plugin({
+    view: view => ({
+      destroy() {
+        const stop = stopResize.get(view);
+        if (!stop) return;
+        // Reconfiguring the same view also destroys its plugin views. Wait
+        // for teardown to finish before deciding whether the drag is gone.
+        queueMicrotask(() => {
+          if (stopResize.get(view) === stop && (view.isDestroyed || !view.state.plugins.includes(plugin))) stop();
+        });
+      },
+    }),
     props: {
       handleDOMEvents: {
         mousedown: (view, event) => {
@@ -87,6 +97,7 @@ export function createResizeSuppressionPlugin(options: ResizeSuppressionOptions)
       },
     },
   });
+  return plugin;
 }
 
 // ─── Neighbor resize ──────────────────────────────────────────────────────────

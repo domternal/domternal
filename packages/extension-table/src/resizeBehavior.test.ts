@@ -1,4 +1,5 @@
 import { describe, it, expect, afterEach, beforeAll } from 'vitest';
+import { Plugin } from '@domternal/pm/state';
 import { Table } from './Table.js';
 import { TableRow } from './TableRow.js';
 import { TableCell } from './TableCell.js';
@@ -436,6 +437,18 @@ describe('neighbor mode', () => {
     expect(editor.getHTML()).toBe('<p>Keep this</p>');
     expect(editor.commands.redo()).toBe(true);
     expect(editor.state.doc.firstChild?.eq(table)).toBe(true);
+  });
+
+  it('finishes a live resize after a plugin is registered', async () => {
+    editor = new Editor({ extensions: baseExtensions, content: tableHTML([200, 200]) });
+    setActiveHandle(editor, firstCellPos(editor));
+    editor.view.dom.dispatchEvent(new MouseEvent('mousedown', { button: 0, bubbles: true, clientX: 100 }));
+    expect(getResizeState(editor)?.dragging).toBeTruthy();
+    editor.registerPlugin(new Plugin({}));
+    await Promise.resolve();
+    window.dispatchEvent(new MouseEvent('mouseup', { clientX: 125 }));
+    expect(getResizeState(editor)?.dragging).toBeFalsy();
+    expect(getFirstRowColwidths(editor)).toEqual([[225], [175]]);
   });
 
   it('cancels a drag when its neighboring column is removed', () => {
