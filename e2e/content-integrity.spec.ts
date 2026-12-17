@@ -108,8 +108,15 @@ for (const key of ['Enter', 'Shift+Enter']) {
 test('invalid document roots, nested blocks and empty insertions leave the selected text intact', async ({ page }) => {
   await open(page, 'commands');
   await focus(page, 'start');
-  for (let i = 0; i < 4; i++) await page.keyboard.press('Shift+ArrowRight');
-  await expect.poll(() => page.evaluate(() => window.getSelection()?.toString())).toBe('Keep');
+  // A native selection can move ahead of the editor's selectionchange handler.
+  const selectedText = (): Promise<{ dom: string | undefined; model: string }> => page.evaluate(() => {
+    const { doc, selection } = window.__contentIntegrity.editor.state;
+    return { dom: window.getSelection()?.toString(), model: doc.textBetween(selection.from, selection.to) };
+  });
+  for (const prefix of ['K', 'Ke', 'Kee', 'Keep']) {
+    await page.keyboard.press('Shift+ArrowRight');
+    await expect.poll(selectedText).toEqual({ dom: prefix, model: prefix });
+  }
   expect(await page.evaluate(() => {
     const { editor, updates } = window.__contentIntegrity;
     const before = editor.state;
@@ -124,7 +131,7 @@ test('invalid document roots, nested blocks and empty insertions leave the selec
       updates: updates(),
     };
   })).toEqual({ root: false, nested: false, block: false, empty: false, unchanged: true, updates: 0 });
-  expect(await page.evaluate(() => window.getSelection()?.toString())).toBe('Keep');
+  expect(await selectedText()).toEqual({ dom: 'Keep', model: 'Keep' });
   await page.keyboard.type('Save');
   await expect(page.locator('.ProseMirror')).toHaveText('Save this draft');
 });

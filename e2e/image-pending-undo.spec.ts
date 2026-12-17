@@ -14,7 +14,14 @@ for (const target of demoTargets) {
       editor.setContent('<p>Hello</p>', false);
       editor.commands.focus(2);
     });
+    await expect(page.locator('.dm-editor .ProseMirror')).toBeFocused();
     for (let i = 0; i < 3; i++) await page.keyboard.press('Shift+ArrowRight');
+    // Browser selectionchange may reach the editor after the last keyup.
+    await expect.poll(() => page.evaluate(() => {
+      const editor = (window as unknown as Record<string, unknown>)['__DEMO_EDITOR__'] as Editor;
+      const { selection, doc } = editor.state;
+      return doc.textBetween(selection.from, selection.to);
+    })).toBe('ell');
 
     const result = await page.evaluate(async data => {
       const editor = (window as unknown as Record<string, unknown>)['__DEMO_EDITOR__'] as Editor;
