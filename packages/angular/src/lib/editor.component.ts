@@ -206,11 +206,13 @@ export class DomternalEditorComponent implements ControlValueAccessor, OnDestroy
       const editor = this._editor;
       if (!editor || editor.isDestroyed) return;
       untracked(() => {
+        const rejected = this._rejected();
         if (changed) {
           this.writeValue(content);
+        } else if (rejected) {
+          this.writeValue(rejected.content);
         } else if (this._builtExtensions !== extensions) {
-          const rejected = this._rejected();
-          this.recreateEditor(rejected ? rejected.content : editor.getJSON(), !!rejected);
+          this.recreateEditor(editor.getJSON(), false);
         }
       });
     });

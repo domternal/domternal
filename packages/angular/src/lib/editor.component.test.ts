@@ -154,6 +154,29 @@ const modelPaths = [
 ];
 
 describe('DomternalEditorComponent content reports', () => {
+  it('retries a rejected document when the original extension list returns', async () => {
+    const fixture = TestBed.createComponent(DomternalEditorComponent);
+    const extensions = [Bold];
+    const ref = fixture.componentRef;
+    ref.setInput('extensions', extensions);
+    ref.setInput('content', '<p>A</p>');
+    await fixture.whenStable();
+    const editor = fixture.componentInstance.editor;
+    if (!editor) throw new Error('Expected a live editor.');
+    ref.setInput('extensions', []);
+    ref.setInput('content', { type: 'doc', content: [
+      { type: 'paragraph', content: [{ type: 'text', text: 'B', marks: [{ type: 'bold' }] }] },
+    ] });
+    await fixture.whenStable();
+    expect(editor.getText()).toBe('A');
+    expect(editor.isEditable).toBe(false);
+    ref.setInput('extensions', extensions);
+    await fixture.whenStable();
+    expect(fixture.componentInstance.editor).toBe(editor);
+    expect(editor.getHTML()).toBe('<p><strong>B</strong></p>');
+    expect(editor.isEditable).toBe(true);
+  });
+
   it('uses the new schema for simultaneous inputs and retains the draft on incompatible changes', async () => {
     const fixture = TestBed.createComponent(DomternalEditorComponent);
     const component = fixture.componentInstance;
