@@ -53,6 +53,47 @@ afterEach(() => {
 });
 
 describe('Vue transaction callbacks', () => {
+  it('serializes HTML once per edit across the state and v-model', async () => {
+    const value = shallowRef<Content>('<p>A</p>');
+    mount(() => h(DomternalEditor, {
+      modelValue: value.value, onCreate, 'onUpdate:modelValue': (next: Content) => { value.value = next; },
+    }));
+    await nextTick();
+    const editor = liveEditor();
+    const html = vi.spyOn(editor, 'getHTML');
+    editor.commands.insertText('1');
+    await nextTick();
+    editor.commands.insertText('2');
+    await nextTick();
+    expect(html).toHaveBeenCalledTimes(2);
+    expect(value.value).toBe('<p>12A</p>');
+  });
+
+  it('releases the mounted view when an onCreate callback throws', () => {
+    const failure = new Error('Creation failed');
+    const report = vi.fn();
+    app = createApp({
+      setup: () => () => h(DomternalEditor, {
+        onCreate: (editor: Editor) => { onCreate(editor); throw failure; },
+      }),
+    });
+    app.config.errorHandler = report;
+    app.mount(container);
+    expect(report.mock.calls[0]?.[0]).toBe(failure);
+    expect(liveEditor().view.isDestroyed).toBe(true);
+  });
+
+  it('releases the mounted view when an onDestroy callback throws', async () => {
+    mount(() => h(DomternalEditor, {
+      onCreate, onDestroy: () => { throw new Error('Cleanup failed'); },
+    }));
+    await nextTick();
+    const current = app;
+    app = undefined;
+    expect(() => { current?.unmount(); }).toThrow('Cleanup failed');
+    expect(liveEditor().view.isDestroyed).toBe(true);
+  });
+
   it.each([true, false])('restores the draft after a rejected write and schema change, editable=%s', async editable => {
     const initial = '<p><strong>A</strong></p>';
     const strong = shallowRef(true);

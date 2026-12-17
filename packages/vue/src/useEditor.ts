@@ -1,6 +1,7 @@
 import stringify from 'fast-json-stable-stringify';
 import { markRaw, onMounted, onScopeDispose, ref, shallowRef, watch } from 'vue';
 import type { Ref, ShallowRef } from 'vue';
+import { readUpdateHTML } from './useEditorState.js';
 import {
   Editor,
   Document,
@@ -138,7 +139,6 @@ export function useEditorBinding(
   const editor = shallowRef<Editor | null>(null);
   const editorRef = ref<HTMLDivElement>();
   const readContent = (): Content | undefined => options.modelValue !== undefined ? options.modelValue : options.content;
-  let pendingContent: Content | null = null;
   let syncedContent: Content | undefined;
   let emitted: { value: Content; doc: Editor['state']['doc'] } | undefined;
   let builtExtensions: readonly AnyExtension[] = [];
@@ -151,7 +151,7 @@ export function useEditorBinding(
       if (blocked) return;
       options.onUpdate?.({ editor: ed });
       if (!emitModelValue || ed.isDestroyed) return;
-      const value = options.outputFormat === 'json' ? ed.getJSON() : ed.getHTML();
+      const value = options.outputFormat === 'json' ? ed.getJSON() : readUpdateHTML(ed);
       if (options.modelValue !== undefined) emitted = { value, doc: ed.state.doc };
       emitModelValue(value);
     });
@@ -215,15 +215,24 @@ export function useEditorBinding(
     editor.value = ed;
     const reports = constructionReports;
     constructionReports = null;
-    reports.forEach((deliver) => { deliver(); });
-    options.onCreate?.(ed);
+    try {
+      reports.forEach((deliver) => { deliver(); });
+      options.onCreate?.(ed);
+    } catch (error) {
+      editor.value = null;
+      try { ed.destroy(); } catch { /* Preserve the host error. */ }
+      throw error;
+    }
     return ed;
   }
 
   function destroyCurrentEditor(insertClone = true): void {
     const current = editor.value;
-    if (current && !current.isDestroyed) {
-      pendingContent = current.getJSON();
+    if (!current || current.isDestroyed) {
+      editor.value = null;
+      return;
+    }
+    try {
       options.onDestroy?.();
 
       // Clone editor DOM before destroy to prevent content flash during unmount
@@ -240,9 +249,10 @@ export function useEditorBinding(
         }
       }
 
+    } finally {
+      editor.value = null;
       current.destroy();
     }
-    editor.value = null;
   }
 
   if (options.immediatelyRender) {
@@ -261,9 +271,7 @@ export function useEditorBinding(
     }
 
     const element = editorRef.value ?? document.createElement('div');
-    const initialContent = pendingContent ?? readContent() ?? '';
-    pendingContent = null;
-    createEditorInstance(element, initialContent, options.autofocus ?? false);
+    createEditorInstance(element, readContent() ?? '', options.autofocus ?? false);
   });
 
   onScopeDispose(() => {
@@ -321,7 +329,6 @@ export function useEditorBinding(
         }
         const element = ed.view.dom.parentElement ?? document.createElement('div');
         destroyCurrentEditor(false);
-        pendingContent = null;
         createEditorInstance(element, candidate, false);
         return;
       }

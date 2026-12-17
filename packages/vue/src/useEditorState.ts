@@ -41,6 +41,20 @@ export function useEditorState<T>(
 
 // --- Full state mode ---
 
+// The transaction event precedes the model update. Share immutable HTML only
+// while the editor state and translation revision still match.
+const updateHTML = new WeakMap<Editor['state'], { revision: number; html: string }>();
+
+export function readUpdateHTML(editor: Editor): string {
+  const { state } = editor;
+  const { revision } = editor.i18n.getSnapshot();
+  const snapshot = updateHTML.get(state);
+  if (snapshot?.revision === revision) return snapshot.html;
+  const html = editor.getHTML();
+  updateHTML.set(state, { revision, html });
+  return html;
+}
+
 function getFullState(ed: Editor | null): {
   html: string;
   json: JSONContent | null;
@@ -91,7 +105,7 @@ function useEditorStateFull(editor: ShallowRef<Editor | null>): EditorState {
       const onTransaction = ({ transaction, appendedTransactions = [] }: TransactionEventProps): void => {
         isEditable.value = ed.isEditable;
         if (!transaction.docChanged && !appendedTransactions.some(appended => appended.docChanged)) return;
-        htmlContent.value = ed.getHTML();
+        htmlContent.value = readUpdateHTML(ed);
         jsonContent.value = ed.getJSON();
         isEmpty.value = ed.isEmpty;
       };
