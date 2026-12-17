@@ -36,6 +36,28 @@ afterEach(() => {
 });
 
 describe('DomternalEditor transaction callbacks', () => {
+  it('releases the mounted view if the constructor callback throws', () => {
+    expect(() => new DomternalEditor(host, {
+      onCreate: () => { throw new Error('Creation failed'); },
+    })).toThrow('Creation failed');
+    expect(host.children).toHaveLength(0);
+    wrapper = new DomternalEditor(host);
+    expect(host.children).toHaveLength(1);
+  });
+
+  it('runs cleanup exactly once even if the destroy callback throws', () => {
+    let destroyed = 0;
+    wrapper = new DomternalEditor(host, {
+      onDestroy: () => { throw new Error('Cleanup failed'); },
+    });
+    wrapper.addEventListener('destroy', () => { destroyed++; });
+    expect(() => { wrapper?.destroy(); }).toThrow('Cleanup failed');
+    wrapper.destroy();
+    expect(destroyed).toBe(1);
+    expect(wrapper.editor.view.isDestroyed).toBe(true);
+    expect(host.children).toHaveLength(0);
+  });
+
   it('reports a rejected replacement and returns whether the document changed', () => {
     const errors: unknown[] = [];
     const events: unknown[] = [];

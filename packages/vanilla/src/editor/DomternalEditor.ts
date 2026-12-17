@@ -207,12 +207,16 @@ export class DomternalEditor extends EventTarget {
     this.#wireEditorEvents();
     const reports = constructionReports;
     constructionReports = null;
-    reports.forEach((deliver) => { deliver(); });
-
-    this.#onCreate?.(this.editor);
-    this.dispatchEvent(
-      new CustomEvent('create', { detail: { editor: this.editor } }),
-    );
+    try {
+      reports.forEach((deliver) => { deliver(); });
+      this.#onCreate?.(this.editor);
+      this.dispatchEvent(new CustomEvent('create', { detail: { editor: this.editor } }));
+    } catch (error) {
+      // The caller cannot destroy a wrapper that never finished construction.
+      this.#unwireEditorEvents();
+      try { this.editor.destroy(); } catch { /* Preserve the host error. */ }
+      throw error;
+    }
   }
 
   // === Reactive-friendly getters ===
@@ -285,12 +289,11 @@ export class DomternalEditor extends EventTarget {
     if (this.#destroyed) return;
     this.#destroyed = true;
 
-    this.#onDestroy?.();
-    this.dispatchEvent(new CustomEvent('destroy', { detail: null }));
-
-    this.#unwireEditorEvents();
-
-    if (!this.editor.isDestroyed) {
+    try {
+      this.#onDestroy?.();
+    } finally {
+      this.dispatchEvent(new CustomEvent('destroy', { detail: null }));
+      this.#unwireEditorEvents();
       this.editor.destroy();
     }
   }
