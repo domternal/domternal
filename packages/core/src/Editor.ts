@@ -730,8 +730,8 @@ export class Editor extends EventEmitter<EditorEvents> {
     }
 
     // ProseMirror rechecks editable on each transaction
-    // Dispatch empty transaction to trigger re-evaluation
-    this.view.dispatch(this.state.tr);
+    // Open controls must also discard pending edits when the view is locked.
+    this.view.dispatch(this.state.tr.setMeta('domternal:editable', editable));
 
     return this;
   }
