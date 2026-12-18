@@ -4,6 +4,7 @@
  * Manages extensions, schema, commands, and the ProseMirror EditorView/State.
  */
 import { detachAttributes } from './helpers/jsonSnapshot.js';
+import { holdsJSONContent } from './helpers/holdsJSONContent.js';
 import { plainTextLeaf } from './helpers/plainText.js';
 import type { Transaction, PluginKey } from '@domternal/pm/state';
 import { EditorState, Plugin } from '@domternal/pm/state';
@@ -614,6 +615,14 @@ export class Editor extends EventEmitter<EditorEvents> {
    */
   getJSON(): JSONContent {
     return detachAttributes(this.state.doc.toJSON() as JSONContent);
+  }
+
+  /**
+   * Checks a controlled JSON value against the current document before and
+   * after attribute normalization. Does not dispatch or emit diagnostics.
+   */
+  holdsJSONContent(content: Content): boolean {
+    return holdsJSONContent(this.state.doc, content);
   }
 
   /**
