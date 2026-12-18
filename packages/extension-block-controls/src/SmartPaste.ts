@@ -350,17 +350,13 @@ function tryPasteListSliceIntoList(view: EditorView, event: ClipboardEvent, slic
   if (!sliceTop) return false;
   if (!preserveOrderedStart && (slice.content.childCount !== 1 || !LIST_TYPES.has(sliceTop.type.name))) return false;
 
-  // Find nearest list-wrapper ancestor of the caret.
+  // Only a direct child of an item may merge with its list. A paragraph
+  // inside a cell, quote or disclosure must keep its own paste destination.
   const $from = selection.$from;
-  let listDepth = -1;
-  for (let d = $from.depth; d > 0; d--) {
-    if (LIST_TYPES.has($from.node(d).type.name)) { listDepth = d; break; }
-  }
-  if (listDepth === -1) return false;
-
-  // The corresponding listItem (one level inside the list).
-  const listItemDepth = listDepth + 1;
-  if ($from.depth < listItemDepth) return false;
+  const listItemDepth = $from.depth - 1;
+  const listDepth = listItemDepth - 1;
+  if (listDepth < 1 || !LIST_ITEM_TYPES.has($from.node(listItemDepth).type.name)
+    || !LIST_TYPES.has($from.node(listDepth).type.name)) return false;
 
   const tr = state.tr;
   if (!selection.empty) tr.deleteSelection();
@@ -368,7 +364,7 @@ function tryPasteListSliceIntoList(view: EditorView, event: ClipboardEvent, slic
   // Re-resolve after potential range delete. Bail if the list ancestor was
   // lost (selection straddled out), letting the fallback paths run.
   const $pos = tr.selection.$from;
-  if ($pos.depth < listItemDepth) return false;
+  if ($pos.depth !== $from.depth || !LIST_ITEM_TYPES.has($pos.node(listItemDepth).type.name)) return false;
   if (!LIST_TYPES.has($pos.node(listDepth).type.name)) return false;
   const sameWrapper = canMergeListWrappers(sliceTop, $pos.node(listDepth));
 
@@ -385,7 +381,7 @@ function tryPasteListSliceIntoList(view: EditorView, event: ClipboardEvent, slic
   // A heading or code block cannot, and a block nested deeper, such as a
   // blockquote, keeps its own content: the list then lands at the caret.
   const typesAfter = typesAfterUncheckedTail($pos, listItemDepth);
-  if (offset > 0 && offset < parentSize && ($pos.depth !== listItemDepth + 1 || !canSplit(tr.doc, $pos.pos, 2, typesAfter))) {
+  if (offset > 0 && offset < parentSize && !canSplit(tr.doc, $pos.pos, 2, typesAfter)) {
     return false;
   }
 
