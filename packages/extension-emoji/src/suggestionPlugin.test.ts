@@ -3,7 +3,7 @@ import { Document, Text, Paragraph, Editor, HardBreak, Node } from '@domternal/c
 import { TextSelection } from '@domternal/pm/state';
 import { Emoji } from './Emoji.js';
 import { emojiSuggestionPluginKey } from './suggestionPlugin.js';
-import type { SuggestionRenderer } from './suggestionPlugin.js';
+import type { SuggestionProps, SuggestionRenderer } from './suggestionPlugin.js';
 import { emojis as defaultEmojis } from './emojis.js';
 
 // A mention-like inline atom, so the boundary tests need no mention package.
@@ -39,6 +39,26 @@ describe('emojiSuggestionPlugin', () => {
   beforeEach(() => {
     host = document.createElement('div');
     document.body.appendChild(host);
+  });
+
+  it('discards suggestions when locking the editor, including captured commands', () => {
+    const { renderer, onStart, onExit, onKeyDown } = makeRenderer();
+    const extension = Emoji.configure({
+      emojis: defaultEmojis,
+      suggestion: { render: () => renderer },
+    });
+    editor = new Editor({ element: host, extensions: [Document, Text, Paragraph, extension] });
+    editor.view.dispatch(editor.state.tr.insertText(':sm'));
+    expect(onStart).toHaveBeenCalledOnce();
+    const props = onStart.mock.calls[0]![0] as SuggestionProps;
+    editor.view.dom.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', isComposing: true }));
+    expect(onKeyDown).not.toHaveBeenCalled();
+    const doc = editor.state.doc;
+    editor.setEditable(false);
+    expect(onExit).toHaveBeenCalledOnce();
+    editor.setEditable(true);
+    props.command(defaultEmojis[0]!);
+    expect(editor.state.doc).toBe(doc);
   });
 
   afterEach(() => {
