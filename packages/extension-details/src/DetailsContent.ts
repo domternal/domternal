@@ -110,19 +110,12 @@ export const DetailsContent = Node.create<DetailsContentOptions>({
         }
 
         const defaultChildType = detailsContent.node.type.contentMatch.defaultType;
-        const defaultChildNode = defaultChildType?.createAndFill();
-
-        if (!defaultChildNode) {
-          return false;
-        }
-
         const $childPos = state.doc.resolve(detailsContent.pos + 1);
         const lastChildIndex = childCount - 1;
         const lastChildNode = detailsContent.node.child(lastChildIndex);
         const lastChildPos = $childPos.posAtIndex(lastChildIndex, detailsContent.depth);
-        const lastChildNodeIsEmpty = lastChildNode.eq(defaultChildNode);
-
-        if (!lastChildNodeIsEmpty) {
+        // A generated ID or other block attribute does not make the paragraph nonempty.
+        if (lastChildNode.type !== defaultChildType || !lastChildNode.isTextblock || lastChildNode.content.size) {
           return false;
         }
 

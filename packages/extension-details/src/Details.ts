@@ -4,11 +4,13 @@
  * <details> and `<div data-type="details">` for compatibility.
  */
 
-import { Node, findParentNode, findChildren, defaultBlockAt, liftCurrentListItem, isInListItemLabel, localizeMessage, localizedLabel, coreMessages } from '@domternal/core';
+import { Node, findParentNode, findChildren, defaultBlockAt, localizeMessage, localizedLabel, coreMessages } from '@domternal/core';
 import type { CommandSpec, ToolbarItem, FloatingMenuItem } from '@domternal/core';
 import { Plugin, PluginKey, Selection, TextSelection } from '@domternal/pm/state';
 import type { ResolvedPos } from '@domternal/pm/model';
 import type { ViewMutationRecord } from '@domternal/pm/view';
+import { changeDetails } from './helpers/detailsCommands.js';
+import { setDetailsVisible } from './helpers/setDetailsVisible.js';
 import { isNodeVisible } from './helpers/isNodeVisible.js';
 import { findClosestVisibleNode } from './helpers/findClosestVisibleNode.js';
 import { setGapCursor } from './helpers/setGapCursor.js';
@@ -161,23 +163,17 @@ export const Details = Node.create<DetailsOptions>({
       content.id = contentId;
       dom.append(content);
 
-      const toggleDetailsContent = (setToValue?: boolean): void => {
-        const isOpen = dom.classList.contains(options.openClassName);
-        if (setToValue !== undefined && setToValue === isOpen) return;
-
-        dom.classList.toggle(options.openClassName, setToValue);
-        toggle.setAttribute('aria-expanded', String(dom.classList.contains(options.openClassName)));
-        content
-          .querySelector(':scope > div[data-details-content]')
-          ?.dispatchEvent(new Event('toggleDetailsContent'));
-      };
-
       if (node.attrs['open']) {
-        setTimeout(() => { toggleDetailsContent(); });
+        dom.classList.add(options.openClassName);
+        // Child views mount after this constructor. Read the latest state at that point.
+        queueMicrotask(() => {
+          setDetailsVisible(dom, options.openClassName, dom.classList.contains(options.openClassName));
+        });
       }
 
       toggle.addEventListener('click', () => {
-        toggleDetailsContent();
+        const open = !dom.classList.contains(options.openClassName);
+        setDetailsVisible(dom, options.openClassName, open);
 
         // Read-only keeps the visual toggle (open a section to read it) but
         // must not persist the open attribute, which is a document edit.
@@ -195,16 +191,14 @@ export const Details = Node.create<DetailsOptions>({
           if (pos === undefined) return;
 
           const { state, view } = editor;
-          const { from, to } = state.selection;
           const currentNode = state.doc.nodeAt(pos);
 
           if (currentNode?.type !== nodeType) return;
 
           const tr = state.tr.setNodeMarkup(pos, undefined, {
             ...currentNode.attrs,
-            open: !currentNode.attrs['open'],
+            open,
           });
-          tr.setSelection(TextSelection.create(tr.doc, from, to));
           view.dispatch(tr);
           editor.commands['focus']?.();
         }
@@ -228,7 +222,7 @@ export const Details = Node.create<DetailsOptions>({
             return false;
           }
           if (updatedNode.attrs['open'] !== undefined) {
-            toggleDetailsContent(updatedNode.attrs['open'] as boolean);
+            setDetailsVisible(dom, options.openClassName, Boolean(updatedNode.attrs['open']));
           }
           return true;
         },
@@ -280,236 +274,9 @@ export const Details = Node.create<DetailsOptions>({
 
   addCommands() {
     return {
-      setDetails:
-        () =>
-        ({ state, tr, dispatch }) => {
-          const { schema } = state;
-          const { $from, $to } = tr.selection;
-          const range = $from.blockRange($to);
-
-          if (!range) return false;
-
-          const detailsType = schema.nodes['details'];
-          const summaryType = schema.nodes['detailsSummary'];
-          const contentType = schema.nodes['detailsContent'];
-          if (!detailsType || !summaryType || !contentType) return false;
-
-          // Check if already inside a details node
-          for (let d = $from.depth; d > 0; d--) {
-            if ($from.node(d).type === detailsType) return false;
-          }
-
-          if (!dispatch) return true;
-
-          // Collect selected blocks
-          const selectedContent = [];
-          for (let i = range.startIndex; i < range.endIndex; i++) {
-            selectedContent.push(range.parent.child(i));
-          }
-          if (selectedContent.length === 0) return false;
-
-          const summary = summaryType.create(null);
-          const content = contentType.create(null, selectedContent);
-          const details = detailsType.create(null, [summary, content]);
-
-          tr.replaceWith(range.start, range.end, details);
-          // Place cursor in the summary (range.start + 1 = inside details, + 1 = inside summary)
-          tr.setSelection(TextSelection.create(tr.doc, range.start + 2));
-          dispatch(tr.scrollIntoView());
-          return true;
-        },
-
-      unsetDetails:
-        () =>
-        ({ state, tr, dispatch }) => {
-          const { schema } = state;
-          const detailsType = schema.nodes['details'];
-          if (!detailsType) return false;
-
-          const details = findParentNode(
-            (node) => node.type === detailsType,
-          )(tr.selection);
-
-          if (!details) return false;
-          if (!dispatch) return true;
-
-          const summaries = findChildren(
-            details.node,
-            (node) => node.type === schema.nodes['detailsSummary'],
-          );
-          const contents = findChildren(
-            details.node,
-            (node) => node.type === schema.nodes['detailsContent'],
-          );
-
-          if (!summaries.length || !contents.length) return false;
-
-          const detailsSummary = summaries[0];
-          const detailsContent = contents[0];
-          if (!detailsSummary || !detailsContent) return false;
-          const from = details.pos;
-          const $from = tr.doc.resolve(from);
-          const to = from + details.node.nodeSize;
-
-          // Convert summary content to a paragraph (or default block type)
-          const defaultType = $from.parent.type.contentMatch.defaultType;
-          const blocks = [];
-
-          if (defaultType && detailsSummary.node.content.size > 0) {
-            blocks.push(defaultType.create(null, detailsSummary.node.content));
-          }
-
-          // Extract all content blocks
-          detailsContent.node.forEach((child) => blocks.push(child));
-
-          tr.replaceWith(from, to, blocks);
-          tr.setSelection(TextSelection.create(tr.doc, from + 1));
-          dispatch(tr.scrollIntoView());
-          return true;
-        },
-
-      toggleDetails:
-        () =>
-        ({ state, tr, dispatch }) => {
-          const { schema } = state;
-          const detailsType = schema.nodes['details'];
-          const summaryType = schema.nodes['detailsSummary'];
-          const contentType = schema.nodes['detailsContent'];
-          if (!detailsType || !summaryType || !contentType) return false;
-
-          /** Wrap blocks in $from.blockRange($to) with a details node. Returns start pos or -1. */
-          const wrapInDetails = (
-            t: typeof tr,
-            $from: ReturnType<typeof tr.doc.resolve>,
-            $to: ReturnType<typeof tr.doc.resolve>,
-          ): number => {
-            const range = $from.blockRange($to);
-            if (!range) return -1;
-            for (let d = $from.depth; d > 0; d--) {
-              if ($from.node(d).type === detailsType) return -1;
-            }
-            const blocks = [];
-            for (let i = range.startIndex; i < range.endIndex; i++) {
-              blocks.push(range.parent.child(i));
-            }
-            if (blocks.length === 0) return -1;
-            const summary = summaryType.create(null);
-            const content = contentType.create(null, blocks);
-            t.replaceWith(range.start, range.end, detailsType.create(null, [summary, content]));
-            return range.start;
-          };
-
-          /** Unwrap a details node found by findParentNode. Returns start pos or -1. */
-          const unwrapDetails = (
-            t: typeof tr,
-            details: { pos: number; node: typeof tr.doc },
-          ): number => {
-            const sums = findChildren(details.node, (n) => n.type === summaryType);
-            const conts = findChildren(details.node, (n) => n.type === contentType);
-            if (!sums.length || !conts.length) return -1;
-            const detailsSummary = sums[0];
-            const detailsContent = conts[0];
-            if (!detailsSummary || !detailsContent) return -1;
-            const from = details.pos;
-            const $f = t.doc.resolve(from);
-            const to = from + details.node.nodeSize;
-            const defaultType = $f.parent.type.contentMatch.defaultType;
-            const result = [];
-            if (defaultType && detailsSummary.node.content.size > 0) {
-              result.push(defaultType.create(null, detailsSummary.node.content));
-            }
-            detailsContent.node.forEach((child) => result.push(child));
-            t.replaceWith(from, to, result);
-            return from;
-          };
-
-          const { ranges } = tr.selection;
-
-          // ── Single range (normal TextSelection) ──
-          if (ranges.length <= 1) {
-            const { $from } = tr.selection;
-            for (let d = $from.depth; d > 0; d--) {
-              if ($from.node(d).type === detailsType) {
-                if (!dispatch) return true;
-                const details = findParentNode((n) => n.type === detailsType)(tr.selection);
-                if (!details) return false;
-                const pos = unwrapDetails(tr, details);
-                if (pos < 0) return false;
-                tr.setSelection(TextSelection.create(tr.doc, pos + 1));
-                dispatch(tr.scrollIntoView());
-                return true;
-              }
-            }
-            // Notion-style PROACTIVE lift: when the cursor sits in the
-            // LABEL paragraph of a list/task item, `wrapInDetails`'s
-            // raw `tr.replaceWith` lets PM auto-fit details *inside*
-            // the list item (producing an empty label + nested details
-            // - schema-valid but visually wrong). Lift the item out
-            // first so the wrap happens at top level.
-            //
-            // The lift itself only runs during dispatch (it mutates tr);
-            // dry-run (`!dispatch`) follows the ProseMirror command
-            // convention and reports `true` based on cursor position alone.
-            // If a consumer needs strict can-it-actually-succeed semantics,
-            // they should probe with the full chain.
-            const cursorInListItemLabel =
-              tr.selection.empty && isInListItemLabel(tr.selection.$from);
-
-            if (!dispatch) return true;
-            if (cursorInListItemLabel) {
-              const liftOk = liftCurrentListItem(state, tr);
-              if (!liftOk) return false;
-            }
-            const pos = wrapInDetails(tr, tr.selection.$from, tr.selection.$to);
-            if (pos < 0) return false;
-            // pos + 1 = inside details, + 1 = inside summary
-            tr.setSelection(TextSelection.create(tr.doc, pos + 2));
-            dispatch(tr.scrollIntoView());
-            return true;
-          }
-
-          // ── Multi range (CellSelection) ──
-          // CellSelection range.$from is at the cell content start (before children),
-          // NOT inside a details node. Check the cell's first child instead.
-          const cellHasDetails = (doc: typeof state.doc, from: number): boolean => {
-            const $f = doc.resolve(from);
-            const cell = $f.parent;
-            return cell.childCount === 1 && cell.firstChild?.type === detailsType;
-          };
-
-          // Snapshot positions and sort descending to process bottom-first
-          const cells = ranges
-            .map((r) => ({ from: r.$from.pos, to: r.$to.pos }))
-            .sort((a, b) => b.from - a.from);
-
-          // Coordinates already include any earlier commands in this chain.
-          const allInDetails = cells.every((c) => cellHasDetails(tr.doc, c.from));
-          const firstStep = tr.steps.length;
-
-          if (!dispatch) return true;
-
-          for (const cell of cells) {
-            const mapping = tr.mapping.slice(firstStep);
-            const from = mapping.map(cell.from);
-            const to = mapping.map(cell.to);
-
-            if (allInDetails) {
-              // The details node is the first (only) child of the cell, right at `from`
-              const detailsNode = tr.doc.nodeAt(from);
-              if (detailsNode?.type === detailsType) {
-                unwrapDetails(tr, { pos: from, node: detailsNode });
-              }
-            } else {
-              if (cellHasDetails(tr.doc, from)) continue;
-              const $f = tr.doc.resolve(from);
-              const $to2 = tr.doc.resolve(to);
-              wrapInDetails(tr, $f, $to2);
-            }
-          }
-
-          dispatch(tr.scrollIntoView());
-          return true;
-        },
+      setDetails: () => changeDetails('set'),
+      unsetDetails: () => changeDetails('unset'),
+      toggleDetails: () => changeDetails('toggle'),
 
       openDetails: () => ({ commands }) => commands.setDetailsOpen(true),
       closeDetails: () => ({ commands }) => commands.setDetailsOpen(false),
@@ -590,11 +357,7 @@ export const Details = Node.create<DetailsOptions>({
           const detailsDom = view.nodeDOM(detailsPos);
 
           if (detailsDom instanceof HTMLElement) {
-            detailsDom.classList.add(this.options.openClassName);
-            const contentEl = detailsDom.querySelector('[data-details-content]');
-            if (contentEl) {
-              contentEl.dispatchEvent(new Event('toggleDetailsContent'));
-            }
+            setDetailsVisible(detailsDom, this.options.openClassName, true);
           }
 
           if (this.options.persist) {
