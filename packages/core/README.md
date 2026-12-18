@@ -236,6 +236,11 @@ edit or another history action returns `false` without applying its changes.
 
 ### Character and word limits
 
+Character limits default to UTF-16 code units. Use
+`CharacterCount.configure({ mode: 'grapheme', limit: 280 })` to count combined
+characters and emoji sequences as one character each. Environments without
+`Intl.Segmenter` count Unicode code points instead.
+
 `CharacterCount` counts words across paragraphs and hard breaks. Plain text from
 `getText()` and `generateText()` preserves hard breaks as newlines. If an initial
 or shared document exceeds a limit, users can shorten it in stages. The editor

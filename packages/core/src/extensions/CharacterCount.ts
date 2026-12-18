@@ -5,6 +5,7 @@
  * Access counts via editor.storage.characterCount.characters() and .words()
  */
 import { isHistoryTransaction } from '@domternal/pm/history';
+import { graphemes } from '../helpers/graphemes.js';
 import { plainTextLeaf } from '../helpers/plainText.js';
 import type { Node as PMNode } from '@domternal/pm/model';
 import { Plugin, PluginKey, type Transaction } from '@domternal/pm/state';
@@ -25,11 +26,12 @@ export interface CharacterCountOptions {
 
   /**
    * How to count characters:
-   * - 'textSize': Count text characters only
+   * - 'textSize': Count UTF-16 code units in text (default)
+   * - 'grapheme': Count grapheme clusters, falling back to Unicode code points
    * - 'nodeSize': Count ProseMirror node size (includes structural characters)
    * @default 'textSize'
    */
-  mode: 'textSize' | 'nodeSize';
+  mode: 'textSize' | 'nodeSize' | 'grapheme';
 }
 
 export interface CharacterCountStorage {
@@ -71,7 +73,35 @@ export interface CharacterCountStorage {
 
 export const characterCountPluginKey = new PluginKey('characterCount');
 
+// ProseMirror shares unchanged subtrees. Only segment edited text blocks again.
+const counts = new WeakMap<PMNode, number>();
+
+function countGraphemes(node: PMNode): number {
+  const cached = counts.get(node);
+  if (cached !== undefined) return cached;
+  let count = 0;
+  if (node.isTextblock) {
+    // Marks do not interrupt a cluster. Inline atoms separate text runs.
+    let text = '';
+    const flush = (): void => {
+      if (!text) return;
+      for (const _part of graphemes?.segment(text) ?? text) count++;
+      text = '';
+    };
+    node.forEach(child => {
+      if (child.text) text += child.text;
+      else flush();
+    });
+    flush();
+  } else {
+    node.forEach(child => { count += countGraphemes(child); });
+  }
+  counts.set(node, count);
+  return count;
+}
+
 function characters(doc: PMNode, mode: CharacterCountOptions['mode']): number {
+  if (mode === 'grapheme') return countGraphemes(doc);
   return mode === 'nodeSize' ? doc.nodeSize : doc.textContent.length;
 }
 

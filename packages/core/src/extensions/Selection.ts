@@ -30,6 +30,7 @@
  * editor.commands.setSelection(5, 10);
  * ```
  */
+import { graphemes } from '../helpers/graphemes.js';
 import { isPreview } from '../helpers/chainPreview.js';
 import { plainTextLeaf } from '../helpers/plainText.js';
 import { Extension } from '../Extension.js';
@@ -75,10 +76,6 @@ export interface SelectionStorage {
    */
   getCursor: () => number | null;
 }
-
-const graphemes = typeof Intl.Segmenter === 'function'
-  ? new Intl.Segmenter(undefined, { granularity: 'grapheme' })
-  : null;
 
 /** Find the next text boundary without treating a mark change as a character boundary. */
 function adjacentPosition(edge: ResolvedPos, direction: -1 | 1): number {

@@ -13,6 +13,7 @@ import { Text } from '../nodes/Text.js';
 import { Paragraph } from '../nodes/Paragraph.js';
 import { HardBreak } from '../nodes/HardBreak.js';
 import { generateText } from '../helpers/ssr.js';
+import { Bold } from '../marks/Bold.js';
 import { Editor } from '../Editor.js';
 
 // Create a simple schema for testing
@@ -38,6 +39,25 @@ function createState(text: string): EditorState {
 }
 
 describe('CharacterCount', () => {
+  it('counts graphemes across marks but never across separate blocks or hard breaks', () => {
+    const editor = new Editor({
+      extensions: [Document, Paragraph, Text, Bold, HardBreak, CharacterCount.configure({ mode: 'grapheme', limit: 6 })],
+      content: '<p>👩‍💻🇭🇷<strong>e</strong>\u0301</p><p>\u0301x<br>\u0301</p>',
+    });
+    try {
+      const storage = editor.storage['characterCount'] as CharacterCountStorage;
+      expect(storage.characters()).toBe(6);
+      expect(storage.remaining()).toBe(0);
+      const before = editor.state.doc;
+      editor.view.dispatch(editor.state.tr.insertText('z'));
+      expect(editor.state.doc).toBe(before);
+      expect(editor.setContent('<p>🇭🇷</p>')).toBe(true);
+      expect(storage.remaining()).toBe(5);
+    } finally {
+      editor.destroy();
+    }
+  });
+
   describe('extension creation', () => {
     it('creates extension with default options', () => {
       const ext = CharacterCount;
