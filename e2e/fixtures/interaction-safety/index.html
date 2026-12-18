@@ -1,0 +1,18 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <title>Editor interaction safety</title>
+    <style>
+      .ProseMirror { white-space: pre-wrap; min-height: 100px; }
+      table { border-collapse: collapse; table-layout: fixed; }
+      td { border: 1px solid; padding: 8px; }
+      .dm-image-resizable { position: relative; display: inline-block; }
+      .dm-image-handle-se { position: absolute; bottom: 0; right: 0; width: 10px; height: 10px; }
+    </style>
+  </head>
+  <body style="cursor: pointer; user-select: text;">
+    <section class="dm-editor" id="editor"></section>
+    <script type="module" src="./entry.mjs"></script>
+  </body>
+</html>
