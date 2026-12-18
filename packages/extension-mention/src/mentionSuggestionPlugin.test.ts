@@ -46,6 +46,25 @@ describe('mentionSuggestionPlugin', () => {
     document.body.appendChild(host);
   });
 
+  it('discards suggestions when locking the editor, including captured commands', () => {
+    const { renderer, onStart, onExit, onKeyDown } = makeRenderer();
+    const extension = Mention.configure({
+      suggestion: { char: '@', name: 'user', items: () => mockItems, render: () => renderer },
+    });
+    editor = new Editor({ element: host, extensions: [Document, Text, Paragraph, extension] });
+    editor.view.dispatch(editor.state.tr.insertText('@a'));
+    expect(onStart).toHaveBeenCalledOnce();
+    const props = onStart.mock.calls[0]![0] as MentionSuggestionProps;
+    editor.view.dom.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', isComposing: true }));
+    expect(onKeyDown).not.toHaveBeenCalled();
+    const doc = editor.state.doc;
+    editor.setEditable(false);
+    expect(onExit).toHaveBeenCalledOnce();
+    editor.setEditable(true);
+    props.command(mockItems[0]!);
+    expect(editor.state.doc).toBe(doc);
+  });
+
   afterEach(() => {
     if (editor && !editor.isDestroyed) editor.destroy();
     host.remove();

@@ -264,7 +264,8 @@ export function createMentionSuggestionPlugin(
         newState: EditorState,
       ): SuggestionState {
         // Dismiss via Escape key (or programmatic dismiss)
-        if (tr.getMeta(key) === 'dismiss') {
+        if (tr.getMeta(key) === 'dismiss' || tr.getMeta('domternal:editable') === false
+          || tr.getMeta('domternal:replaceDocument') === true) {
           return { ...INITIAL_STATE };
         }
 
@@ -314,7 +315,7 @@ export function createMentionSuggestionPlugin(
           const pluginState = key.getState(view.state);
           if (!pluginState) return;
 
-          if (pluginState.active && pluginState.range) {
+          if (view.editable && pluginState.active && pluginState.range) {
             // Check shouldShow - if it returns false, treat as inactive
             if (shouldShow && !shouldShow({ state: view.state, view })) {
               cleanup();
@@ -329,7 +330,7 @@ export function createMentionSuggestionPlugin(
             // Command reads current plugin state when invoked, not stale closure
             const command = (item: MentionItem): void => {
               const currentState = key.getState(view.state);
-              if (!currentState?.range || !nodeType) return;
+              if (view.isDestroyed || !view.editable || !currentState?.range || !nodeType) return;
 
               const { tr } = view.state;
               const node = nodeType.create({
@@ -421,7 +422,7 @@ export function createMentionSuggestionPlugin(
           // fires the Enter that commits a conversion after compositionend, so
           // isComposing is false there and only keyCode 229 marks it.
           // eslint-disable-next-line @typescript-eslint/no-deprecated
-          if (event.isComposing || event.keyCode === 229 || view.composing) return false;
+          if (!view.editable || event.isComposing || event.keyCode === 229 || view.composing) return false;
           const state = key.getState(view.state);
           if (!state?.active) return false;
 
