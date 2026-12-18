@@ -1,4 +1,3 @@
-import stringify from 'fast-json-stable-stringify';
 import type { ElementRef, OnDestroy } from '@angular/core';
 import {
   Component,
@@ -45,23 +44,19 @@ import type {
 
 export const DEFAULT_EXTENSIONS: AnyExtension[] = [Document, Paragraph, Text, BaseKeymap, History];
 
-/**
- * Whether the editor already holds `content`, compared as JSON. Loading
- * replaces an unknown list marker with the default marker and a heading level
- * the configuration lacks with the nearest configured level, so `content`
- * also counts as held once the same replacement makes it equal: a new but
- * equal value that still carries one must not replace the document and move
- * the selection. The plain comparison comes first, because the document
- * itself can hold such a value (a bound collaborative document before
- * normalizeContentAttributes runs), and its own JSON echoed back must not
- * replace it.
- */
-function holdsJSONContent(editor: Editor, content: Content): boolean {
-  const current = stringify(editor.getJSON());
-  if (stringify(content) === current) return true;
-  if (content === null || typeof content !== 'object') return false;
+function holdsJSONContent(editor: Editor & { holdsJSONContent?(value: Content): boolean }, content: Content): boolean {
+  if (typeof editor.holdsJSONContent === 'function') return editor.holdsJSONContent(content);
+  // Compatibility with earlier supported 1.8.x peers without this method.
+  if (!content || typeof content !== 'object' || Array.isArray(content)) return false;
+  const sorted = (value: Content): string => JSON.stringify(value, (_key, item: unknown) => {
+    if (!item || typeof item !== 'object' || Array.isArray(item)) return item;
+    const record = item as Record<string, unknown>;
+    return Object.fromEntries(Object.keys(record).sort().map(key => [key, record[key]]));
+  });
+  const current = sorted(editor.getJSON());
+  if (sorted(content) === current) return true;
   const loaded = normalizeContent(content, editor.schema);
-  return loaded !== content && stringify(loaded) === current;
+  return loaded !== content && sorted(loaded) === current;
 }
 
 @Component({

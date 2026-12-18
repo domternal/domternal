@@ -142,9 +142,9 @@ describe('React content reports', () => {
     expect(received).toEqual([{ rejected: content, isError: true, empty: true, created: 0 }]);
   });
 
-  it.each(['value', 'content'] as const)(
-    'keeps the document and selection when an equal JSON %s with an unknown marker is passed again',
-    async (prop) => {
+  it.each([['value', false], ['content', false], ['value', true]] as const)(
+    'keeps the document and selection for an equal JSON %s with an unknown marker, legacy peer=%s',
+    async (prop, legacy) => {
       const stored = storedDocument();
       const reports: string[] = [];
       const changes: unknown[] = [];
@@ -156,6 +156,7 @@ describe('React content reports', () => {
 
       await update(() => { root.render(render(structuredClone(stored))); });
       const editor = liveEditor();
+      if (legacy) Object.defineProperty(editor, 'holdsJSONContent', { value: undefined });
       await update(() => { editor.view.dispatch(editor.state.tr.setSelection(TextSelection.create(editor.state.doc, 3))); });
       const doc = editor.state.doc;
       const selection = editor.state.selection;

@@ -308,11 +308,12 @@ describe('DomternalEditorComponent content reports', () => {
     expect(fixture.componentInstance.errors).toEqual([{ rejected: content, isError: true, empty: true, created: 0 }]);
   });
 
-  it.each(modelPaths)('keeps the document and selection when $path passes an equal JSON value with an unknown marker again', async ({ host: type, send }) => {
+  it.each([...modelPaths, { ...modelPaths[1]!, path: 'legacy writeValue' }])('keeps the document and selection when $path passes an equal JSON value with an unknown marker again', async ({ host: type, send, path }) => {
     const fixture = TestBed.createComponent<Recorder>(type);
     await fixture.whenStable();
     const host = fixture.componentInstance;
     const editor = host.editor;
+    if (path === 'legacy writeValue') Object.defineProperty(editor, 'holdsJSONContent', { value: undefined });
     const doc = editor.state.doc;
     const selection = editor.state.selection;
     // Replacing the document would move the selection to its end.

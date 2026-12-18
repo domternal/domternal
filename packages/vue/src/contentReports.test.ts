@@ -109,7 +109,7 @@ describe('Vue content reports', () => {
     expect(received).toEqual([{ rejected: content, isError: true, empty: true, created: 0 }]);
   });
 
-  it('keeps the document and selection when an equal v-model JSON value with an unknown marker is passed again', async () => {
+  it.each([false, true])('keeps an equal v-model JSON value with an unknown marker, legacy peer=%s', async legacy => {
     const stored = storedDocument();
     const model = shallowRef<Content>(structuredClone(stored));
     const reports: string[] = [];
@@ -120,6 +120,7 @@ describe('Vue content reports', () => {
       onContentDiagnostic: ({ source }: { source: string }) => { reports.push(source); },
     }));
     await nextTick();
+    if (legacy) Object.defineProperty(liveEditor(), 'holdsJSONContent', { value: undefined });
     await expectEqualValueKeepsDocument((value) => { model.value = value; }, reports, changes);
   });
 
