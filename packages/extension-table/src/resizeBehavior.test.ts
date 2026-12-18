@@ -226,6 +226,58 @@ describe('dm-mouse-drag class', () => {
   });
 });
 
+describe.each([
+  ['neighbor', 0], ['neighbor', 1], ['independent', 0], ['redistribute', 0],
+] as const)('resize lifecycle in %s mode on column %i', (resizeBehavior, col) => {
+  let editor: Editor;
+
+  function drag(): void {
+    editor = new Editor({
+      extensions: [Document, Text, Paragraph, History, Table.configure({ resizeBehavior, constrainToContainer: false }),
+        TableRow, TableCell, TableHeader],
+      content: tableHTML([200, 200]),
+    });
+    const table = editor.state.doc.firstChild!;
+    editor.setContent('<p>After</p>', false);
+    editor.view.dispatch(editor.state.tr.insert(0, table));
+    setActiveHandle(editor, 1 + TableMap.get(table).map[col]!);
+    editor.view.dom.dispatchEvent(new MouseEvent('mousedown', { button: 0, bubbles: true, clientX: 100 }));
+    expect(getResizeState(editor)?.dragging).toBeTruthy();
+    window.dispatchEvent(new MouseEvent('mousemove', { buttons: 1, clientX: 120 }));
+  }
+
+  afterEach(() => { editor.destroy(); });
+
+  it('ends a drag when Undo removes the table', () => {
+    drag();
+    expect(editor.commands.undo()).toBe(true);
+    window.dispatchEvent(new MouseEvent('mouseup', { clientX: 150 }));
+    expect(getResizeState(editor)?.dragging).toBeFalsy();
+    expect(editor.getHTML()).toBe('<p>After</p>');
+  });
+
+  it.each(['lock', 'blur'])('restores the preview on %s', reason => {
+    drag();
+    if (reason === 'lock') {
+      editor.setEditable(false);
+      editor.setEditable(true);
+    } else window.dispatchEvent(new Event('blur'));
+    expect(getResizeState(editor)?.dragging).toBeFalsy();
+    window.dispatchEvent(new MouseEvent('mouseup', { clientX: 150 }));
+    expect(getResizeState(editor)?.dragging).toBeFalsy();
+    expect(getFirstRowColwidths(editor)).toEqual([[200], [200]]);
+    expect(Array.from(editor.view.dom.querySelectorAll('col'), item => item.style.width)).toEqual(['200px', '200px']);
+  });
+
+  it('commits a drag and removes the handle outside the editor', () => {
+    drag();
+    window.dispatchEvent(new MouseEvent('mouseup', { clientX: 150 }));
+    expect(getResizeState(editor)?.activeHandle).toBe(-1);
+    expect(getFirstRowColwidths(editor)[col]).toEqual([250]);
+    expect(getFirstRowColwidths(editor)[1 - col]).toEqual([resizeBehavior === 'neighbor' && col === 0 ? 150 : 200]);
+  });
+});
+
 // ─── Redistribute mode ───────────────────────────────────────────────────────
 
 describe('redistribute mode', () => {
@@ -253,7 +305,19 @@ describe('redistribute mode', () => {
     expect(getFirstRowColwidths(editor)).toEqual([null, null, null]);
   });
 
-  it('passes through to columnResizing plugin (returns false)', () => {
+  it('measures a flexible column and leaves the other flexible columns unset', () => {
+    editor = new Editor({ extensions: extensionsWithBehavior('redistribute'), content: tableHTML() });
+    const column = editor.view.dom.querySelector('col')!;
+    Object.defineProperty(column, 'getBoundingClientRect', { value: () => ({ width: 175 }) });
+    setActiveHandle(editor, firstCellPos(editor));
+    editor.view.dom.dispatchEvent(new MouseEvent('mousedown', { button: 0, bubbles: true, clientX: 100 }));
+    window.dispatchEvent(new MouseEvent('mousemove', { buttons: 1, clientX: 120 }));
+    expect(column.style.width).toBe('195px');
+    window.dispatchEvent(new MouseEvent('mouseup', { clientX: 120 }));
+    expect(getFirstRowColwidths(editor)).toEqual([[195], null, null]);
+  });
+
+  it('owns the active drag and prevents native text selection', () => {
     editor = new Editor({
       extensions: extensionsWithBehavior('redistribute'),
       content: tableHTML([200, 200, 200]),
@@ -261,14 +325,10 @@ describe('redistribute mode', () => {
     const cellPos = firstCellPos(editor);
     setActiveHandle(editor, cellPos);
 
-    // Mousedown should not set dragging on our behalf (columnResizing handles it)
-    const event = new MouseEvent('mousedown', { button: 0, bubbles: true, clientX: 100 });
+    const event = new MouseEvent('mousedown', { button: 0, bubbles: true, cancelable: true, clientX: 100 });
     editor.view.dom.dispatchEvent(event);
-
-    // columnResizing's handleMouseDown may or may not set dragging depending on JSDOM,
-    // but our plugin should NOT have intercepted
-    // The key thing: we did NOT prevent default or return true
-    expect(event.defaultPrevented).toBe(false);
+    expect(event.defaultPrevented).toBe(true);
+    expect(getResizeState(editor)?.dragging).toBeTruthy();
   });
 });
 
@@ -379,7 +439,7 @@ describe('independent mode', () => {
     expect(after).toEqual([[200], [200], [200]]);
   });
 
-  it('does not intercept mousedown (returns false)', () => {
+  it('owns the active drag and prevents native text selection', () => {
     editor = new Editor({
       extensions: extensionsWithBehavior('independent'),
       content: tableHTML([200, 200, 200]),
@@ -387,11 +447,10 @@ describe('independent mode', () => {
     const cellPos = firstCellPos(editor);
     setActiveHandle(editor, cellPos);
 
-    const event = new MouseEvent('mousedown', { button: 0, bubbles: true, clientX: 100 });
+    const event = new MouseEvent('mousedown', { button: 0, bubbles: true, cancelable: true, clientX: 100 });
     editor.view.dom.dispatchEvent(event);
-
-    // Independent mode does NOT prevent default (lets columnResizing handle drag)
-    expect(event.defaultPrevented).toBe(false);
+    expect(event.defaultPrevented).toBe(true);
+    expect(getResizeState(editor)?.dragging).toBeTruthy();
   });
 });
 
@@ -777,10 +836,8 @@ describe('neighbor mode - last column fallback', () => {
     });
     editor.view.dom.dispatchEvent(event);
 
-    // Last column: handleNeighborResize returns false (no neighbor)
-    // → columnResizing handles it. Our plugin did NOT intercept.
-    // defaultPrevented should be false from our plugin
-    // (columnResizing may set it to true since it handles the drag)
+    expect(event.defaultPrevented).toBe(true);
+    expect(getResizeState(editor)?.dragging).toBeTruthy();
   });
 });
 

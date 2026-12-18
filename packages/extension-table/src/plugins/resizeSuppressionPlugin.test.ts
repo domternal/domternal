@@ -179,7 +179,6 @@ describe('resizeSuppressionPlugin', () => {
         editor.state.tr.setMeta(columnResizingPluginKey, { setHandle: cellPositions[0]! }),
       );
 
-      // Now mousedown triggers handleNeighborResize
       const event = new MouseEvent('mousedown', {
         bubbles: true,
         button: 0,
@@ -207,7 +206,7 @@ describe('resizeSuppressionPlugin', () => {
       expect(() => window.dispatchEvent(mousemoveNoButtons)).not.toThrow();
     });
 
-    it('handleNeighborResize returns false on last column when not constrainToContainer', () => {
+    it('resizes the last column independently with no container constraint', () => {
       const TableUnconstrained = Table.configure({ constrainToContainer: false });
       editor = new Editor({
         element: host,
@@ -235,7 +234,7 @@ describe('resizeSuppressionPlugin', () => {
   });
 
   describe('redistribute mode with active handle', () => {
-    it('mousedown + mouseup clears stuck activeHandle when dragging is null', () => {
+    it('clears the active handle after releasing a flexible column', () => {
       const TableRedistribute = Table.configure({ resizeBehavior: 'redistribute' });
       editor = new Editor({
         element: host,
@@ -253,19 +252,14 @@ describe('resizeSuppressionPlugin', () => {
         editor.state.tr.setMeta(columnResizingPluginKey, { setHandle: cellPositions[0]! }),
       );
 
-      // mousedown registers the mouseup cleanup handler
       const mousedown = new MouseEvent('mousedown', { bubbles: true, button: 0 });
       editor.view.dom.dispatchEvent(mousedown);
 
-      // mouseup triggers defensive cleanup (activeHandle > -1 and dragging null)
+      expect(columnResizingPluginKey.getState(editor.state)?.dragging).toBeTruthy();
       const mouseup = new MouseEvent('mouseup', { bubbles: true });
       window.dispatchEvent(mouseup);
 
-      // After cleanup, activeHandle should be reset
-      expect(() => {
-        const st = columnResizingPluginKey.getState(editor!.state);
-        return st;
-      }).not.toThrow();
+      expect(columnResizingPluginKey.getState(editor.state)?.activeHandle).toBe(-1);
     });
   });
 

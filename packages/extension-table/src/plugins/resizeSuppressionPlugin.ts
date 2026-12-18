@@ -18,7 +18,7 @@ import { Plugin } from '@domternal/pm/state';
 import type { Transaction } from '@domternal/pm/state';
 import type { Node as PMNode } from '@domternal/pm/model';
 import type { EditorView } from '@domternal/pm/view';
-import { columnResizingPluginKey, TableMap } from '@domternal/pm/tables';
+import { columnResizingPluginKey, TableMap, updateColumnsOnResize } from '@domternal/pm/tables';
 import { resizeHandleInUnsupportedTable } from '../helpers/guardedTableEditing.js';
 import { findTableDom, getContainerWidth } from '../helpers/constrainedColumn.js';
 import { resolveSpan } from '../helpers/cellAttributes.js';
@@ -31,10 +31,18 @@ export interface ResizeSuppressionOptions {
 }
 
 export function createResizeSuppressionPlugin(options: ResizeSuppressionOptions): Plugin {
-  const { resizeBehavior, cellMinWidth, defaultCellMinWidth, constrainToContainer } = options;
-
   const plugin: Plugin = new Plugin({
+    appendTransaction(transactions, _, state) {
+      const handle = columnResizingPluginKey.getState(state)?.activeHandle ?? -1;
+      if (handle < 0) return null;
+      const cancel = transactions.some(tr =>
+        tr.getMeta('domternal:editable') === false || tr.getMeta('domternal:replaceDocument') === true);
+      return cancel ? state.tr.setMeta(columnResizingPluginKey, { setHandle: -1 }) : null;
+    },
     view: view => ({
+      update() {
+        if (!columnResizingPluginKey.getState(view.state)?.dragging) stopResize.get(view)?.();
+      },
       destroy() {
         const stop = stopResize.get(view);
         if (!stop) return;
@@ -63,27 +71,7 @@ export function createResizeSuppressionPlugin(options: ResizeSuppressionOptions)
             return false;
           }
 
-          // Resize handle mousedown - branch by behavior
-          if (resizeBehavior === 'redistribute' || resizeBehavior === 'independent') {
-            if (resizeBehavior === 'independent') {
-              freezeColumnWidths(view, resizeState.activeHandle, cellMinWidth, defaultCellMinWidth);
-            }
-            // ProseMirror's columnResizing handles the drag but never clears
-            // activeHandle on mouseup, so the blue decoration persists if the
-            // mouse is released outside the editor. Clear it ourselves.
-            const win = view.dom.ownerDocument.defaultView ?? window;
-            win.addEventListener('mouseup', () => {
-              const st = columnResizingPluginKey.getState(view.state) as
-                | { activeHandle: number; dragging: unknown } | undefined;
-              if (st && st.activeHandle > -1 && !st.dragging) {
-                view.dispatch(view.state.tr.setMeta(columnResizingPluginKey, { setHandle: -1 }));
-              }
-            }, { once: true });
-            return false;
-          }
-
-          // 'neighbor' mode - intercept and handle the drag ourselves
-          return handleNeighborResize(view, event, resizeState.activeHandle, cellMinWidth, defaultCellMinWidth, constrainToContainer);
+          return beginResize(view, event, resizeState.activeHandle, options);
         },
         mousemove: (view, event) => {
           if (event.buttons !== 1) return false;
@@ -100,29 +88,23 @@ export function createResizeSuppressionPlugin(options: ResizeSuppressionOptions)
   return plugin;
 }
 
-// ─── Neighbor resize ──────────────────────────────────────────────────────────
-
-/**
- * Google Docs-style resize: the adjacent column compensates so total table
- * width stays constant. Fully intercepts the drag from columnResizing.
- */
-function handleNeighborResize(
+/** Own the drag in every mode so a deleted table can never reach a stale mouseup listener. */
+function beginResize(
   view: EditorView,
   event: MouseEvent,
   activeHandle: number,
-  cellMinWidth: number,
-  defaultCellMinWidth: number,
-  constrainToContainer: boolean,
+  { resizeBehavior, cellMinWidth, defaultCellMinWidth, constrainToContainer }: ResizeSuppressionOptions,
 ): boolean {
-  // Step 1 - freeze all columns so every col has an explicit width
-  freezeColumnWidths(view, activeHandle, cellMinWidth, defaultCellMinWidth);
+  if (resizeBehavior !== 'redistribute') {
+    freezeColumnWidths(view, activeHandle, cellMinWidth, defaultCellMinWidth);
+  }
 
-  // Step 2 - re-read state after freeze dispatch
+  // Read the mapped handle after freezing widths.
   const state = view.state;
   const resizeState = columnResizingPluginKey.getState(state) as
     | { activeHandle: number; dragging: unknown } | undefined;
   const handle = resizeState?.activeHandle ?? -1;
-  if (handle === -1) return false;
+  if (view.isDestroyed || !view.editable || handle < 0 || handle > state.doc.content.size) return true;
 
   const $cell = state.doc.resolve(handle);
   const table = $cell.node(-1);
@@ -133,13 +115,24 @@ function handleNeighborResize(
   const draggedCol = map.colCount($cell.pos - tableStart) + resolveSpan(nodeAfter.attrs['colspan']) - 1;
   const neighborCol = draggedCol + 1;
 
-  // Step 3 - last column: no neighbor
-  if (neighborCol >= map.width) {
-    if (!constrainToContainer) return false; // old behavior: independent resize
+  const last = neighborCol >= map.width;
+  if (resizeBehavior !== 'neighbor' || (last && !constrainToContainer)) {
+    // A flexible column may not have a stored width. The col spans exactly one
+    // grid column even when the handle is on the edge of a merged cell.
+    const measured = findTableDom(view, tableStart)?.querySelectorAll('colgroup > col')[draggedCol]?.getBoundingClientRect().width ?? 0;
+    const startWidth = readColWidth(table, map, draggedCol, measured > 0 ? measured : defaultCellMinWidth);
+    const width = (offset: number): number => Math.max(cellMinWidth, Math.round(startWidth + offset));
+    return trackResize(view, event, table, tableStart, startWidth, (offset, _columns, dom) => {
+      const colgroup = dom.querySelector('colgroup');
+      if (colgroup) updateColumnsOnResize(table, colgroup, dom, defaultCellMinWidth, draggedCol, width(offset));
+    }, (offset, tr, start) => {
+      storeColWidth(tr, map, start, draggedCol, width(offset));
+    });
+  }
+  if (last) {
     return handleLastColumnResize(view, event, table, map, tableStart, draggedCol, cellMinWidth, defaultCellMinWidth);
   }
 
-  // Step 4 - read starting widths from frozen attrs
   const startWidth = readColWidth(table, map, draggedCol, defaultCellMinWidth);
   const neighborStartWidth = readColWidth(table, map, neighborCol, defaultCellMinWidth);
   const clamp = (offset: number): number =>
@@ -209,6 +202,7 @@ function trackResize(
   const columns = dom?.querySelector('colgroup')?.children;
   if (!dom || columns?.length !== TableMap.get(table).width) return false;
   const originalWidth = dom.style.width;
+  const originalMinWidth = dom.style.minWidth;
   const widths = Array.from(columns, col => (col as HTMLElement).style.width);
   const win = view.dom.ownerDocument.defaultView ?? window;
   const drag = { startX: event.clientX, startWidth };
@@ -216,24 +210,31 @@ function trackResize(
   view.dispatch(view.state.tr.setMeta(columnResizingPluginKey, { setDragging: drag }));
 
   const stop = (): void => {
+    win.removeEventListener('blur', cancel);
     win.removeEventListener('mouseup', handle);
     win.removeEventListener('mousemove', handle);
     stopResize.delete(view);
   };
-  const handle = (e: MouseEvent): void => {
+  const restore = (): void => {
+    if (columns.length !== widths.length) return;
+    dom.style.width = originalWidth;
+    dom.style.minWidth = originalMinWidth;
+    widths.forEach((width, i) => { (columns[i] as HTMLElement).style.width = width; });
+  };
+  const cancel = (): void => { finish(); };
+  const handle = (event: MouseEvent): void => { finish(event); };
+  const finish = (e?: MouseEvent): void => {
     if (view.isDestroyed) { stop(); return; }
     const state = view.state;
     const plugin = columnResizingPluginKey.getState(state);
     if (plugin?.dragging !== drag) { stop(); return; }
-    const cell = plugin.activeHandle < 0 ? null : state.doc.resolve(plugin.activeHandle);
+    const cell = plugin.activeHandle < 0 || plugin.activeHandle > state.doc.content.size
+      ? null : state.doc.resolve(plugin.activeHandle);
     // A changed table has already redrawn its columns. Never overwrite those
     // widths or reuse indices that may now point into a different grid.
-    if (cell?.node(-1) !== table || columns.length !== widths.length || !view.editable) {
+    if (!e || cell?.node(-1) !== table || columns.length !== widths.length || !view.editable) {
       stop();
-      if (cell?.node(-1) === table && columns.length === widths.length) {
-        dom.style.width = originalWidth;
-        widths.forEach((width, i) => { (columns[i] as HTMLElement).style.width = width; });
-      }
+      if (cell?.node(-1) === table) restore();
       view.dispatch(state.tr.setMeta(columnResizingPluginKey, { setHandle: -1 }));
       return;
     }
@@ -248,7 +249,11 @@ function trackResize(
     view.dispatch(tr.setMeta(columnResizingPluginKey, { setHandle: -1 }));
   };
 
-  stopResize.set(view, stop);
+  stopResize.set(view, () => {
+    stop();
+    if (!view.isDestroyed && tableStart <= view.state.doc.content.size && view.state.doc.nodeAt(tableStart - 1) === table) restore();
+  });
+  win.addEventListener('blur', cancel);
   win.addEventListener('mouseup', handle);
   win.addEventListener('mousemove', handle);
   event.preventDefault();
@@ -264,7 +269,8 @@ function readColWidth(table: PMNode, map: TableMap, col: number, fallback: numbe
   if (!cell) return fallback;
   const idx = col - map.colCount(offset);
   const colwidth = cell.attrs['colwidth'] as number[] | null;
-  return colwidth?.[idx] ?? fallback;
+  const width = colwidth?.[idx] ?? 0;
+  return width > 0 ? width : fallback;
 }
 
 /**
