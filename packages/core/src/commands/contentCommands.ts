@@ -176,6 +176,11 @@ export const insertContent: CommandSpec<[content: Content]> =
         const wrapper = document.createElement('div');
         wrapper.innerHTML = content;
         const parsed = parser.parse(wrapper);
+        // A document parser fills the required empty paragraph even when it
+        // ignored the entire input. A slice distinguishes that from an
+        // explicitly supplied empty block without parsing ordinary text twice.
+        if (parsed.childCount === 1 && parsed.firstChild?.isTextblock
+          && parsed.firstChild.content.size === 0 && !parser.parseSlice(wrapper).content.size) return false;
         fragment = parsed.content;
       } else if (content && typeof content === 'object') {
         // JSON content

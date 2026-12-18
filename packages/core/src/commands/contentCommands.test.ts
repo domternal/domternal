@@ -188,6 +188,20 @@ describe('contentCommands', () => {
       expect(editor.state.doc.textContent).toBe('Hi!');
     });
 
+    it.each(['<!-- empty -->', '<img src="unsupported.png">', '<style>p { color: red }</style>'])(
+      'keeps the selection if HTML has no insertable content: %s', html => {
+        editor = new Editor({ extensions, content: '<p>Keep this draft</p>' });
+        setSelection(editor, 1, 5);
+        const before = editor.state;
+        expect(editor.can().insertContent(html)).toBe(false);
+        expect(editor.commands.insertContent(html)).toBe(false);
+        expect(editor.chain().insertContent(html).run()).toBe(false);
+        expect(editor.state).toBe(before);
+        expect(editor.commands.insertContent('<p></p>')).toBe(true);
+        expect(editor.getText()).not.toContain('Keep');
+      },
+    );
+
     it('inserts HTML content', () => {
       editor = new Editor({ extensions, content: '<p>Before</p>' });
       setSelection(editor, 7); // after "Before"
