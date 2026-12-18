@@ -1,0 +1,88 @@
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { Document, Editor, Paragraph, Text } from '@domternal/core';
+import { NodeSelection } from '@domternal/pm/state';
+import { Image } from './Image.js';
+
+let editor: Editor;
+beforeEach(() => {
+  editor = new Editor({
+    element: document.body.appendChild(document.createElement('div')),
+    extensions: [Document, Paragraph, Text, Image],
+    content: '<img src="/original.png" alt="Original" width="100"><p>Text</p>',
+  });
+  document.body.style.cursor = 'pointer';
+  document.body.style.userSelect = 'text';
+});
+
+afterEach(() => {
+  if (!editor.isDestroyed) editor.destroy();
+  document.body.replaceChildren();
+  document.body.style.cssText = '';
+});
+
+function startResize(): HTMLImageElement {
+  const img = editor.view.dom.querySelector('img')!;
+  Object.defineProperty(img, 'offsetWidth', { get: () => Number.parseInt(img.style.width) });
+  const handle = editor.view.dom.querySelector('.dm-image-handle-se')!;
+  handle.dispatchEvent(new MouseEvent('mousedown', { clientX: 10, bubbles: true }));
+  document.dispatchEvent(new MouseEvent('mousemove', { clientX: 130 }));
+  expect(img.style.width).toBe('220px');
+  expect(document.body.style.userSelect).toBe('none');
+  return img;
+}
+
+function expectPageRestored(): void {
+  expect(document.body.style.cursor).toBe('pointer');
+  expect(document.body.style.userSelect).toBe('text');
+}
+
+describe('image resize lifetime', () => {
+  it.each(['lock', 'blur', 'destroy'])('cancels the preview on %s and ignores later mouse events', action => {
+    const img = startResize();
+    if (action === 'lock') editor.setEditable(false);
+    if (action === 'blur') window.dispatchEvent(new Event('blur'));
+    if (action === 'destroy') editor.destroy();
+    expectPageRestored();
+    expect(img.style.width).toBe('100px');
+    if (action === 'lock') editor.setEditable(true);
+    document.dispatchEvent(new MouseEvent('mousemove', { clientX: 175 }));
+    document.dispatchEvent(new MouseEvent('mouseup'));
+    expect(img.style.width).toBe('100px');
+    if (!editor.isDestroyed) expect(editor.state.doc.firstChild?.attrs['width']).toBe('100');
+  });
+
+  it('does not transfer a pending width to the replacement image even when it reuses the same width', () => {
+    startResize();
+    editor.setContent('<img src="/new.png" width="100"><p>New</p>', false);
+    expectPageRestored();
+    document.dispatchEvent(new MouseEvent('mouseup'));
+    expect(editor.state.doc.firstChild?.attrs['width']).toBe('100');
+    expect(editor.view.dom.querySelector('img')?.style.width).toBe('100px');
+  });
+
+  it('restores host styles on a successful resize', () => {
+    startResize();
+    document.dispatchEvent(new MouseEvent('mouseup'));
+    expectPageRestored();
+    expect(editor.state.doc.firstChild?.attrs['width']).toBe(220);
+  });
+});
+
+describe('image popovers', () => {
+  it('closes an alt edit when locked and ignores stale actions and subsequent open events', () => {
+    editor.view.dispatch(editor.state.tr.setSelection(NodeSelection.create(editor.state.doc, 0)));
+    const source = editor as unknown as { emit: (name: string, value: object) => void };
+    source.emit('editImage', {});
+    const panel = document.querySelector<HTMLElement>('.dm-image-popover[data-show]')!;
+    const input = panel.querySelector<HTMLInputElement>('.dm-image-popover-alt-input')!;
+    input.value = 'Changed';
+    editor.setEditable(false);
+    expect(panel.hasAttribute('data-show')).toBe(false);
+    panel.querySelector<HTMLButtonElement>('.dm-image-popover-apply')!.click();
+    expect(editor.state.doc.firstChild?.attrs['alt']).toBe('Original');
+    source.emit('editImage', {});
+    expect(panel.hasAttribute('data-show')).toBe(false);
+    source.emit('insertImage', {});
+    expect(panel.hasAttribute('data-show')).toBe(false);
+  });
+});

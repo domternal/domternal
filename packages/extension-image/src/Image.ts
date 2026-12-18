@@ -18,6 +18,7 @@ import type { Node as PmNode } from '@domternal/pm/model';
 import type { EditorView } from '@domternal/pm/view';
 import { imageMessages } from './messages.js';
 import { imageFileInsertion } from './imageUploadPlugin.js';
+import { addImageHandles, cancelImageResize } from './imageResize.js';
 import { imageTransformBox, imageTransformStyles, normalizeImageTransform, parseImageTransform } from './imageTransform.js';
 import type { ImageTransform } from './imageTransform.js';
 
@@ -690,54 +691,11 @@ export const Image = Node.create<ImageOptions>({
         view.focus();
       });
 
-      // Resize handles (4 corners)
-      for (const corner of ['nw', 'ne', 'sw', 'se']) {
-        const handle = document.createElement('div');
-        handle.className = `dm-image-handle dm-image-handle-${corner}`;
-        handle.addEventListener('mousedown', (e) => {
-          // Read-only allows no resize (the drag dispatches a setNodeMarkup).
-          if (!view.editable) return;
-          e.preventDefault();
-          e.stopPropagation();
-
-          const startX = e.clientX;
-          const resizeTarget = viewport ?? img;
-          const startWidth = resizeTarget.offsetWidth;
-          const isLeft = corner.includes('w');
-
-          const onMouseMove = (ev: MouseEvent): void => {
-            const dx = isLeft ? startX - ev.clientX : ev.clientX - startX;
-            const newWidth = Math.max(50, startWidth + dx);
-            resizeTarget.style.width = `${String(newWidth)}px`;
-          };
-
-          const onMouseUp = (): void => {
-            document.removeEventListener('mousemove', onMouseMove);
-            document.removeEventListener('mouseup', onMouseUp);
-            document.body.style.cursor = '';
-            document.body.style.userSelect = '';
-
-            const pos = getPos();
-            if (pos === undefined) return;
-            const currentNode = view.state.doc.nodeAt(pos);
-            if (!currentNode) return;
-            const tr = view.state.tr.setNodeMarkup(pos, undefined, {
-              ...currentNode.attrs,
-              width: resizeTarget.offsetWidth,
-            });
-            view.dispatch(tr);
-          };
-
-          document.addEventListener('mousemove', onMouseMove);
-          document.addEventListener('mouseup', onMouseUp);
-          document.body.style.cursor = isLeft ? 'nw-resize' : 'ne-resize';
-          document.body.style.userSelect = 'none';
-        });
-        dom.appendChild(handle);
-      }
+      const cancelResize = addImageHandles(view, dom, () => viewport ?? img, getPos);
 
       return {
         dom,
+        destroy: cancelResize,
         // Our mousedown selects the image. Do not start ProseMirror's
         // coordinate-based click handling on the transformed crop wrapper.
         // Native dragstart still reaches ProseMirror with that NodeSelection.
@@ -746,6 +704,7 @@ export const Image = Node.create<ImageOptions>({
         },
         update(updatedNode: PmNode) {
           if (updatedNode.type.name !== 'image') return false;
+          if (updatedNode !== node) cancelResize();
           applySource(img, updatedNode.attrs, allowBase64());
           applyAlt(img, updatedNode.attrs['alt']);
           // A null title would be written as the literal string "null".
@@ -1004,6 +963,7 @@ export const Image = Node.create<ImageOptions>({
       };
 
       const showPopover = (anchorElement?: HTMLElement, prefill?: { pos: number; alt: string }): void => {
+        if (editor.isDestroyed || !editor.view.editable) return;
         toggleAnchor = anchorElement ?? null;
         editing = prefill !== undefined;
         // Insert mode shows only the URL field (+ browse); the edit menu shows
@@ -1066,13 +1026,14 @@ export const Image = Node.create<ImageOptions>({
       };
 
       // A chosen file goes where the URL field's setImage puts an image, and not into a code block.
-      const canInsertAtSelection = (): boolean => editor.view.state.selection.$from.parent.type.spec.code !== true;
+      const canInsertAtSelection = (): boolean =>
+        !editor.isDestroyed && editor.view.editable && editor.view.state.selection.$from.parent.type.spec.code !== true;
       const insertFromFile = (file: File): void => {
         if (canInsertAtSelection()) files.insert(editor.view, [file], { at: 'command' });
       };
 
       const applyUrl = (): void => {
-        if (!isOpen) return;
+        if (!isOpen || editor.isDestroyed || !editor.view.editable) return;
         if (editing) {
           // Edit menu: only the alt text changes; the existing src is kept. A field applied as
           // it was filled changes nothing, so a decorative image (alt "") stays decorative; a
@@ -1104,7 +1065,7 @@ export const Image = Node.create<ImageOptions>({
         input.addEventListener('change', () => {
           const file = input.files?.[0];
           if (file) insertFromFile(file);
-          editor.view.focus();
+          if (!editor.isDestroyed && editor.view.editable) editor.view.focus();
         });
         input.click();
       };
@@ -1179,6 +1140,7 @@ export const Image = Node.create<ImageOptions>({
         state: {
           init: () => null,
           apply(tr, pos) {
+            if (tr.getMeta('domternal:editable') === false || tr.getMeta('domternal:replaceDocument') === true) return null;
             const target = tr.getMeta(popoverKey) as number | null | undefined;
             if (target !== undefined) return target;
             if (pos === null || !tr.docChanged) return pos;
@@ -1265,8 +1227,9 @@ export const Image = Node.create<ImageOptions>({
 
           return {
             update(view) {
-              // The target disappeared. Avoid dispatching during a view update.
-              if (editing && popoverKey.getState(view.state) === null) resetPopover();
+              if (!view.editable) cancelImageResize(view);
+              // Avoid dispatching when an edit becomes unavailable during a view update.
+              if (isOpen && (!view.editable || (editing && popoverKey.getState(view.state) === null))) resetPopover();
             },
             destroy() {
               unsubscribeI18n();
