@@ -14,7 +14,7 @@
  * StarterKit.configure({ linkPopover: false })
  * ```
  */
-import { Plugin, PluginKey, TextSelection } from '@domternal/pm/state';
+import { Plugin, PluginKey, TextSelection, type Selection } from '@domternal/pm/state';
 import type { Mark as PMMark, MarkType } from '@domternal/pm/model';
 import { Decoration, DecorationSet } from '@domternal/pm/view';
 import { Extension } from '../Extension.js';
@@ -74,7 +74,7 @@ function addressFor(value: string, defaultProtocol: string): string {
   return `${defaultProtocol}://${value}`;
 }
 
-const linkPopoverPluginKey = new PluginKey('linkPopover');
+const linkPopoverPluginKey = new PluginKey<Selection | null>('linkPopover');
 
 /** Numbers each popover's reason element, so the field it describes can name it. */
 let reasonIds = 0;
@@ -224,6 +224,7 @@ function linkPopoverPlugin({ editor, markType, protocols }: LinkPopoverPluginOpt
   };
 
   const show = (anchorElement?: HTMLElement): void => {
+    if (!editor.view.editable) return;
     toggleAnchor = anchorElement ?? null;
     // Detect existing link at cursor
     const { state } = editor.view;
@@ -262,18 +263,12 @@ function linkPopoverPlugin({ editor, markType, protocols }: LinkPopoverPluginOpt
     // takes focus, so we render our own via ProseMirror DecorationSet.
     // Dispatch AFTER setting storage['isOpen'] so the toolbar transaction
     // handler sees the updated value.
-    if (!empty) {
-      const { to } = state.selection;
-      editor.view.dispatch(state.tr.setMeta(linkPopoverPluginKey, { from, to }));
-    } else {
-      // No decoration needed but still trigger toolbar active-state refresh
-      editor.view.dispatch(editor.view.state.tr);
-    }
+    editor.view.dispatch(state.tr.setMeta(linkPopoverPluginKey, state.selection));
 
     // Position below the anchor element (toolbar/bubble-menu button) or cursor
     const reference: Element | { getBoundingClientRect: () => DOMRect } = anchorElement ?? {
       getBoundingClientRect: () => {
-        const coords = editor.view.coordsAtPos(from);
+        const coords = editor.view.coordsAtPos(linkPopoverPluginKey.getState(editor.state)?.from ?? editor.state.selection.from);
         return new DOMRect(coords.left, coords.top, 0, coords.bottom - coords.top);
       },
     };
@@ -308,7 +303,7 @@ function linkPopoverPlugin({ editor, markType, protocols }: LinkPopoverPluginOpt
     input.select();
   };
 
-  const hide = (): void => {
+  const hide = (dispatch = true): void => {
     if (!isOpen) return;
     toggleAnchor = null;
     cleanupFloating?.();
@@ -319,13 +314,23 @@ function linkPopoverPlugin({ editor, markType, protocols }: LinkPopoverPluginOpt
     setLinkStorageOpen(false);
     // Clear pending-link decoration - dispatch AFTER setting storage['isOpen']
     // so the toolbar transaction handler sees the updated value.
-    editor.view.dispatch(editor.view.state.tr.setMeta(linkPopoverPluginKey, null));
+    if (dispatch) editor.view.dispatch(editor.view.state.tr.setMeta(linkPopoverPluginKey, null));
     input.value = '';
     clearInvalid();
     existingMark = null;
   };
 
+  const targetSelection = (): Selection | null =>
+    isOpen && editor.view.editable ? linkPopoverPluginKey.getState(editor.state) ?? null : null;
+
+  const selectTarget = (target: Selection): ReturnType<Editor['chain']> => editor.chain().command(({ tr }) => {
+    tr.setSelection(target);
+    return true;
+  });
+
   const applyLink = (): void => {
+    const target = targetSelection();
+    if (!target) return;
     const value = input.value.trim();
     if (!value) {
       hide();
@@ -346,7 +351,7 @@ function linkPopoverPlugin({ editor, markType, protocols }: LinkPopoverPluginOpt
     // and apply the mark in a single transaction to avoid visual flash. Only
     // the href changes: the title, target, rel and class stay.
     const { state } = editor.view;
-    const { from, empty } = state.selection;
+    const { from, empty } = target;
 
     if (empty && hasExistingLink && existingMark) {
       // The node beside the cursor that carries the shown link, never an adjacent one.
@@ -370,13 +375,15 @@ function linkPopoverPlugin({ editor, markType, protocols }: LinkPopoverPluginOpt
 
     // setLink keeps each linked node's other attributes and stores the href
     // only when the Link's URL policy allows it, as checked above.
-    editor.commands.setLink({ href });
+    selectTarget(target).setLink({ href }).run();
     hide();
     editor.view.focus();
   };
 
   const removeLink = (): void => {
-    editor.commands.unsetLink();
+    const target = targetSelection();
+    if (!target) return;
+    selectTarget(target).unsetLink().run();
     hide();
     editor.view.focus();
   };
@@ -391,7 +398,13 @@ function linkPopoverPlugin({ editor, markType, protocols }: LinkPopoverPluginOpt
     }
   };
 
+  const isComposing = (e: KeyboardEvent): boolean =>
+    // Safari can send the final composition key with only the legacy code.
+    // eslint-disable-next-line @typescript-eslint/no-deprecated
+    e.isComposing || e.keyCode === 229 || editor.view.composing;
+
   const onInputKeydown = (e: KeyboardEvent): void => {
+    if (isComposing(e)) return;
     if (e.key === 'Enter') {
       e.preventDefault();
       applyLink();
@@ -410,6 +423,7 @@ function linkPopoverPlugin({ editor, markType, protocols }: LinkPopoverPluginOpt
   };
 
   const onButtonKeydown = (e: KeyboardEvent): void => {
+    if (isComposing(e)) return;
     if (e.key === 'Escape') {
       e.preventDefault();
       hide();
@@ -452,24 +466,31 @@ function linkPopoverPlugin({ editor, markType, protocols }: LinkPopoverPluginOpt
     key: linkPopoverPluginKey,
 
     state: {
-      init() {
-        return DecorationSet.empty;
-      },
-      apply(tr, decorations) {
-        const meta = tr.getMeta(linkPopoverPluginKey) as { from: number; to: number } | null | undefined;
-        if (meta === null) return DecorationSet.empty;
-        if (meta) {
-          return DecorationSet.create(tr.doc, [
-            Decoration.inline(meta.from, meta.to, { class: 'dm-link-pending' }),
-          ]);
+      init: () => null,
+      apply(tr, target: Selection | null): Selection | null {
+        if (tr.getMeta('domternal:editable') === false || tr.getMeta('domternal:replaceDocument')) return null;
+        const meta = tr.getMeta(linkPopoverPluginKey) as Selection | null | undefined;
+        if (meta !== undefined) return meta;
+        if (!target || !tr.docChanged) return target;
+        if (target.empty && tr.mapping.mapResult(target.from).deletedAcross) return null;
+        if (target instanceof TextSelection && !target.empty) {
+          // Exclude insertions just outside the original text at either edge.
+          const from = tr.mapping.map(target.from, 1);
+          const to = tr.mapping.map(target.to, -1);
+          if (from >= to) return null;
+          return TextSelection.between(tr.doc.resolve(from), tr.doc.resolve(to));
         }
-        return decorations.map(tr.mapping, tr.doc);
+        const mapped = target.map(tr.doc, tr.mapping);
+        return !target.empty && mapped.empty ? null : mapped;
       },
     },
 
     props: {
       decorations(state) {
-        return linkPopoverPluginKey.getState(state) as DecorationSet;
+        const target = linkPopoverPluginKey.getState(state);
+        if (!target || target.empty) return DecorationSet.empty;
+        return DecorationSet.create(state.doc, target.ranges.map(({ $from, $to }) =>
+          Decoration.inline($from.pos, $to.pos, { class: 'dm-link-pending' })));
       },
     },
 
@@ -493,9 +514,12 @@ function linkPopoverPlugin({ editor, markType, protocols }: LinkPopoverPluginOpt
       editor.on('linkEdit', onLinkEdit);
 
       return {
+        update(view) {
+          if (isOpen && (!view.editable || !linkPopoverPluginKey.getState(view.state))) hide(false);
+        },
         destroy: () => {
           unsubscribeI18n();
-          hide();
+          hide(false);
           input.removeEventListener('keydown', onInputKeydown);
           input.removeEventListener('input', clearInvalid);
           applyBtn.removeEventListener('mousedown', onPreventBlur);
