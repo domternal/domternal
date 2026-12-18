@@ -182,11 +182,9 @@ export class ChainBuilder {
   run(): boolean {
     const { editor, tr, shouldDispatch } = this;
 
-    if (editor.isDestroyed) {
-      return false;
-    }
-
-    if (!shouldDispatch || mixesHistoryWithEdits(tr)) {
+    // A chain belongs to the document it started on and may run only once.
+    this.shouldDispatch = false;
+    if (editor.isDestroyed || tr.before !== editor.view.state.doc || !shouldDispatch || mixesHistoryWithEdits(tr)) {
       return false;
     }
 
