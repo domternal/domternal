@@ -9,7 +9,8 @@
  * the stores finish. A failed store removes its placeholder and calls
  * `onUploadError`; an image whose placeholder was deleted is dropped.
  *
- * A placeholder is deleted only by a change that removes the content on both
+ * Replacing the document cancels all placeholders. During editing, a
+ * placeholder is deleted by a change that removes the content on both
  * sides of it, as selecting across it and typing does. A collaboration binding
  * such as y-prosemirror applies every remote change as one replace of the
  * whole document; a placeholder outside the part that really changed keeps
@@ -193,6 +194,7 @@ function documentChange(before: PMNode, after: PMNode): DocumentChange | null {
  * wherever the content around it is unchanged.
  */
 function mapPlaceholders(tr: Transaction, decorations: DecorationSet, i18n?: I18nService): DecorationSet {
+  if (tr.getMeta('domternal:replaceDocument') === true) return DecorationSet.empty;
   if (!tr.docChanged) return decorations;
   const found = decorations.find();
   if (found.length === 0) return decorations.map(tr.mapping, tr.doc);
@@ -237,6 +239,10 @@ function replaceSelection(tr: Transaction): number {
 /** The position of a placeholder, or undefined once it is gone. */
 function placeholderPos(state: EditorState, id: string): number | undefined {
   return imageUploadPluginKey.getState(state)?.find(undefined, undefined, byId(id))[0]?.from;
+}
+
+function hasPlaceholder(view: EditorView, entry: Entry): boolean {
+  return !view.isDestroyed && placeholderPos(view.state, entry.id) !== undefined;
 }
 
 export interface ImageFileInsertion {
@@ -297,7 +303,7 @@ export function imageFileInsertion(options: ImageFileInsertionOptions): ImageFil
       if (pos !== undefined) positions.set(entry.id, pos);
     }
     const removed: string[] = [];
-    let inserted = false;
+    const inserted: Entry[] = [];
     while (batch.next < batch.entries.length) {
       const entry = batch.entries[batch.next];
       if (entry === undefined || entry.status === 'pending') break;
@@ -320,7 +326,7 @@ export function imageFileInsertion(options: ImageFileInsertionOptions): ImageFil
       if (batch.asCommand && before === 0) placeAsCommand(state, tr, pos, node);
       else place(tr, pos, node);
       if (tr.steps.length === before) continue;
-      inserted = true;
+      inserted.push(entry);
       let end = pos;
       tr.mapping.maps[tr.mapping.maps.length - 1]?.forEach((_oldStart, _oldEnd, _newStart, newEnd) => { end = newEnd; });
       const steps = tr.mapping.slice(before);
@@ -330,8 +336,21 @@ export function imageFileInsertion(options: ImageFileInsertionOptions): ImageFil
     if (removed.length === 0) return;
     const remaining = [...positions].map(([id, pos]) => ({ id, pos }));
     tr.setMeta(imageUploadPluginKey, { type: 'settle', remove: removed, place: remaining } satisfies Action);
-    if (!inserted) tr.setMeta('addToHistory', false);
+    if (inserted.length === 0) tr.setMeta('addToHistory', false);
     view.dispatch(tr);
+    clearRejected(view, inserted, removed);
+  }
+
+  /** A transaction filter can reject the edit together with its placeholder cleanup. */
+  function clearRejected(view: EditorView, inserted: readonly Entry[], removed: readonly string[]): void {
+    const rejected = inserted.filter(entry => hasPlaceholder(view, entry));
+    if (rejected.length === 0) return;
+    // Keep the live positions of other placeholders. The rejected mapping never took effect.
+    const action: Action = { type: 'settle', remove: removed, place: [] };
+    view.dispatch(view.state.tr.setMeta(imageUploadPluginKey, action).setMeta('addToHistory', false));
+    for (const entry of rejected) {
+      callHost(options.onUploadError(), 'Image.onUploadError', new Error('The editor rejected the image insertion'), entry.file);
+    }
   }
 
   /** Calls a host callback, reporting an error it throws instead of letting it break the insertion. */
@@ -419,7 +438,10 @@ export function imageFileInsertion(options: ImageFileInsertionOptions): ImageFil
     const batch: Batch = { entries, next: 0, asCommand: placement.at === 'command', joinsReplace: tr.docChanged };
     const start = options.onUploadStart();
     for (const entry of entries) {
+      // The transaction may have been filtered, or the host may have changed the document.
+      if (!hasPlaceholder(view, entry)) continue;
       callHost(start, 'Image.onUploadStart', entry.file);
+      if (!hasPlaceholder(view, entry)) continue;
       let stored: Promise<unknown>;
       try {
         // A handler that returns the source itself instead of a promise is read as await reads it.
