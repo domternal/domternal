@@ -87,6 +87,24 @@ describe('BlockContextMenu configuration', () => {
 });
 
 describe('BlockContextMenu DOM integration', () => {
+  it('discards the open menu, its target and stale actions on a switch to read-only', () => {
+    const ed = makeEditor('<p>First</p><p>Second</p>');
+    openContextMenu(0);
+    const button = host!.querySelector<HTMLButtonElement>('.dm-block-context-menu [aria-label="Delete"]')!;
+    expect(button).not.toBeNull();
+    ed.setEditable(false);
+    button.click();
+    expect(ed.getHTML()).toBe('<p>First</p><p>Second</p>');
+    expect(host!.querySelector('.dm-block-context-active')).toBeNull();
+    expect(host!.hasAttribute('data-block-context-menu-open')).toBe(false);
+    openContextMenu(0);
+    expect(host!.querySelector('.dm-block-context-menu[data-show]')).toBeNull();
+    ed.setEditable(true);
+    expect(host!.querySelector('.dm-block-context-active')).toBeNull();
+    button.click();
+    expect(ed.getText()).toContain('First');
+  });
+
   it('mounts a .dm-block-context-menu element inside .dm-editor', () => {
     makeEditor();
     const menu = host?.querySelector('.dm-block-context-menu');

@@ -1388,6 +1388,7 @@ export function createBlockHandlePlugin(
    * indicator zone). Returns `true` when a move was dispatched.
    */
   const performBlockDrop = (clientX: number, clientY: number): boolean => {
+    if (!editor.isEditable) return false;
     // A claimed position is the claiming plugin's responsibility; treat the
     // release as a no-op here (the event still gets consumed by our callers,
     // so PM's default drop cannot corrupt the doc if the claimer declined it).

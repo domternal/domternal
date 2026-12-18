@@ -746,7 +746,7 @@ export function createBlockContextMenuPlugin(
     btn.addEventListener('mousedown', (e: MouseEvent) => { e.preventDefault(); });
     btn.addEventListener('click', (e: MouseEvent) => {
       e.preventDefault();
-      if (!isOpen() || !root.contains(btn)) return;
+      if (!editor.isEditable || !isOpen() || !root.contains(btn)) return;
       config.onClick();
     });
     menuItemButtons.push(btn);
@@ -903,7 +903,7 @@ export function createBlockContextMenuPlugin(
    * whole list.
    */
   const open = (detail: BlockContextMenuOpenDetail): void => {
-    if (!editorEl) return;
+    if (!editorEl || !editor.isEditable) return;
 
     const node = editor.view.state.doc.nodeAt(detail.blockPos);
     if (!node) return;
@@ -1021,6 +1021,9 @@ export function createBlockContextMenuPlugin(
     state: {
       init: () => ({ activeBlockPos: null }),
       apply(tr, value) {
+        if (tr.getMeta('domternal:editable') === false || tr.getMeta('domternal:replaceDocument') === true) {
+          return { activeBlockPos: null };
+        }
         const meta = tr.getMeta(pluginKey) as { activeBlockPos?: number | null } | undefined;
         if (meta && 'activeBlockPos' in meta) {
           return { activeBlockPos: meta.activeBlockPos ?? null };
@@ -1062,13 +1065,14 @@ export function createBlockContextMenuPlugin(
 
       return {
         update(next, previous) {
-          if (!isOpen() || previous.doc === next.state.doc) return;
+          if (!isOpen()) return;
           const pos = activePosition();
-          if (pos === null) {
+          if (!next.editable || pos === null) {
             // The mapping already cleared the target. Avoid dispatching during view updates.
             resetMenu();
             return;
           }
+          if (previous.doc === next.state.doc) return;
           const before = pluginKey.getState(previous)?.activeBlockPos;
           if (before === pos && previous.doc.nodeAt(pos) === next.state.doc.nodeAt(pos)) return;
           // Contributed actions also receive the current position, node and block ID.
