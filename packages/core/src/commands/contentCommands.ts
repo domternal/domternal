@@ -1,12 +1,12 @@
 /**
  * Content commands - setContent, clearContent, insertText, insertContent
  */
+import { isolateInput } from '../helpers/jsonSnapshot.js';
 import { isPreview } from '../helpers/chainPreview.js';
 import { TextSelection, type Transaction } from '@domternal/pm/state';
 import { Fragment, Slice, DOMParser as ProseMirrorDOMParser } from '@domternal/pm/model';
 import type { CommandSpec } from '../types/Commands.js';
 import type { Content } from '../types/index.js';
-import { createDocument } from '../helpers/index.js';
 import { buildDocument, checkJSONShape } from '../helpers/createDocument.js';
 import { contentReport, normalizeInto, recordContentDiagnostics } from '../helpers/normalizeContent.js';
 import { checkedContent } from '../helpers/fillRequiredContent.js';
@@ -101,26 +101,7 @@ export const setContent: CommandSpec<[content: Content, options?: SetContentOpti
  * @param options - Options for clearing content
  */
 export const clearContent: CommandSpec<[options?: ClearContentOptions]> =
-  (options: ClearContentOptions = {}) =>
-  ({ state, tr, dispatch }) => {
-    const { schema } = state;
-
-    // Create empty document
-    const doc = createDocument(null, schema);
-
-    if (!dispatch && !isPreview(tr)) {
-      return true;
-    }
-
-    // Replace entire document
-    // Use tr.doc for chain compatibility - prior commands may have modified the document
-    tr.replaceWith(0, tr.doc.content.size, doc.content);
-
-    markReplacement(tr, options);
-
-    dispatch?.(tr);
-    return true;
-  };
+  (options: ClearContentOptions = {}) => setContent(null, options);
 
 /**
  * InsertText command - inserts text at the current selection
@@ -189,12 +170,12 @@ export const insertContent: CommandSpec<[content: Content]> =
           // deleting it; treat it as a no-op failure instead.
           if (content.length === 0) return false;
           for (const item of content) checkJSONShape(item, schema);
-          const nodes = normalizeInto(content, schema, report).map(item => checkedContent(schema.nodeFromJSON(item)));
+          const nodes = normalizeInto(content, schema, report).map(item => checkedContent(schema.nodeFromJSON(isolateInput(item))));
           fragment = Fragment.from(nodes);
         } else if ('type' in content) {
           // Single node or document
           checkJSONShape(content, schema, content.type === schema.topNodeType.name);
-          const node = schema.nodeFromJSON(normalizeInto(content, schema, report));
+          const node = schema.nodeFromJSON(isolateInput(normalizeInto(content, schema, report)));
           if (node.type === schema.topNodeType && node.childCount === 0) return false;
           const checked = checkedContent(node);
           fragment = checked.type === schema.topNodeType ? checked.content : Fragment.from(checked);

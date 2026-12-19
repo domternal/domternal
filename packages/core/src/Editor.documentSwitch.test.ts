@@ -91,6 +91,14 @@ describe('document switches', () => {
     expect(editor.getJSON()).toEqual(data('A', 'First'));
     expect(editor.setContent(data('C', 'First'), false)).toBe(true);
     expect(editor.getJSON()).toEqual(data('C', 'First'));
+    expect(editor.clearContent()).toBe(true);
+    expect(editor.getJSON().attrs?.['revisionId']).toBeNull();
+    expect(editor.commands.undo()).toBe(true);
+    expect(editor.getJSON()).toEqual(data('C', 'First'));
+    expect(editor.clearContent(false)).toBe(true);
+    expect(editor.getJSON().attrs?.['revisionId']).toBeNull();
+    expect(editor.can().undo()).toBe(false);
+    editor.setContent(data('D', 'Next'));
     editor.setContent('<p>Next</p>', false);
     expect(editor.getJSON().attrs?.['revisionId']).toBeNull();
   });

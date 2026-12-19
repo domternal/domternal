@@ -8,6 +8,7 @@ import type { Schema } from '@domternal/pm/model';
 import { Node as PMNode, DOMParser, Fragment } from '@domternal/pm/model';
 import type { Content, ContentDiagnostic, JSONContent } from '../types/index.js';
 import { contentReport, deliverDiagnostics, normalizeInto, type ContentReport } from './normalizeContent.js';
+import { isolateInput } from './jsonSnapshot.js';
 import { checkedContent } from './fillRequiredContent.js';
 
 const LIST_WRAPPER_TYPES = new Set(['bulletList', 'orderedList', 'taskList']);
@@ -209,7 +210,7 @@ export function buildDocument(
   // schema requires, such as a list item's first paragraph, are filled in.
   if (isJSONContent(content)) {
     checkJSONShape(content, schema, true);
-    return checkedContent(PMNode.fromJSON(schema, normalizeInto(content, schema, report)));
+    return checkedContent(PMNode.fromJSON(schema, isolateInput(normalizeInto(content, schema, report))));
   }
 
   // Handle HTML string

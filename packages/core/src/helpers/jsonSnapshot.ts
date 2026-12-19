@@ -24,3 +24,30 @@ export function detachAttributes(json: JSONContent): JSONContent {
   json.content?.forEach(detachAttributes);
   return json;
 }
+
+// Node.fromJSON builds fresh attribute bags, but keeps nested values by
+// reference. Copy only paths containing mutable attributes on the way in.
+function nested(attrs: Record<string, JSONAttribute>): boolean {
+  return Object.values(attrs).some(value => value !== null && typeof value === 'object');
+}
+
+export function isolateInput(node: JSONContent): JSONContent {
+  let result = node;
+  if (node.attrs && nested(node.attrs)) result = { ...node, attrs: copyAttributes(node.attrs) };
+  if (node.marks?.some(mark => mark.attrs && nested(mark.attrs))) {
+    result = { ...result, marks: node.marks.map(mark => mark.attrs ? { ...mark, attrs: copyAttributes(mark.attrs) } : mark) };
+  }
+  const content = node.content;
+  if (content) {
+    let children: JSONContent[] | undefined;
+    content.forEach((child, index) => {
+      const next = isolateInput(child);
+      if (next !== child) {
+        children ??= content.slice();
+        children[index] = next;
+      }
+    });
+    if (children) result = { ...result, content: children };
+  }
+  return result;
+}

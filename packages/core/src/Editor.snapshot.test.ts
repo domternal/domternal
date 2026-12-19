@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { Mark } from './Mark.js';
 import { Editor } from './Editor.js';
 import { Document } from './nodes/Document.js';
 import { Paragraph } from './nodes/Paragraph.js';
@@ -6,6 +7,32 @@ import { Text } from './nodes/Text.js';
 import { StarterKit } from './extensions/StarterKit.js';
 
 describe('JSON snapshots', () => {
+  it.each(['initial', 'set', 'insert', 'array'])('isolates nested JSON input for %s content', operation => {
+    const node = Paragraph.extend({ addAttributes: () => ({ sizes: { default: null, rendered: false } }) });
+    const mark = Mark.create({
+      name: 'note', addAttributes: () => ({ meta: { default: null, rendered: false } }),
+      renderHTML: () => ['span', 0],
+    });
+    const sizes = [120];
+    const meta = { entries: [{ id: 'A' }] };
+    const block = { type: 'paragraph', attrs: { sizes }, content: [
+      { type: 'text', text: 'Hi', marks: [{ type: 'note', attrs: { meta } }] },
+    ] };
+    const content = { type: 'doc', content: [block] };
+    const editor = new Editor({ extensions: [Document, node, Text, mark], content: operation === 'initial' ? content : '' });
+    try {
+      if (operation === 'set') expect(editor.setContent(content)).toBe(true);
+      if (operation === 'insert' || operation === 'array') {
+        expect(editor.commands.insertContent(operation === 'insert' ? block : [block])).toBe(true);
+      }
+      const before = editor.getJSON();
+      expect(before.content![0]!.attrs!['sizes']).toEqual([120]);
+      sizes[0] = 300;
+      meta.entries[0]!.id = 'B';
+      expect(editor.getJSON()).toEqual(before);
+    } finally { editor.destroy(); }
+  });
+
   it('detaches node and mark attributes from the editor and other snapshots', () => {
     const html = '<h2>Hello <a href="https://first.example">Link</a></h2>';
     const editor = new Editor({ extensions: [StarterKit], content: html });
