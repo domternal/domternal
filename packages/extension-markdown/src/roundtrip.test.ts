@@ -218,3 +218,58 @@ describe('markdown round trip', () => {
     expect(rebuilt.eq(original), markdown).toBe(true);
   });
 });
+
+describe('Markdown content fidelity', () => {
+  it.each([
+    ['**', 'bold'],
+    ['*', 'italic'],
+    ['~~', 'strike'],
+  ])('restores %s after an excluding code span', (delimiter, name) => {
+    const doc = parseMarkdown(delimiter + 'before `npm` after' + delimiter + ' outside', schema);
+    const para = doc.child(0);
+    expect(para.child(0).marks.map(mark => mark.type.name)).toEqual([name]);
+    expect(para.child(1).marks.map(mark => mark.type.name)).toEqual(['code']);
+    expect(para.child(2).marks.map(mark => mark.type.name)).toEqual([name]);
+    expect(para.child(3).marks).toEqual([]);
+  });
+
+  it('keeps an outer mark active after a nested mark of the same kind', () => {
+    const doc = parseMarkdown('**before **nested** after** outside', schema);
+    expect(doc.eq(docFrom('<p><strong>before nested after</strong> outside</p>'))).toBe(true);
+  });
+
+  it.each(['Title ##', '###', 'C#', 'Title #'])('keeps literal heading text %s', title => {
+    const original = docFrom('<h2>' + title + '</h2>');
+    expect(parseMarkdown(serializeMarkdown(original).markdown, schema).eq(original)).toBe(true);
+  });
+
+  it.each([' a ', '  a  ', '  ', 'one ', ' `two', '`three ', 'four`', '`five`'])('keeps inline code %j', code => {
+    const doc = schema.node('doc', null, [
+      schema.node('paragraph', null, [schema.text(code, [schema.mark('code')])]),
+    ]);
+    expect(parseMarkdown(serializeMarkdown(doc).markdown, schema).eq(doc)).toBe(true);
+  });
+
+  it.each(['line', 'line\n', 'line\n\n', '\n', ''])('keeps the original line endings in fenced code %j', code => {
+    const doc = schema.node('doc', null, [
+      schema.node('codeBlock', { language: 'ts' }, code ? schema.text(code) : []),
+    ]);
+    expect(parseMarkdown(serializeMarkdown(doc).markdown, schema).eq(doc)).toBe(true);
+  });
+
+  it('keeps the first ordinal of a zero-based list', () => {
+    const doc = docFrom('<ol start="0"><li>Zero</li><li>One</li></ol>');
+    expect(parseMarkdown(serializeMarkdown(doc).markdown, schema).eq(doc)).toBe(true);
+  });
+
+  it('keeps inline code in image alternative text', () => {
+    const doc = parseMarkdown('![Install `npm` **here**](https://example.com/image.png)', schema);
+    expect(doc.child(0).attrs['alt']).toBe('Install npm here');
+  });
+
+  it('warns once when pipe table headers do not match the document', () => {
+    const doc = docFrom('<table><tr><td>A</td><td>B</td></tr><tr><th>C</th><td>D</td></tr></table>');
+    const { warnings } = serializeMarkdown(doc);
+    expect(warnings).toEqual([expect.objectContaining({ code: 'lossy-structure', nodeType: 'table' })]);
+  });
+});

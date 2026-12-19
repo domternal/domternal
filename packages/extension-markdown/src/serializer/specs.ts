@@ -215,6 +215,9 @@ const table: MarkdownNodeSerializer = (state, node) => {
       if (attrString(cell, 'verticalAlign') !== null) {
         state.warn('lossy-attribute', 'Table cell vertical alignment is not representable in Markdown', cell.type.name);
       }
+      if ((rowIndex === 0) !== (cell.type.name === 'tableHeader')) {
+        state.warn('lossy-structure', 'Markdown tables use only the first row as the header', node.type.name);
+      }
       if (rowIndex === 0) {
         alignments.push(attrString(cell, 'textAlign'));
       } else {
@@ -250,8 +253,15 @@ const table: MarkdownNodeSerializer = (state, node) => {
 };
 
 export const defaultNodeSerializers: Record<string, MarkdownNodeSerializer> = {
-  text: (state, node) => {
-    state.text(node.text ?? '');
+  text: (state, node, parent, index) => {
+    const text = node.text ?? '';
+    // A closing ATX marker would consume the final run of literal hashes.
+    if (parent.type.name === 'heading' && index === parent.childCount - 1 && /(?:^|[ \t])#+$/.test(text)) {
+      state.text(text.slice(0, -1));
+      state.write('\\#');
+    } else {
+      state.text(text);
+    }
   },
 
   paragraph: (state, node) => {
@@ -282,8 +292,9 @@ export const defaultNodeSerializers: Record<string, MarkdownNodeSerializer> = {
     // The info string ends at whitespace and must not contain backticks.
     const language = (attrString(node, 'language') ?? '').split(/\s+/)[0]?.replace(/`/g, '') ?? '';
     state.write(fence + language + '\n');
-    state.text(node.textContent, false);
-    state.ensureNewLine();
+    // The parser consumes the newline immediately before the closing
+    // fence. Keep it separate from authored trailing blank lines.
+    if (node.textContent) state.text(node.textContent + '\n', false);
     state.write(fence);
     state.closeBlock(node);
   },

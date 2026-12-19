@@ -26,6 +26,7 @@ export class MarkdownParseState {
   readonly schema: Schema;
   private readonly stack: StackFrame[];
   private marks: readonly Mark[] = Mark.none;
+  private readonly enclosingMarks: (readonly Mark[])[] = [];
 
   constructor(schema: Schema) {
     this.schema = schema;
@@ -73,11 +74,14 @@ export class MarkdownParseState {
   }
 
   openMark(mark: Mark): void {
+    // An inner mark can exclude an outer one, or reuse its type. Markdown
+    // closes in nesting order, so restore the exact set from the opening tag.
+    this.enclosingMarks.push(this.marks);
     this.marks = mark.addToSet(this.marks);
   }
 
   closeMark(type: MarkType): void {
-    this.marks = type.removeFromSet(this.marks);
+    this.marks = this.enclosingMarks.pop() ?? type.removeFromSet(this.marks);
   }
 
   addNode(type: NodeType, attrs: Attrs | null, content?: PMNode[]): PMNode | null {
@@ -92,7 +96,8 @@ export class MarkdownParseState {
   }
 
   closeNode(): PMNode | null {
-    if (this.marks.length > 0) this.marks = Mark.none;
+    this.marks = Mark.none;
+    this.enclosingMarks.length = 0;
     const frame = this.stack.pop();
     if (frame === undefined) throw new Error('markdown parse stack underflow');
     if (frame.discardWhenEmpty && frame.content.length === 0) return null;

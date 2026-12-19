@@ -52,8 +52,11 @@ export function backticksFor(node: PMNode, side: -1 | 1): string {
     len = Math.max(len, match[0].length);
   }
   const result = len > 0 ? '`'.repeat(len + 1) : '`';
-  if (side === -1) return result + (text.startsWith('`') ? ' ' : '');
-  return (text.endsWith('`') ? ' ' : '') + result;
+  // CommonMark removes one space on both sides unless the span is all
+  // spaces. Symmetric padding also keeps a literal backtick off the fence.
+  const pad = text.startsWith('`') || text.endsWith('`') ||
+    (text.startsWith(' ') && text.endsWith(' ') && /[^ ]/.test(text)) ? ' ' : '';
+  return side === -1 ? result + pad : pad + result;
 }
 
 export class MarkdownSerializerState {

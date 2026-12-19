@@ -7,7 +7,7 @@ import { test } from './fixtures.js';
 import { test as clipboardTest } from './native-clipboard.js';
 import { expect, type Page } from '@playwright/test';
 import type { Editor } from '@domternal/core';
-import type {} from '@domternal/extension-markdown';
+import type { MarkdownStorage } from '@domternal/extension-markdown';
 import { demoTargets, type DemoTarget } from './targets.js';
 
 const README_MARKDOWN = [
@@ -181,6 +181,58 @@ for (const target of demoTargets) {
     test.beforeEach(async ({ page }) => {
       await goNotion(page, target);
       await setContent(page, '<p></p>');
+    });
+
+    test('integrity: code inside emphasis preserves later marks and literal code spaces', async ({ page }) => {
+      const markdown = '**before `  npm  ` after** outside\n\n```ts\nconst x = 1;\n\n```';
+      const editor = page.locator(target.editorSelector);
+      const verify = async (): Promise<void> => {
+        await expect(editor.locator('strong')).toHaveText(['before', 'after']);
+        expect(await editor.locator('p code').textContent()).toBe(' npm ');
+        expect(await editor.locator('pre code').textContent()).toBe('const x = 1;\n');
+      };
+      expect(await runCommand(page, 'setMarkdownContent', markdown)).toBe(true);
+      await verify();
+      const exported = await exportMarkdown(page);
+      expect(await runCommand(page, 'setMarkdownContent', exported)).toBe(true);
+      await verify();
+    });
+
+    test('integrity: heading hashes and a zero-based list survive export and import', async ({ page }) => {
+      await setContent(page, '<h2>Topic ##</h2><ol start="0"><li>Zero</li><li>One</li></ol>');
+      expect(await runCommand(page, 'setMarkdownContent', await exportMarkdown(page))).toBe(true);
+      const editor = page.locator(target.editorSelector);
+      await expect(editor.locator('h2')).toHaveText('Topic ##');
+      await expect(editor.locator('ol')).toHaveAttribute('start', '0');
+      await expect(editor.locator('ol li')).toHaveText(['Zero', 'One']);
+    });
+
+    test('integrity: image alternatives keep inline code and omit formatting delimiters', async ({ page }) => {
+      const md = '![Install `npm` **here**](/image.png)';
+      await page.route('**/image.png', route => route.fulfill({
+        contentType: 'image/svg+xml', body: '<svg xmlns="http://www.w3.org/2000/svg" width="1" height="1"/>',
+      }));
+      expect(await runCommand(page, 'setMarkdownContent', md)).toBe(true);
+      const image = page.locator(target.editorSelector).locator('img[alt]');
+      await expect(image).toHaveAttribute('alt', 'Install npm here');
+      expect(await runCommand(page, 'setMarkdownContent', await exportMarkdown(page))).toBe(true);
+      await expect(image).toHaveAttribute('alt', 'Install npm here');
+    });
+
+    test('integrity: pipe table export reports the forced header and keeps all cells', async ({ page }) => {
+      await setContent(page, '<table><tr><td>A</td><td>B</td></tr><tr><td>C</td><td>D</td></tr></table>');
+      const editor = page.locator(target.editorSelector);
+      await expect(editor.locator('table td')).toHaveCount(4);
+      const result = await page.evaluate(() => {
+        const ed = (window as unknown as { __DEMO_EDITOR__: Editor }).__DEMO_EDITOR__;
+        const storage = ed.storage['markdown'] as MarkdownStorage;
+        return storage.serializer!.serialize(ed.state.doc);
+      });
+      const warnings = result.warnings.filter(item => item.code === 'lossy-structure' && item.nodeType === 'table');
+      expect(warnings).toHaveLength(1);
+      expect(await runCommand(page, 'setMarkdownContent', result.markdown)).toBe(true);
+      await expect(editor.locator('table th')).toHaveText(['A', 'B']);
+      await expect(editor.locator('table td')).toHaveText(['C', 'D']);
     });
 
     test('pasting markdown converts it to rich content', async ({ page }) => {
