@@ -28,23 +28,31 @@
   </div>
 
   @if (isNotion()) {
-    <!-- @switch with mode as discriminator forces a fresh component instance
-         when switching between the two Notion variants - matches the vanilla
-         demo's destroy + recreate behaviour on mode change. -->
-    @switch (mode()) {
-      @case ('notion') {
-        <app-notion-demo [i18n]="editorI18n()" />
+    @defer (on immediate) {
+      <!-- Each variant mounts a fresh editor when switching modes. -->
+      @switch (mode()) {
+        @case ('notion') {
+          <app-notion-demo [i18n]="editorI18n()" />
+        }
+        @case ('notion-scrollable') {
+          <app-notion-demo [i18n]="editorI18n()" [scrollable]="true" />
+        }
       }
-      @case ('notion-scrollable') {
-        <app-notion-demo [i18n]="editorI18n()" [scrollable]="true" />
-      }
+    } @loading {
+      <p role="status">Loading the Notion demo...</p>
     }
   } @else if (mode() === 'multi') {
-    <app-multi-editor-demo [i18n]="editorI18n()" />
+    @defer (on immediate) {
+      <app-multi-editor-demo [i18n]="editorI18n()" />
+    }
   } @else if (mode() === 'tab') {
-    <app-tab-indent-demo [i18n]="editorI18n()" />
+    @defer (on immediate) {
+      <app-tab-indent-demo [i18n]="editorI18n()" />
+    }
   } @else if (mode() === 'ngmodel') {
-    <app-ngmodel-demo [i18n]="editorI18n()" />
+    @defer (on immediate) {
+      <app-ngmodel-demo [i18n]="editorI18n()" />
+    }
   } @else {
     <app-editor-demo [i18n]="editorI18n()" [useLayout]="useLayout()" />
   }
