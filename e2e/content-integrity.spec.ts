@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import type { Editor } from '@domternal/core';
+import type { CharacterCountStorage, Editor } from '@domternal/core';
 import type { MentionStorage } from '@domternal/extension-mention';
 
 interface PeerState {
@@ -194,4 +194,165 @@ test('explicit selection chains preview both collapsed and reversed ranges on th
   await expect(page.locator('.ProseMirror p')).toHaveText('c');
   await page.keyboard.press('ControlOrMeta+z');
   await expect(page.locator('.ProseMirror')).toHaveText('Keep this draft');
+});
+
+test.describe('integrity: document and interaction boundaries', () => {
+  test('keyboard undo and redo never cross a silent document switch', async ({ page }) => {
+    await open(page, 'editing');
+    await focus(page, 'end');
+    await page.keyboard.press('ControlOrMeta+a');
+    await page.keyboard.type('First');
+    const doc = page.locator('.ProseMirror');
+    await expect(doc).toHaveText('First');
+    await page.evaluate(() => { window.__contentIntegrity.editor.setContent('<p>Second</p>', false); });
+    await focus(page, 'end');
+    await page.keyboard.press('ControlOrMeta+z');
+    await expect(doc).toHaveText('Second');
+    await page.keyboard.type('!');
+    await page.keyboard.press('ControlOrMeta+z');
+    await expect(doc).toHaveText('Second');
+    await page.keyboard.press('ControlOrMeta+Shift+z');
+    await expect(doc).toHaveText('Second!');
+    await page.evaluate(() => { window.__contentIntegrity.editor.clearContent(false); });
+    await page.keyboard.press('ControlOrMeta+z');
+    await expect(doc).toHaveText('');
+  });
+
+  test('root and mark snapshots cannot mutate the editor or its history', async ({ page }) => {
+    await open(page, 'revision');
+    const result = await page.evaluate(() => {
+      const { editor } = window.__contentIntegrity;
+      editor.setContent({
+        type: 'doc', attrs: { meta: { revision: ['B'] } },
+        content: [{ type: 'paragraph', content: [{
+          type: 'text', text: 'Next', marks: [{ type: 'link', attrs: { href: '/next' } }],
+        }] }],
+      });
+      const snapshot = editor.getJSON();
+      const equal = editor.holdsJSONContent(snapshot);
+      (snapshot.attrs!['meta'] as { revision: string[] }).revision[0] = 'external';
+      snapshot.content![0]!.content![0]!.marks![0]!.attrs!['href'] = '/external';
+      const changed = editor.holdsJSONContent(snapshot);
+      editor.commands.undo();
+      const original = editor.state.doc.attrs['meta'] as unknown;
+      editor.commands.redo();
+      editor.state.doc.check();
+      return { equal, changed, original, meta: editor.getJSON().attrs!['meta'] };
+    });
+    expect(result).toEqual({ equal: true, changed: false, original: null, meta: { revision: ['B'] } });
+    await expect(page.locator('.ProseMirror a')).toHaveAttribute('href', '/next');
+  });
+
+  test('ignored HTML, stale chains and second runs cannot overwrite text', async ({ page }) => {
+    await open(page, 'editing');
+    expect(await page.evaluate(() => {
+      const { editor } = window.__contentIntegrity;
+      editor.commands.setSelection(1, 4);
+      const ignored = editor.commands.insertContent('<!-- ignored -->');
+      const stale = editor.chain().insertText('old');
+      const live = editor.chain().insertText('new');
+      const applied = live.run();
+      return { ignored, applied, twice: live.run(), stale: stale.run() };
+    })).toEqual({ ignored: false, applied: true, twice: false, stale: false });
+    await expect(page.locator('.ProseMirror')).toHaveText('newDEFghi');
+  });
+
+  test('a moved selection and composition Enter cannot redirect a pending link', async ({ page }) => {
+    await open(page, 'editing');
+    await page.evaluate(() => {
+      const { editor } = window.__contentIntegrity;
+      editor.commands.setSelection(1, 4);
+      editor.emit('linkEdit', {});
+      editor.view.dispatch(editor.state.tr.insertText('New ', 1));
+      editor.commands.setSelection(8, 11);
+    });
+    const input = page.locator('.dm-link-popover-input');
+    await input.fill('https://example.com');
+    await input.dispatchEvent('keydown', { key: 'Enter', isComposing: true });
+    await input.dispatchEvent('keydown', { key: 'Enter', keyCode: 229 });
+    await expect(input).toBeVisible();
+    await expect(page.locator('.ProseMirror a')).toHaveCount(0);
+    await input.press('Enter');
+    await expect(page.locator('.ProseMirror a')).toHaveText('abc');
+    await page.evaluate(() => {
+      const { editor } = window.__contentIntegrity;
+      editor.emit('linkEdit', {});
+      editor.setEditable(false);
+    });
+    await expect(input).toBeHidden();
+    await expect(page.locator('.dm-link-pending')).toHaveCount(0);
+  });
+
+  test('existing tasks follow the editable state without rewriting the document', async ({ page }) => {
+    await open(page, 'editing');
+    await page.evaluate(() => {
+      const { editor } = window.__contentIntegrity;
+      editor.setContent('<ul data-type="taskList"><li data-type="taskItem"><p>Review</p></li></ul>', false);
+      editor.setEditable(false);
+    });
+    const checkbox = page.locator('.ProseMirror input[type="checkbox"]');
+    await expect(checkbox).toBeDisabled();
+    await page.evaluate(() => { window.__contentIntegrity.editor.setEditable(true); });
+    await expect(checkbox).toBeEnabled();
+    await checkbox.check();
+    await expect(page.locator('li[data-type="taskItem"]')).toHaveAttribute('data-checked', 'true');
+    expect(await page.evaluate(() => window.__contentIntegrity.updates())).toBe(1);
+  });
+
+  for (const [kind, query] of [['emoji', ':smil'], ['mention', '@ali']] as const) {
+    test(`IME confirmation and locking never accept the ${kind} suggestion`, async ({ page }) => {
+      await open(page, 'suggestions');
+      await focus(page, 'end');
+      await page.keyboard.type(query);
+      const list = page.locator(`.dm-${kind}-suggestion`);
+      await expect(list).toBeVisible();
+      const editor = page.locator('.ProseMirror');
+      await editor.dispatchEvent('keydown', { key: 'Enter', isComposing: true });
+      await editor.dispatchEvent('keydown', { key: 'Enter', keyCode: 229 });
+      await expect(editor.locator('p')).toHaveCount(1);
+      await expect(editor).toHaveText(query);
+      await expect(list).toBeVisible();
+      await page.evaluate(() => { window.__contentIntegrity.editor.setEditable(false); });
+      await expect(list).toBeHidden();
+      await expect(editor).toHaveText(query);
+    });
+  }
+
+  test('user-visible characters count across marks and rejected switches preserve redo', async ({ page }) => {
+    await open(page, 'grapheme-limit');
+    await focus(page, 'end');
+    await page.keyboard.type('xy');
+    const doc = page.locator('.ProseMirror');
+    await expect(doc).toHaveText('👩🏽‍💻🇭🇷e\u0301x');
+    await page.keyboard.press('ControlOrMeta+z');
+    expect(await page.evaluate(() => window.__contentIntegrity.editor.setContent('<p>12345</p>', false))).toBe(false);
+    await page.keyboard.press('ControlOrMeta+Shift+z');
+    await expect(doc).toHaveText('👩🏽‍💻🇭🇷e\u0301x');
+  });
+
+  test('one edit in a large document only segments the changed block', async ({ page }) => {
+    await open(page, 'large');
+    const result = await page.evaluate(() => {
+      const { editor } = window.__contentIntegrity;
+      const counts = editor.storage['characterCount'] as CharacterCountStorage;
+      const before = counts.characters();
+      const descriptor = Object.getOwnPropertyDescriptor(Intl.Segmenter.prototype, 'segment')!;
+      const original = descriptor.value as Intl.Segmenter['segment'];
+      let calls = 0;
+      try {
+        Intl.Segmenter.prototype.segment = function (text: string) {
+          calls++;
+          return original.call(this, text);
+        };
+        editor.view.dispatch(editor.state.tr.insertText('x', 1));
+        const after = counts.characters();
+        counts.remaining();
+        counts.percentage();
+        return { before, after, calls };
+      } finally {
+        Object.defineProperty(Intl.Segmenter.prototype, 'segment', descriptor);
+      }
+    });
+    expect(result).toEqual({ before: 8000, after: 8001, calls: 1 });
+  });
 });

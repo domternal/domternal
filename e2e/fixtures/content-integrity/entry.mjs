@@ -1,5 +1,6 @@
-import { CharacterCount, Editor, Extension, Selection, StarterKit, generateText } from '@domternal/core';
-import { Mention } from '@domternal/extension-mention';
+import { CharacterCount, Document, Editor, Extension, Selection, StarterKit, generateText } from '@domternal/core';
+import { Emoji, createEmojiSuggestionRenderer } from '@domternal/extension-emoji';
+import { Mention, createMentionSuggestionRenderer } from '@domternal/extension-mention';
 import * as Y from 'yjs';
 import { redo, undo, ySyncPlugin, yUndoPlugin, yUndoPluginKey } from 'y-prosemirror';
 
@@ -111,7 +112,27 @@ if (scenario === 'lifecycle') {
 } else {
   const extensions = [StarterKit];
   let content = '<p>Keep this draft</p>';
-  if (scenario === 'editing' || scenario === 'graphemes') {
+  if (scenario === 'revision') {
+    const root = Document.extend({
+      addAttributes: () => ({ meta: { default: null, rendered: false } }),
+    });
+    extensions.splice(0, 1, StarterKit.configure({ document: false }), root);
+  } else if (scenario === 'grapheme-limit') {
+    extensions.push(CharacterCount.configure({ mode: 'grapheme', limit: 4 }));
+    content = '<p>👩🏽‍💻🇭🇷<strong>e</strong>\u0301</p>';
+  } else if (scenario === 'large') {
+    extensions.push(CharacterCount.configure({ mode: 'grapheme', limit: 100000 }));
+    content = '<p>Editor 👩‍💻</p>'.repeat(1000);
+  } else if (scenario === 'suggestions') {
+    extensions.push(Mention.configure({
+      suggestion: {
+        char: '@', name: 'user', items: () => [{ id: 'alice', label: 'Alice' }],
+        render: createMentionSuggestionRenderer(),
+      },
+    }));
+    extensions.push(Emoji.configure({ suggestion: { render: createEmojiSuggestionRenderer() } }));
+    content = '<p></p>';
+  } else if (scenario === 'editing' || scenario === 'graphemes') {
     extensions.push(Selection);
     content = scenario === 'editing' ? '<p>abcDEFghi</p>' : '<p>A<strong>c</strong>\u030c🇭🇷👩🏽‍💻B</p>';
   } else if (scenario === 'over-limit' || scenario === 'over-words' || scenario === 'over-size') {
