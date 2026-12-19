@@ -146,6 +146,14 @@ for (const framework of ['react', 'vue']) {
     await append(page, '?');
     await expect(editor).toHaveText('Second?');
     await expect(saved).toHaveText('Second: Second?');
+    await page.keyboard.press('ControlOrMeta+z');
+    await expect(editor).toHaveText('Second');
+    await expect(saved).toHaveText('Second: Second');
+    await page.keyboard.press('ControlOrMeta+z');
+    await expect(editor).toHaveText('Second');
+    await expect(saved).toHaveText('Second: Second');
+    await page.keyboard.press('ControlOrMeta+Shift+z');
+    await expect(saved).toHaveText('Second: Second?');
   });
 }
 
