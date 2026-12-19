@@ -140,6 +140,11 @@ for (const action of ['lock', 'replace']) {
     await page.mouse.move(box.x + 55, box.y + 5);
     const image = page.locator('.ProseMirror img');
     await expect(image).toHaveCSS('width', '150px');
+    const pageStyles = (): Promise<string[]> => page.evaluate(() => {
+      const style = document.body.style;
+      return [style.cursor, style.getPropertyValue('user-select') || style.getPropertyValue('-webkit-user-select')];
+    });
+    expect(await pageStyles()).toEqual(['se-resize', 'none']);
     await page.evaluate(action => {
       const fixture = window.interactionSafety;
       if (action === 'lock') fixture.editor.setEditable(false);
@@ -148,7 +153,7 @@ for (const action of ['lock', 'replace']) {
     await page.mouse.up();
     await expect(image).toHaveCSS('width', '100px');
     await expect(image).toHaveAttribute('alt', action === 'lock' ? 'Original' : 'Replacement');
-    expect(await page.evaluate(() => [document.body.style.cursor, document.body.style.userSelect])).toEqual(['pointer', 'text']);
+    expect(await pageStyles()).toEqual(['pointer', 'text']);
   });
 }
 
@@ -172,7 +177,10 @@ for (const [mode, column] of [['neighbor', 1], ['independent', 0], ['redistribut
       await expect(page.locator('.ProseMirror')).toHaveClass(/resize-cursor/);
       await page.mouse.down();
       await page.mouse.move(x + 25, y);
-      await expect(page.locator('col').nth(column)).toHaveCSS('width', '225px');
+      // WebKit can report a zero computed width for a col even while its cells resize.
+      const width = (): Promise<string> => page.locator('col').nth(column).evaluate(col => (col as HTMLElement).style.width);
+      await expect.poll(width).toBe('225px');
+      await expect.poll(async () => (await cell.boundingBox())?.width).toBeCloseTo(box.width + 25, 0);
       await page.evaluate(action => {
         const { editor } = window.interactionSafety;
         if (action === 'lock') {
@@ -185,7 +193,10 @@ for (const [mode, column] of [['neighbor', 1], ['independent', 0], ['redistribut
       }, action);
       await page.mouse.up();
       await expect(page.locator('.ProseMirror')).not.toHaveClass(/resize-cursor/);
-      if (action === 'lock') await expect(page.locator('col').nth(column)).toHaveCSS('width', '200px');
+      if (action === 'lock') {
+        await expect.poll(width).toBe('200px');
+        await expect.poll(async () => (await cell.boundingBox())?.width).toBeCloseTo(box.width, 0);
+      }
     }
     await expect(page.locator('.ProseMirror')).toHaveText('After');
     expect(errors).toEqual([]);

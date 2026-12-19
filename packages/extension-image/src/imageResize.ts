@@ -29,7 +29,11 @@ export function addImageHandles(
 
     const target = getTarget();
     const previousWidth = target.style.width;
-    const { cursor, userSelect } = owner.body.style;
+    const style = owner.body.style;
+    const { cursor } = style;
+    const property = 'userSelect' in style ? 'user-select' : '-webkit-user-select';
+    const userSelect = style.getPropertyValue(property);
+    const priority = style.getPropertyPriority(property);
     const startX = event.clientX;
     const startWidth = target.offsetWidth;
     const direction = corner.includes('w') ? -1 : 1;
@@ -45,7 +49,7 @@ export function addImageHandles(
       owner.removeEventListener('mouseup', commit);
       owner.defaultView?.removeEventListener('blur', stop);
       owner.body.style.cursor = cursor;
-      owner.body.style.userSelect = userSelect;
+      style.setProperty(property, userSelect, priority);
       target.style.width = previousWidth;
       activeResize.delete(view);
       cancel = undefined;
@@ -66,7 +70,7 @@ export function addImageHandles(
     owner.addEventListener('mouseup', commit);
     owner.defaultView?.addEventListener('blur', stop);
     owner.body.style.cursor = `${corner}-resize`;
-    owner.body.style.userSelect = 'none';
+    style.setProperty(property, 'none');
   }
 
   for (const corner of ['nw', 'ne', 'sw', 'se']) {
