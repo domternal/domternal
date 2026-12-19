@@ -996,6 +996,10 @@ export class Editor extends EventEmitter<EditorEvents> {
       transformPasted: (slice) => repairSliceContext(slice),
       // Direct DOM handlers run before extension plugin handlers.
       handleDOMEvents: {
+        // Leave composition keys to the browser even between composition events.
+        // Returning true here skips keymaps without calling preventDefault.
+        // eslint-disable-next-line @typescript-eslint/no-deprecated
+        keydown: (_view, event) => event.isComposing || event.keyCode === 229,
         paste: (view, event) => {
           clearPendingClipboardPasteTransaction(view);
           recordNativeClipboardEvent(view, event);

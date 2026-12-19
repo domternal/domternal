@@ -20,6 +20,19 @@ afterEach(() => {
   for (const editor of editors.splice(0)) editor.destroy();
 });
 
+describe('composition keys', () => {
+  it.each([{ isComposing: true }, { keyCode: 229 }])('bypasses Enter commands without canceling the browser event', init => {
+    const editor = open('<p>First</p>');
+    const before = editor.state.doc;
+    const event = new KeyboardEvent('keydown', { bubbles: true, cancelable: true, key: 'Enter', ...init });
+    editor.view.dom.dispatchEvent(event);
+    expect(event.defaultPrevented).toBe(false);
+    expect(editor.state.doc).toBe(before);
+    editor.view.dom.dispatchEvent(new KeyboardEvent('keydown', { bubbles: true, cancelable: true, key: 'Enter' }));
+    expect(editor.state.doc.childCount).toBe(2);
+  });
+});
+
 describe('document switches', () => {
   it.each(['replace', 'clear', 'select all'])('isolates undo after a previous %s', operation => {
     const editor = open('<p>First</p>');
