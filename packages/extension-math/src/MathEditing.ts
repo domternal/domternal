@@ -92,6 +92,7 @@ export const MathEditing = Extension.create<MathEditingOptions>({
 
     let currentView: EditorView | null = null;
     let currentPos: number | null = null;
+    let draft: { view: EditorView; start: number; end: number; direction: HTMLTextAreaElement['selectionDirection'] } | null = null;
     let currentDisplayMode = false;
     let isOpen = false;
     let openedEmpty = false;
@@ -132,7 +133,7 @@ export const MathEditing = Extension.create<MathEditingOptions>({
       const latex = textarea.value.trim();
       const refocus = opts?.refocus !== false;
       close();
-      if (!view || pos === null) return;
+      if (!view?.editable || pos === null) return;
       // The position can be stale after intervening edits, so confirm it still
       // points at a math node before mutating; otherwise we would write a bogus
       // latex attr onto, or delete, an unrelated node.
@@ -154,9 +155,10 @@ export const MathEditing = Extension.create<MathEditingOptions>({
       const pos = currentPos;
       const wasEmpty = openedEmpty;
       close();
+      if (!view?.editable) return;
       // A freshly inserted, still-empty equation that the user cancels out of
       // should not be left behind as a dangling "New equation" atom.
-      if (view && pos !== null && wasEmpty && pos <= view.state.doc.content.size) {
+      if (pos !== null && wasEmpty && pos <= view.state.doc.content.size) {
         const node = view.state.doc.nodeAt(pos);
         if (
           node &&
@@ -166,17 +168,17 @@ export const MathEditing = Extension.create<MathEditingOptions>({
           view.dispatch(view.state.tr.delete(pos, pos + node.nodeSize));
         }
       }
-      view?.focus();
+      view.focus();
     };
 
-    const openPopover = (edit: MathEditEvent): void => {
+    const openPopover = (edit: MathEditEvent, resume = false): void => {
       const view = currentView;
-      if (!view) return;
+      if (!view?.editable) return;
       currentPos = edit.pos;
       currentDisplayMode = edit.displayMode;
       openedEmpty = edit.latex.trim() === '';
-      textarea.value = edit.latex;
-      renderPreview(edit.latex);
+      if (!resume) textarea.value = edit.latex;
+      renderPreview(textarea.value);
       el.setAttribute('data-show', '');
       isOpen = true;
       copyThemeClass(view, el);
@@ -204,7 +206,7 @@ export const MathEditing = Extension.create<MathEditingOptions>({
       // then sees focus is already here and yields instead of stealing it back.
       void el.offsetHeight;
       textarea.focus();
-      textarea.select();
+      if (!resume) textarea.select();
     };
 
     const onInput = (): void => {
@@ -249,6 +251,9 @@ export const MathEditing = Extension.create<MathEditingOptions>({
         state: {
           init: (): MathEditPluginState => ({ edit: null, request: 0, previous: null }),
           apply: (tr, prev): MathEditPluginState => {
+            if (tr.getMeta('domternal:replaceDocument') === true) {
+              return { edit: null, request: prev.request, previous: null };
+            }
             const meta = tr.getMeta(mathEditPluginKey) as MathEditEvent | undefined;
             if (!meta && !tr.docChanged) return prev;
             const edit = mapEquation(prev.edit, tr);
@@ -268,12 +273,26 @@ export const MathEditing = Extension.create<MathEditingOptions>({
           textarea.addEventListener('keydown', onKeydown);
           el.addEventListener('focusout', onFocusOut);
           document.addEventListener('mousedown', onClickOutside);
+          if (draft?.view === editorView) {
+            const { start, end, direction } = draft;
+            draft = null;
+            const state = mathEditPluginKey.getState(editorView.state);
+            if (state?.edit && state.request === lastRequest && editorView.editable) {
+              openPopover(state.edit, true);
+              textarea.setSelectionRange(start, end, direction);
+            }
+          }
 
           return {
             update(view): void {
               currentView = view;
               const state = mathEditPluginKey.getState(view.state);
               if (!state) return;
+              if (!view.editable) {
+                lastRequest = state.request;
+                close();
+                return;
+              }
               if (state.request === lastRequest) {
                 if (!state.edit) close();
                 else if (isOpen) currentPos = state.edit.pos;
@@ -291,6 +310,15 @@ export const MathEditing = Extension.create<MathEditingOptions>({
             },
             destroy(): void {
               unsubscribeI18n?.();
+              // Reconfiguring a live view synchronously recreates plugin views.
+              // Keep the textarea's draft and selection for that same view only.
+              if (isOpen) {
+                draft = {
+                  view: editorView, start: textarea.selectionStart, end: textarea.selectionEnd,
+                  direction: textarea.selectionDirection,
+                };
+                queueMicrotask(() => { draft = null; });
+              }
               close();
               textarea.removeEventListener('input', onInput);
               textarea.removeEventListener('keydown', onKeydown);

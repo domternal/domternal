@@ -145,6 +145,22 @@ describe('keyboard edit path', () => {
     return view.someProp('handleKeyDown', (handler) => handler(view, event)) === true;
   }
 
+  it.each([
+    ['mathInline', '<p><span data-type="math-inline" data-latex="x"></span></p>'],
+    ['mathBlock', '<div data-type="math-block" data-latex="x"></div>'],
+  ] as const)('Enter ignores a selected %s in read-only mode', (name, html) => {
+    const editor = mk(html, false);
+    try {
+      const pos = findPos(editor, name);
+      editor.view.dispatch(editor.state.tr.setSelection(NodeSelection.create(editor.state.doc, pos)));
+      expect(pressEnter(editor.view)).toBe(false);
+      expect(mathEditPluginKey.getState(editor.state)?.edit).toBeNull();
+      expect(document.querySelector('.dm-math-popover[data-show]')).toBeNull();
+    } finally {
+      editor.destroy();
+    }
+  });
+
   it('Enter opens the popover for a node-selected inline equation', () => {
     const editor = mk('<p><span data-type="math-inline" data-latex="a"></span></p>');
     const pos = findPos(editor, 'mathInline');
@@ -435,5 +451,75 @@ describe('popover event paths', () => {
     });
     expect(first).toBe('AA');
     editor.destroy();
+  });
+});
+
+describe('open formula during editor reconfiguration', () => {
+  const html = '<p><span data-type="math-inline" data-latex="x"></span></p>';
+
+  it.each(['Enter', 'blur'])('does not apply on %s after the editor becomes read-only', action => {
+    const editor = mk(html);
+    try {
+      openEdit(editor, 1, 'x');
+      const ta = shownTextarea();
+      ta.value = 'draft';
+      editor.setEditable(false);
+      if (action === 'blur') ta.dispatchEvent(new FocusEvent('focusout', { bubbles: true }));
+      else ta.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+      expect(nodeLatex(editor, 'mathInline')).toBe('x');
+      expect(document.querySelector('.dm-math-popover[data-show]')).toBeNull();
+      editor.setEditable(true);
+      expect(document.querySelector('.dm-math-popover[data-show]')).toBeNull();
+    } finally {
+      editor.destroy();
+    }
+  });
+
+  it('does not delete an empty equation after the editor becomes read-only', () => {
+    const editor = mk('<p>Before</p>');
+    try {
+      editor.commands.insertMathInline();
+      const ta = shownTextarea();
+      editor.setEditable(false);
+      ta.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+      expect(count(editor, 'mathInline')).toBe(1);
+    } finally {
+      editor.destroy();
+    }
+  });
+
+  it('keeps focus, draft and selection through plugin changes', () => {
+    const editor = mk(html);
+    try {
+      openEdit(editor, 1, 'x');
+      const ta = shownTextarea();
+      ta.value = 'draft';
+      ta.setSelectionRange(1, 3);
+      editor.registerPlugin(new Plugin({}));
+      expect(shownTextarea().value).toBe('draft');
+      expect(document.activeElement).toBe(ta);
+      expect([ta.selectionStart, ta.selectionEnd]).toEqual([1, 3]);
+      expect(nodeLatex(editor, 'mathInline')).toBe('x');
+      ta.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+      expect(nodeLatex(editor, 'mathInline')).toBe('draft');
+    } finally {
+      editor.destroy();
+    }
+  });
+
+  it('drops the draft on a document switch even if the equation matches', () => {
+    const editor = mk(html);
+    try {
+      openEdit(editor, 1, 'x');
+      const ta = shownTextarea();
+      ta.value = 'draft';
+      editor.setContent(html);
+      editor.registerPlugin(new Plugin({}));
+      expect(document.querySelector('.dm-math-popover[data-show]')).toBeNull();
+      ta.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+      expect(nodeLatex(editor, 'mathInline')).toBe('x');
+    } finally {
+      editor.destroy();
+    }
   });
 });

@@ -141,6 +141,55 @@ for (const target of demoTargets) {
       await expect(page.locator('.dm-math-popover[data-show]')).toHaveCount(0);
     });
 
+    test('integrity: read-only mode discards a pending edit and prevents later commits', async ({ page }) => {
+      await setContent(page, adjacentEquations);
+      await page.locator(inlineSelector).first().click();
+      const input = page.locator('.dm-math-popover[data-show] textarea');
+      await input.fill('draft');
+      await page.evaluate(() => (window as unknown as DemoWindow).__DEMO_EDITOR__.setEditable(false));
+      await expect(input).toHaveCount(0);
+      await page.locator(inlineSelector).nth(1).click();
+      await expect(input).toHaveCount(0);
+      expect(await equationSources(page)).toEqual(['x', 'y']);
+      await page.evaluate(() => (window as unknown as DemoWindow).__DEMO_EDITOR__.setEditable(true));
+      await page.locator(inlineSelector).first().click();
+      await expect(input).toHaveValue('x');
+      await input.press('Escape');
+      expect(await equationSources(page)).toEqual(['x', 'y']);
+    });
+
+    test('integrity: plugin reconfiguration preserves the formula draft and caret', async ({ page }) => {
+      await setContent(page, adjacentEquations);
+      await page.locator(inlineSelector).nth(1).click();
+      const input = page.locator('.dm-math-popover[data-show] textarea');
+      await input.fill('y + 3');
+      await input.press('ArrowLeft');
+      await page.evaluate(() => {
+        const editor = (window as unknown as DemoWindow).__DEMO_EDITOR__;
+        editor.view.updateState(editor.state.reconfigure({ plugins: [...editor.state.plugins] }));
+      });
+      await expect(input).toHaveValue('y + 3');
+      await expect(input).toBeFocused();
+      expect(await equationSources(page)).toEqual(['x', 'y']);
+      await page.keyboard.type('2');
+      await page.keyboard.press('Enter');
+      await expect(input).toHaveCount(0);
+      expect(await equationSources(page)).toEqual(['x', 'y + 23']);
+    });
+
+    test('integrity: a document switch cancels a draft on an identical equation', async ({ page }) => {
+      await setContent(page, adjacentEquations);
+      await page.locator(inlineSelector).first().click();
+      const input = page.locator('.dm-math-popover[data-show] textarea');
+      await input.fill('draft');
+      await page.evaluate(() => {
+        const editor = (window as unknown as DemoWindow).__DEMO_EDITOR__;
+        editor.setContent(editor.getJSON(), false);
+      });
+      await expect(input).toHaveCount(0);
+      expect(await equationSources(page)).toEqual(['x', 'y']);
+    });
+
     test('an intervening insertion keeps the draft on the second equation', async ({ page }) => {
       await setContent(page, adjacentEquations);
       await page.locator(inlineSelector).nth(1).click();

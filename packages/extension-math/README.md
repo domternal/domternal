@@ -81,6 +81,9 @@ Click an equation, or press `Enter` while it is selected, to edit it. In the pop
 `Enter` applies, `Shift-Enter` inserts a newline, and `Escape` cancels. Clicking or
 tabbing away applies changes. Applying an empty source deletes the equation.
 
+Reconfiguring plugins while editing keeps the draft open. Switching to read-only
+mode or replacing the document discards the draft without changing the equation.
+
 ## Rendering and stored content
 
 Both nodes accept `renderer` and `HTMLAttributes`. With `renderer: null` (the

@@ -124,7 +124,7 @@ export const MathBlock = Node.create<MathOptions>({
       Enter: () => {
         const editor = this.editor;
         const type = this.nodeType;
-        if (!editor || !type) return false;
+        if (!editor?.view.editable || !type) return false;
         const { selection } = editor.state;
         if (!(selection instanceof NodeSelection) || selection.node.type !== type) return false;
         const latex = selection.node.attrs['latex'] as string;
