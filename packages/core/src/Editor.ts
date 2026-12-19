@@ -740,7 +740,11 @@ export class Editor extends EventEmitter<EditorEvents> {
 
     // ProseMirror rechecks editable on each transaction
     // Open controls must also discard pending edits when the view is locked.
-    this.view.dispatch(this.state.tr.setMeta('domternal:editable', editable));
+    const previous = this.state;
+    this.view.dispatch(previous.tr.setMeta('domternal:editable', editable));
+    // A filter may decline metadata-only transactions. Editing is a view
+    // option, so refresh it without bypassing the filter or emitting an update.
+    if (!this.isDestroyed && this.state === previous) this.view.updateState(previous);
 
     return this;
   }

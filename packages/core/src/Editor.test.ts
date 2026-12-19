@@ -637,6 +637,21 @@ describe('Editor', () => {
     });
 
     describe('setEditable', () => {
+      it('locks and unlocks the view even when a plugin rejects metadata-only transactions', () => {
+        editor.registerPlugin(new Plugin({ filterTransaction: tr => tr.docChanged }));
+        const transaction = vi.fn();
+        editor.on('transaction', transaction);
+        const before = editor.state;
+        for (const editable of [false, true]) {
+          editor.setEditable(editable);
+          expect(editor.isEditable).toBe(editable);
+          expect(editor.view.dom.getAttribute('contenteditable')).toBe(String(editable));
+          expect(editor.view.dom.getAttribute('aria-readonly')).toBe(editable ? null : 'true');
+        }
+        expect(editor.state).toBe(before);
+        expect(transaction).not.toHaveBeenCalled();
+      });
+
       it('sets editable state and returns this', () => {
         const result = editor.setEditable(false);
 
