@@ -1,14 +1,14 @@
 <script setup lang="ts">
-import { computed, ref } from 'vue';
+import { computed, defineAsyncComponent, ref } from 'vue';
 import { DEMO_I18N, type DemoLanguage } from './demo-i18n.js';
 import EditorDemo from './EditorDemo.vue';
 import VModelDemo from './VModelDemo.vue';
 import CompoundDemo from './CompoundDemo.vue';
 import NodeViewDemo from './NodeViewDemo.vue';
-import NotionDemo from './NotionDemo.vue';
 import MultiEditorDemo from './MultiEditorDemo.vue';
 import TabIndentDemo from './TabIndentDemo.vue';
 
+const NotionDemo = defineAsyncComponent(() => import('./NotionDemo.vue'));
 const isDark = ref(false);
 const language = ref<DemoLanguage>('en');
 const editorI18n = computed(() => DEMO_I18N[language.value]);

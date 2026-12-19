@@ -1,8 +1,7 @@
-import { useState } from 'react';
+import { lazy, Suspense, useState, type ReactNode } from 'react';
 import { DEMO_I18N, type DemoLanguage } from './demo-i18n.js';
 import { DemoI18nContext } from './demo-language.js';
 import { EditorDemo } from './EditorDemo.js';
-import { NotionDemo } from './NotionDemo.js';
 import { MultiEditorDemo } from './MultiEditorDemo.js';
 import { TabIndentDemo } from './TabIndentDemo.js';
 import { NodeViewDemo } from './NodeViewDemo.js';
@@ -10,12 +9,14 @@ import { CompoundDemo } from './CompoundDemo.js';
 
 type Mode = 'default' | 'custom' | 'nodeview' | 'compound' | 'notion' | 'notion-scrollable' | 'multi' | 'tab';
 
-export function App() {
+const NotionDemo = lazy(async () => ({ default: (await import('./NotionDemo.js')).NotionDemo }));
+
+export function App(): ReactNode {
   const [isDark, setIsDark] = useState(false);
   const [language, setLanguage] = useState<DemoLanguage>('en');
   const [mode, setMode] = useState<Mode>('default');
 
-  const toggleTheme = () => {
+  const toggleTheme = (): void => {
     setIsDark((v) => !v);
     document.body.classList.toggle('dm-theme-dark');
   };
@@ -43,37 +44,36 @@ export function App() {
         </h1>
 
         <div className="toolbar-mode-toggle">
-          <button data-testid="mode-default" className={mode === 'default' ? 'active' : ''} onClick={() => setMode('default')}>
+          <button data-testid="mode-default" className={mode === 'default' ? 'active' : ''} onClick={() => { setMode('default'); }}>
             Default toolbar
           </button>
-          <button data-testid="mode-custom" className={mode === 'custom' ? 'active' : ''} onClick={() => setMode('custom')}>
+          <button data-testid="mode-custom" className={mode === 'custom' ? 'active' : ''} onClick={() => { setMode('custom'); }}>
             Custom layout
           </button>
-          <button data-testid="mode-nodeview" className={mode === 'nodeview' ? 'active' : ''} onClick={() => setMode('nodeview')}>
+          <button data-testid="mode-nodeview" className={mode === 'nodeview' ? 'active' : ''} onClick={() => { setMode('nodeview'); }}>
             NodeView
           </button>
-          <button data-testid="mode-compound" className={mode === 'compound' ? 'active' : ''} onClick={() => setMode('compound')}>
+          <button data-testid="mode-compound" className={mode === 'compound' ? 'active' : ''} onClick={() => { setMode('compound'); }}>
             Compound
           </button>
-          <button data-testid="mode-notion" className={mode === 'notion' ? 'active' : ''} onClick={() => setMode('notion')}>
+          <button data-testid="mode-notion" className={mode === 'notion' ? 'active' : ''} onClick={() => { setMode('notion'); }}>
             Notion style
           </button>
-          <button data-testid="mode-notion-scrollable" className={mode === 'notion-scrollable' ? 'active' : ''} onClick={() => setMode('notion-scrollable')}>
+          <button data-testid="mode-notion-scrollable" className={mode === 'notion-scrollable' ? 'active' : ''} onClick={() => { setMode('notion-scrollable'); }}>
             Notion scrollable
           </button>
-          <button data-testid="mode-multi" className={mode === 'multi' ? 'active' : ''} onClick={() => setMode('multi')}>
+          <button data-testid="mode-multi" className={mode === 'multi' ? 'active' : ''} onClick={() => { setMode('multi'); }}>
             Multiple editors
           </button>
-          <button data-testid="mode-tab" className={mode === 'tab' ? 'active' : ''} onClick={() => setMode('tab')}>
+          <button data-testid="mode-tab" className={mode === 'tab' ? 'active' : ''} onClick={() => { setMode('tab'); }}>
             Tab + lists
           </button>
         </div>
 
         {isNotion ? (
-          // Keying on the mode forces a fresh mount when switching between
-          // the two Notion variants: matches the vanilla demo which
-          // destroys + recreates the NotionDemo on mode change.
-          <NotionDemo key={mode} scrollable={mode === 'notion-scrollable'} />
+          <Suspense fallback={<p role="status">Loading the Notion demo...</p>}>
+            <NotionDemo key={mode} scrollable={mode === 'notion-scrollable'} />
+          </Suspense>
         ) : mode === 'multi' ? (
           <MultiEditorDemo />
         ) : mode === 'tab' ? (

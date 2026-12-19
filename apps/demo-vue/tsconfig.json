@@ -5,11 +5,12 @@
     "moduleResolution": "bundler",
     "jsx": "preserve",
     "strict": true,
+    "allowJs": true,
     "skipLibCheck": true,
     "isolatedModules": true,
     "customConditions": ["@domternal/source"]
   },
-  "include": ["src"],
+  "include": ["src", "vite.config.ts"],
   "references": [
     {
       "path": "../../packages/vue"
