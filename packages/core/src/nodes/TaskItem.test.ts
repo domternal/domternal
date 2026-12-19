@@ -1,6 +1,6 @@
 import { describe, it, expect, afterEach, beforeEach } from 'vitest';
 import type { Node as PMNode } from '@domternal/pm/model';
-import { TextSelection } from '@domternal/pm/state';
+import { Plugin, TextSelection } from '@domternal/pm/state';
 import { TaskItem } from './TaskItem.js';
 import { TaskList } from './TaskList.js';
 import { BulletList } from './BulletList.js';
@@ -1123,6 +1123,17 @@ describe('TaskItem', () => {
       expect(editor.state.doc.child(0).child(0).attrs['checked']).toBe(false);
       cb.click(); // -> true again
       expect(editor.state.doc.child(0).child(0).attrs['checked']).toBe(true);
+    });
+
+    it('restores a checkbox if an application rejects the change', () => {
+      editor = new Editor({
+        element: host, extensions: [Document, Text, Paragraph, TaskList, TaskItem],
+        content: '<ul data-type="taskList"><li data-type="taskItem"><p>Task</p></li></ul>',
+      });
+      editor.registerPlugin(new Plugin({ filterTransaction: tr => !tr.docChanged }));
+      getCheckbox().click();
+      expect(getCheckbox().checked).toBe(false);
+      expect(editor.state.doc.child(0).child(0).attrs['checked']).toBe(false);
     });
 
     it('updates a mounted checkbox immediately when editing is enabled or disabled', () => {

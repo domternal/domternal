@@ -91,6 +91,8 @@ export class TaskItemNodeView implements NodeView {
       checked: this.input.checked,
     });
     dispatch(tr);
+    // A veto leaves the node unchanged, so NodeView.update will not run.
+    if (!this.view.isDestroyed && this.view.state === state) this.input.checked = !!this.node.attrs['checked'];
   };
 
   update(node: PMNode): boolean {
