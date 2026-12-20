@@ -2,13 +2,15 @@
  * Markdown parse state: token stream in, ProseMirror nodes out. Same shape as
  * prosemirror-markdown's parse state, built on `@domternal/pm` types.
  */
-import { Fragment, Mark } from '@domternal/pm/model';
-import type { Attrs, MarkType, Node as PMNode, NodeType, Schema } from '@domternal/pm/model';
+import { Mark } from '@domternal/pm/model';
+import type { Attrs, ContentMatch, MarkType, Node as PMNode, NodeType, Schema } from '@domternal/pm/model';
 
 interface StackFrame {
   type: NodeType;
   attrs: Attrs | null;
   content: PMNode[];
+  /** Position in the parent's content expression after the children already parsed. */
+  match: ContentMatch | null;
   /** Discard the frame when it closes empty (paragraph split around a block image). */
   discardWhenEmpty: boolean;
 }
@@ -24,15 +26,13 @@ function maybeMerge(a: PMNode, b: PMNode): PMNode | null {
 
 export class MarkdownParseState {
   readonly schema: Schema;
-  private readonly stack: StackFrame[];
+  private readonly stack: StackFrame[] = [];
   private marks: readonly Mark[] = Mark.none;
   private readonly enclosingMarks: (readonly Mark[])[] = [];
 
   constructor(schema: Schema) {
     this.schema = schema;
-    this.stack = [
-      { type: schema.topNodeType, attrs: null, content: [], discardWhenEmpty: false },
-    ];
+    this.openNode(schema.topNodeType);
   }
 
   private top(): StackFrame {
@@ -51,13 +51,13 @@ export class MarkdownParseState {
    * token handler that places a block only where the schema allows it.
    */
   canAppend(type: NodeType): boolean {
-    const { type: parent, content } = this.top();
-    const next = parent.contentMatch.matchFragment(Fragment.from(content))?.matchType(type);
-    return next !== undefined && next !== null;
+    return !!this.top().match?.matchType(type);
   }
 
   push(node: PMNode): void {
-    this.top().content.push(node);
+    const frame = this.top();
+    frame.content.push(node);
+    frame.match = frame.match?.matchType(node.type) ?? null;
   }
 
   addText(text: string): void {
@@ -69,7 +69,7 @@ export class MarkdownParseState {
     if (merged !== null) {
       content[content.length - 1] = merged;
     } else {
-      content.push(node);
+      this.push(node);
     }
   }
 
@@ -92,7 +92,7 @@ export class MarkdownParseState {
   }
 
   openNode(type: NodeType, attrs: Attrs | null = null, discardWhenEmpty = false): void {
-    this.stack.push({ type, attrs, content: [], discardWhenEmpty });
+    this.stack.push({ type, attrs, content: [], match: type.contentMatch, discardWhenEmpty });
   }
 
   closeNode(): PMNode | null {

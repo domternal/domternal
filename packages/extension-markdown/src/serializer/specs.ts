@@ -191,6 +191,7 @@ function serializeCell(state: MarkdownSerializerState, cell: PMNode): string {
 }
 
 function separatorFor(alignment: string | null): string {
+  if (alignment === 'left') return ':---';
   if (alignment === 'center') return ':---:';
   if (alignment === 'right') return '---:';
   return '---';
@@ -264,8 +265,11 @@ export const defaultNodeSerializers: Record<string, MarkdownNodeSerializer> = {
     }
   },
 
-  paragraph: (state, node) => {
+  paragraph: (state, node, parent, index) => {
     warnLossyBlockAttrs(state, node);
+    // Schema fill adds an empty label before a leading quote, fence or image.
+    // A blank line after the bare marker would end the item in CommonMark.
+    if (parent.type.name === 'listItem' && index === 0 && !node.childCount && parent.childCount > 1) return;
     state.renderInline(node);
     state.closeBlock(node);
   },
@@ -299,18 +303,25 @@ export const defaultNodeSerializers: Record<string, MarkdownNodeSerializer> = {
     state.closeBlock(node);
   },
 
-  horizontalRule: (state, node) => {
-    state.write('---');
+  horizontalRule: (state, node, parent) => {
+    // At the start of a bullet item "- ---" would be one rule outside the list.
+    state.write(parent.type.name === 'listItem' ? '___' : '---');
     state.closeBlock(node);
   },
 
   hardBreak: (state, node, parent, index) => {
+    if (parent.type.name === 'heading') {
+      state.warn('lossy-structure', 'Heading line breaks flattened to a single line', parent.type.name);
+      if (index + 1 < parent.childCount) state.write(' ');
+      return;
+    }
     for (let i = index + 1; i < parent.childCount; i++) {
       if (parent.child(i).type !== node.type) {
         state.write('\\\n');
         return;
       }
     }
+    state.warn('lossy-structure', 'Trailing hard breaks omitted', node.type.name);
   },
 
   bulletList: (state, node) => {

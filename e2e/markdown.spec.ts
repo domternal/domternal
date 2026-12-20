@@ -183,6 +183,54 @@ for (const target of demoTargets) {
       await setContent(page, '<p></p>');
     });
 
+    test('audit: exporting one table preserves its header and explicit left alignment', async ({ page }) => {
+      const source = '| A | B |\n| :--- | --- |\n| x | y |';
+      expect(await runCommand(page, 'setMarkdownContent', source + '\n\nOutside')).toBe(true);
+      const result = await page.evaluate(() => {
+        const ed = (window as unknown as { __DEMO_EDITOR__: Editor }).__DEMO_EDITOR__;
+        const storage = ed.storage['markdown'] as MarkdownStorage;
+        return storage.serializer!.serialize(ed.state.doc.child(0));
+      });
+      expect(result.markdown).toBe(source);
+      expect(await runCommand(page, 'setMarkdownContent', result.markdown)).toBe(true);
+      const editor = page.locator(target.editorSelector);
+      await expect(editor.locator('table th')).toHaveText(['A', 'B']);
+      await expect(editor.locator('table td')).toHaveText(['x', 'y']);
+      await expect(editor).not.toContainText('Outside');
+    });
+
+    test('audit: a quote stays in the first list item across an export and import', async ({ page }) => {
+      expect(await runCommand(page, 'setMarkdownContent', '- > Quote\n- Next')).toBe(true);
+      expect(await runCommand(page, 'setMarkdownContent', await exportMarkdown(page))).toBe(true);
+      const items = page.locator(target.editorSelector).locator('ul li');
+      await expect(items).toHaveCount(2);
+      await expect(items.first().locator('blockquote')).toHaveText('Quote');
+      await expect(items.last()).toHaveText('Next');
+    });
+
+    test('audit: a multiline heading stays together and warns about its break', async ({ page }) => {
+      await setContent(page, '<h2>First<br>Second</h2>');
+      const result = await page.evaluate(() => {
+        const ed = (window as unknown as { __DEMO_EDITOR__: Editor }).__DEMO_EDITOR__;
+        const storage = ed.storage['markdown'] as MarkdownStorage;
+        return storage.serializer!.serialize(ed.state.doc);
+      });
+      expect(result.warnings).toContainEqual(expect.objectContaining({ code: 'lossy-structure', nodeType: 'heading' }));
+      expect(await runCommand(page, 'setMarkdownContent', result.markdown)).toBe(true);
+      await expect(page.locator(target.editorSelector).locator('h2')).toHaveText('First Second');
+    });
+
+    test('audit: the configured parser keeps every heading in a long document', async ({ page }) => {
+      const result = await page.evaluate(() => {
+        const ed = (window as unknown as { __DEMO_EDITOR__: Editor }).__DEMO_EDITOR__;
+        const storage = ed.storage['markdown'] as MarkdownStorage;
+        const doc = storage.parser!.parse('# Title\n\n'.repeat(5000) + '## End');
+        doc.check();
+        return { count: doc.childCount, last: doc.lastChild?.type.name, text: doc.lastChild?.textContent };
+      });
+      expect(result).toEqual({ count: 5001, last: 'heading', text: 'End' });
+    });
+
     test('integrity: code inside emphasis preserves later marks and literal code spaces', async ({ page }) => {
       const markdown = '**before `  npm  ` after** outside\n\n```ts\nconst x = 1;\n\n```';
       const editor = page.locator(target.editorSelector);

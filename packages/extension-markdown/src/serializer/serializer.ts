@@ -29,12 +29,13 @@ export function createMarkdownSerializer(
   return {
     serialize(node: PMNode): SerializeMarkdownResult {
       const state = new MarkdownSerializerState({ nodes, marks }, options);
-      if (node.isTextblock) {
-        // A lone textblock serializes as its inline content; there is no
-        // real parent to hand to a node serializer.
-        state.renderInline(node);
-      } else {
+      const root = node.type.schema.topNodeType;
+      if (node.type === root) {
         state.renderContent(node);
+      } else {
+        // A standalone block still needs its own mapping (e.g. table rows
+        // are deliberately silent outside their table serializer).
+        state.render(node, root.create(null, node), 0);
       }
       return { markdown: state.finish().replace(/\n+$/, ''), warnings: state.warnings };
     },

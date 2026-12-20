@@ -3,7 +3,7 @@
  * for the supported subset, and parse(serialize(doc)) must rebuild an equal
  * document for editor-built content.
  */
-import { afterAll, describe, expect, it } from 'vitest';
+import { afterAll, describe, expect, it, vi } from 'vitest';
 import {
   Blockquote,
   Bold,
@@ -31,7 +31,7 @@ import { Table, TableCell, TableHeader, TableRow } from '@domternal/extension-ta
 import { DOMParser as PMDOMParser } from '@domternal/pm/model';
 import type { Node as PMNode, Schema } from '@domternal/pm/model';
 import { parseMarkdown } from './parser/parser.js';
-import { serializeMarkdown } from './serializer/serializer.js';
+import { createMarkdownSerializer, serializeMarkdown } from './serializer/serializer.js';
 
 const extensions = [
   Document,
@@ -115,6 +115,73 @@ const FIXTURE = [
 ].join('\n');
 
 describe('markdown round trip', () => {
+  it.each([
+    '| Title | Date |\n| :--- | ---: |\n| Review | Today |',
+    '![Photo](https://example.org/a.png)',
+    '## Heading',
+    '1. First\n2. Last',
+    '> Quote',
+    '```js\nline()\n```',
+    '---',
+  ])('exports an individual block with the same syntax as the whole document for %s', source => {
+    const original = parseMarkdown(source, schema);
+    const block = original.child(0);
+    const exported = serializeMarkdown(block);
+    expect(exported).toEqual({ markdown: source, warnings: [] });
+    expect(createMarkdownSerializer().serialize(block)).toEqual(exported);
+    expect(parseMarkdown(exported.markdown, schema).eq(original)).toBe(true);
+  });
+
+  it('distinguishes explicit left alignment from no table alignment', () => {
+    const input = '| A | B | C | D |\n| :--- | --- | ---: | :---: |\n| a | b | c | d |';
+    const original = parseMarkdown(input, schema);
+    const result = serializeMarkdown(original);
+    expect(result).toEqual({ markdown: input, warnings: [] });
+    expect(parseMarkdown(result.markdown, schema).eq(original)).toBe(true);
+  });
+
+  it.each([
+    '- > Quote\n- Next',
+    '1. Intro\n2. ![Photo](https://example.org/a.png)\n3. Last',
+    '- ```ts\n  log()\n  ```\n- End',
+    '- ___\n- Next',
+    '- Parent\n  - > Quote\n  - Next',
+  ])('keeps a block at the start of its list item in %s', source => {
+    const original = parseMarkdown(source, schema);
+    for (const tightLists of [false, true]) {
+      const { markdown, warnings } = serializeMarkdown(original, { tightLists });
+      expect(warnings).toEqual([]);
+      expect(parseMarkdown(markdown, schema).eq(original), markdown).toBe(true);
+    }
+  });
+
+  it('keeps a multiline title in a single heading and reports the lost break', () => {
+    const { markdown, warnings } = serializeMarkdown(docFrom('<h2>First<br>Second</h2>'));
+    expect(markdown).toBe('## First Second');
+    expect(warnings).toEqual([expect.objectContaining({ code: 'lossy-structure', nodeType: 'heading' })]);
+    expect(parseMarkdown(markdown, schema).eq(docFrom('<h2>First Second</h2>'))).toBe(true);
+  });
+
+  it('reports trailing hard breaks that Markdown cannot preserve', () => {
+    const { markdown, warnings } = serializeMarkdown(docFrom('<p>First<br>Last<br><br></p>'));
+    expect(markdown).toBe('First\\\nLast');
+    expect(warnings).toEqual([expect.objectContaining({ code: 'lossy-structure', nodeType: 'hardBreak' })]);
+  });
+
+  it('does not rescan all preceding siblings to parse each heading', () => {
+    const match = vi.spyOn(schema.topNodeType.contentMatch, 'matchFragment');
+    try {
+      const count = 500;
+      const doc = parseMarkdown('# Title\n\n'.repeat(count), schema);
+      expect(doc.childCount).toBe(count);
+      expect(doc.lastChild?.type.name).toBe('heading');
+      const visited = match.mock.calls.reduce((sum, [fragment]) => sum + fragment.childCount, 0);
+      expect(visited).toBeLessThan(count * 5);
+    } finally {
+      match.mockRestore();
+    }
+  });
+
   it('serialize(parse(md)) reproduces the fixture exactly', () => {
     const doc = parseMarkdown(FIXTURE, schema);
     const { markdown, warnings } = serializeMarkdown(doc);
