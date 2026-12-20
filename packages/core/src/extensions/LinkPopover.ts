@@ -265,6 +265,11 @@ function linkPopoverPlugin({ editor, markType, protocols }: LinkPopoverPluginOpt
     // handler sees the updated value.
     editor.view.dispatch(state.tr.setMeta(linkPopoverPluginKey, state.selection));
 
+    if (!isOpen || !linkPopoverPluginKey.getState(editor.state)) {
+      hide(false);
+      return;
+    }
+
     // Position below the anchor element (toolbar/bubble-menu button) or cursor
     const reference: Element | { getBoundingClientRect: () => DOMRect } = anchorElement ?? {
       getBoundingClientRect: () => {
@@ -457,6 +462,12 @@ function linkPopoverPlugin({ editor, markType, protocols }: LinkPopoverPluginOpt
     e.preventDefault();
   };
 
+  let attached = false;
+  const dispose = (): void => {
+    hide(false);
+    el.remove();
+  };
+
   return new Plugin({
     key: linkPopoverPluginKey,
 
@@ -470,9 +481,15 @@ function linkPopoverPlugin({ editor, markType, protocols }: LinkPopoverPluginOpt
         if (target.empty && tr.mapping.mapResult(target.from).deletedAcross) return null;
         if (target instanceof TextSelection && !target.empty) {
           // Exclude insertions just outside the original text at either edge.
-          const from = tr.mapping.map(target.from, 1);
-          const to = tr.mapping.map(target.to, -1);
-          if (from >= to) return null;
+          let { from, to } = target;
+          for (const map of tr.mapping.maps) {
+            const start = map.mapResult(from, 1);
+            const end = map.mapResult(to, -1);
+            // Equal-length replacements can keep both positions intact.
+            if (start.pos >= end.pos || (start.deleted && end.deleted)) return null;
+            from = start.pos;
+            to = end.pos;
+          }
           return TextSelection.between(tr.doc.resolve(from), tr.doc.resolve(to));
         }
         const mapped = target.map(tr.doc, tr.mapping);
@@ -489,11 +506,12 @@ function linkPopoverPlugin({ editor, markType, protocols }: LinkPopoverPluginOpt
       },
     },
 
-    view: () => {
+    view: (view) => {
+      attached = true;
       updateLabels();
       const unsubscribeI18n = editor.i18n.subscribe(updateLabels);
       // Append to document.body so it's not clipped by .dm-editor overflow:hidden
-      document.body.appendChild(el);
+      if (!el.isConnected) document.body.appendChild(el);
 
       // Register all event listeners here - ProseMirror calls destroy()/view()
       // on plugin view rebuilds, so listeners must be re-attached each time.
@@ -514,7 +532,7 @@ function linkPopoverPlugin({ editor, markType, protocols }: LinkPopoverPluginOpt
         },
         destroy: () => {
           unsubscribeI18n();
-          hide(false);
+          attached = false;
           input.removeEventListener('keydown', onInputKeydown);
           input.removeEventListener('input', clearInvalid);
           applyBtn.removeEventListener('mousedown', onPreventBlur);
@@ -525,7 +543,13 @@ function linkPopoverPlugin({ editor, markType, protocols }: LinkPopoverPluginOpt
           removeBtn.removeEventListener('keydown', onButtonKeydown);
           document.removeEventListener('mousedown', onClickOutside);
           editor.off('linkEdit', onLinkEdit);
-          el.remove();
+          // Reconfiguring other plugins rebuilds views synchronously. Keep
+          // the focused input in place if its selection survived the rebuild.
+          if (!editor.isDestroyed && isOpen && linkPopoverPluginKey.getState(view.state)) {
+            queueMicrotask(() => { if (!attached) dispose(); });
+          } else {
+            dispose();
+          }
         },
       };
     },

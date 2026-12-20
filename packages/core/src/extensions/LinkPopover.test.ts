@@ -2,7 +2,7 @@
  * Tests for LinkPopover extension
  */
 import { describe, it, expect, afterEach, beforeEach } from 'vitest';
-import { TextSelection } from '@domternal/pm/state';
+import { Plugin, PluginKey, TextSelection } from '@domternal/pm/state';
 import { Selection } from './Selection.js';
 import { LinkPopover } from './LinkPopover.js';
 import { Link } from '../marks/Link.js';
@@ -57,12 +57,41 @@ describe('LinkPopover', () => {
     expect(host.querySelectorAll('a')).toHaveLength(1);
   });
 
-  it.each(['lock', 'delete', 'switch'])('discards a pending link on %s', action => {
+  it('keeps focus, draft and mapped target while unrelated plugins change', () => {
+    editor = new Editor({ element: host, extensions: allExtensions, content: '<p>One two</p>' });
+    editor.commands.setSelection(1, 4);
+    editor.emit('linkEdit', { anchorElement: host });
+    const input = document.querySelector<HTMLInputElement>('.dm-link-popover-input')!;
+    input.value = 'example.com';
+    const key = new PluginKey('independent');
+    editor.registerPlugin(new Plugin({ key }));
+    editor.view.dispatch(editor.state.tr.insertText('New ', 1));
+    editor.unregisterPlugin(key);
+    expect(document.activeElement).toBe(input);
+    expect(input.value).toBe('example.com');
+    input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter' }));
+    expect(host.querySelector('a')?.textContent).toBe('One');
+    expect(host.querySelector('.dm-link-pending')).toBeNull();
+    editor.emit('linkEdit', { anchorElement: host });
+    editor.destroy();
+    expect(document.querySelector('.dm-link-popover')).toBeNull();
+  });
+
+  it('does not open a dialog without a committed target', () => {
+    editor = new Editor({ element: host, extensions: allExtensions, content: '<p>One two</p>' });
+    editor.commands.setSelection(1, 4);
+    editor.registerPlugin(new Plugin({ filterTransaction: () => false }));
+    editor.emit('linkEdit', { anchorElement: host });
+    expect(document.querySelector('.dm-link-popover[data-show]')).toBeNull();
+  });
+
+  it.each(['lock', 'delete', 'replace', 'switch'])('discards a pending link on %s', action => {
     editor = new Editor({ element: host, extensions: allExtensions, content: '<p>One two</p>' });
     editor.commands.setSelection(1, 4);
     editor.emit('linkEdit', { anchorElement: host });
     if (action === 'lock') editor.setEditable(false);
     if (action === 'delete') editor.view.dispatch(editor.state.tr.delete(1, 4));
+    if (action === 'replace') editor.view.dispatch(editor.state.tr.insertText('New', 1, 4));
     if (action === 'switch') editor.setContent('<p>Next</p>', false);
     expect(document.querySelector('.dm-link-popover[data-show]')).toBeNull();
     expect(host.querySelector('.dm-link-pending')).toBeNull();
