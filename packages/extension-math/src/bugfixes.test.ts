@@ -91,6 +91,26 @@ function openEdit(editor: Editor, pos: number, latex: string, displayMode = fals
   editor.view.dispatch(editor.view.state.tr.setMeta(mathEditPluginKey, { pos, latex, displayMode }));
 }
 
+describe('composition keys in a formula draft', () => {
+  it.each(['Enter', 'Escape'])('leaves %s to the input method through its final key', key => {
+    const editor = mk('<p><span data-type="math-inline" data-latex="x"></span></p>');
+    try {
+      openEdit(editor, 1, 'x');
+      const input = shownTextarea();
+      input.value = 'draft';
+      for (const init of [{ isComposing: true }, { keyCode: 229 }]) {
+        const event = new KeyboardEvent('keydown', { ...init, key, bubbles: true, cancelable: true });
+        input.dispatchEvent(event);
+        expect(event.defaultPrevented).toBe(false);
+        expect(nodeLatex(editor, 'mathInline')).toBe('x');
+        expect(shownTextarea().value).toBe('draft');
+      }
+      input.dispatchEvent(new KeyboardEvent('keydown', { key }));
+      expect(nodeLatex(editor, 'mathInline')).toBe(key === 'Enter' ? 'draft' : 'x');
+    } finally { editor.destroy(); }
+  });
+});
+
 describe('read-only guard', () => {
   it('does not open the edit popover when the editor is read-only', () => {
     const editor = mk('<p><span data-type="math-inline" data-latex="a"></span></p>', false);

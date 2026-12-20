@@ -141,6 +141,24 @@ for (const target of demoTargets) {
       await expect(page.locator('.dm-math-popover[data-show]')).toHaveCount(0);
     });
 
+    test('audit: composing a formula leaves Enter and Escape to the input method', async ({ page }) => {
+      await setContent(page, adjacentEquations);
+      await page.locator(inlineSelector).first().click();
+      const input = page.locator('.dm-math-popover[data-show] textarea');
+      await input.fill('x + 1');
+      await input.dispatchEvent('keydown', { key: 'Enter', isComposing: true });
+      await input.dispatchEvent('keydown', { key: 'Escape', isComposing: true });
+      await input.evaluate(el => {
+        const event = new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true });
+        Object.defineProperty(event, 'keyCode', { value: 229 });
+        el.dispatchEvent(event);
+      });
+      await expect(input).toHaveValue('x + 1');
+      expect(await equationSources(page)).toEqual(['x', 'y']);
+      await input.press('Enter');
+      expect(await equationSources(page)).toEqual(['x + 1', 'y']);
+    });
+
     test('integrity: read-only mode discards a pending edit and prevents later commits', async ({ page }) => {
       await setContent(page, adjacentEquations);
       await page.locator(inlineSelector).first().click();

@@ -214,7 +214,11 @@ export const MathEditing = Extension.create<MathEditingOptions>({
     };
 
     const onKeydown = (e: KeyboardEvent): void => {
-      if (e.isComposing) return;
+      // Older peers lack the shared guard. Safari can send the final
+      // composition key after compositionend with just its legacy code.
+      const editor = this.editor as { isComposing?(event: KeyboardEvent): boolean } | null;
+      // eslint-disable-next-line @typescript-eslint/no-deprecated
+      if (editor?.isComposing?.(e) ?? (e.isComposing || e.keyCode === 229 || currentView?.composing)) return;
       if (e.key === 'Enter' && !e.shiftKey) {
         e.preventDefault();
         apply();
