@@ -37,7 +37,7 @@ export interface DomternalProps extends UseEditorOptions {
  * </Domternal>
  * ```
  *
- * @example Editor on the very first render (client-only apps)
+ * @example Editor before the first browser paint (client-only apps)
  * ```tsx
  * <Domternal extensions={extensions} immediatelyRender>
  *   <Domternal.Toolbar />

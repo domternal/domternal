@@ -60,11 +60,9 @@ export interface UseEditorOptions {
   /** Output format for content comparison. @default 'html' */
   outputFormat?: 'html' | 'json';
   /**
-   * Create the editor synchronously during the first render so `editor`
-   * is available immediately, with no null flash on first paint. The view
-   * starts in a detached element and is adopted into the mount point by
-   * the mount effect. Client-only: the default defers creation to a mount
-   * effect, which never runs during server-side rendering.
+   * Create the editor in a layout effect before the first browser paint.
+   * The first render still receives null so React can discard suspended work
+   * without creating views or leaking event handlers. Client only.
    * @default false
    */
   immediatelyRender?: boolean;
@@ -136,7 +134,7 @@ function sameExtensions(next: readonly AnyExtension[], built: readonly AnyExtens
  * return <div className="dm-editor"><div ref={editorRef} /></div>;
  * ```
  *
- * @example Editor available on the very first render (client-only apps)
+ * @example Editor available before the first paint (client-only apps)
  * ```tsx
  * const { editor, editorRef } = useEditor({
  *   extensions,
@@ -168,7 +166,7 @@ export function useEditor(options: UseEditorOptions = {}, deps?: DependencyList)
 
   const editorRef = useRef<HTMLDivElement>(null);
   const instanceRef = useRef<Editor | null>(null);
-  const pendingContentRef = useRef<Content | null>(null);
+  const pendingDocument = useRef<Editor['state']['doc'] | null>(null);
   const syncedI18nRef = useRef(options.i18n);
 
   // Suspense can abandon a render while the previous document remains editable.
@@ -201,7 +199,7 @@ export function useEditor(options: UseEditorOptions = {}, deps?: DependencyList)
 
   // Reports the editor makes while it is constructed wait here until the
   // editor is announced, just before onCreate: its view does not exist yet,
-  // and with immediatelyRender construction runs during render. Later
+  // so only announce the document once the view is ready. Later
   // reports are delivered as they happen.
   const constructionReportsRef = useRef<(() => void)[] | null>(null);
 
@@ -307,7 +305,7 @@ export function useEditor(options: UseEditorOptions = {}, deps?: DependencyList)
     setEditor(null);
     if (!current || current.isDestroyed) return;
     try {
-      pendingContentRef.current = current.getJSON();
+      pendingDocument.current = current.state.doc;
       callbacksRef.current.onDestroy?.();
     } finally {
       current.destroy();
@@ -336,63 +334,36 @@ export function useEditor(options: UseEditorOptions = {}, deps?: DependencyList)
       return;
     }
     destroyCurrentEditor();
-    pendingContentRef.current = null;
+    pendingDocument.current = null;
     createEditorInstance(element, candidate, false);
   }
 
-  // With immediatelyRender, the editor is constructed during the first
-  // render so consumers never see a null editor. The ref mount point is not
-  // attached yet at that moment, so the view starts in a detached element;
-  // the mount effect adopts it. Core schedules autofocus on a macrotask,
-  // which fires after that adoption, so autofocus still lands in the DOM.
-  const [editor, setEditor] = useState<Editor | null>(() => {
-    if (!immediatelyRender) return null;
-    if (typeof window === 'undefined') {
-      throw new Error(
-        '[@domternal/react] immediatelyRender: true creates the editor during render, '
-        + 'which cannot work during server-side rendering. Remove the option for SSR; '
-        + 'the editor is then created after mount.',
-      );
-    }
-    // StrictMode double-invokes this initializer on mount; the ref object is
-    // shared between the two render passes, so reuse the first instance
-    // instead of building (and leaking) a second one.
-    if (instanceRef.current && !instanceRef.current.isDestroyed) {
-      return instanceRef.current;
-    }
-    return buildEditorInstance(document.createElement('div'), content, autofocus);
-  });
+  const [editor, setEditor] = useState<Editor | null>(null);
 
-  // Create editor on mount (or adopt the render-created one)
-  useEffect(() => {
-    const existing = instanceRef.current;
-    if (existing && !existing.isDestroyed) {
-      // immediatelyRender path: the editor already exists from the first
-      // render. Adopt its DOM into the ref mount point if the consumer
-      // attached one (composable consumers adopt via Domternal.Content or
-      // EditorContent instead), then announce creation.
-      const mount = editorRef.current;
-      if (mount) existing.adoptDom(mount);
-      announceEditor(existing);
-      return () => {
-        destroyCurrentEditor();
-      };
-    }
+  if (immediatelyRender && typeof window === 'undefined') {
+    throw new Error('[@domternal/react] immediatelyRender: true requires a browser. Remove the option for SSR.');
+  }
 
-    // Use the ref element if available, otherwise create a detached div
-    // (composable pattern: Domternal.Content will adopt the DOM later)
+  function mount(): void {
+    if (instanceRef.current) return;
     const element = editorRef.current ?? document.createElement('div');
+    // React can replay effects for a mounted editor. Keep the immutable
+    // document until then instead of serializing on every unmount.
+    const initialContent = pendingDocument.current?.toJSON() as Content | undefined;
+    pendingDocument.current = null;
+    createEditorInstance(element, initialContent ?? content, autofocus);
+  }
 
-    const initialContent = pendingContentRef.current ?? content;
-    pendingContentRef.current = null;
+  // Never create resources during render. An abandoned Suspense subtree
+  // has no effect cleanup. Layout effects can also replay on reveal.
+  useCommitEffect(() => {
+    if (immediatelyRender) mount();
+  }, []);
 
-    createEditorInstance(element, initialContent, autofocus);
-
-    return () => {
-      destroyCurrentEditor();
-    };
-    // Mount-only effect: refs (extensionsRef, depsRef) and props are
-    // intentionally omitted - separate effects below sync extensions, deps, content.
+  useEffect(() => {
+    if (!immediatelyRender) mount();
+    return destroyCurrentEditor;
+    // Mount only. The effects below synchronize subsequent inputs.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 

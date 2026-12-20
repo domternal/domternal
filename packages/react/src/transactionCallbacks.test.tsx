@@ -55,6 +55,25 @@ afterEach(async () => {
 });
 
 describe('React transaction callbacks', () => {
+  it('never constructs an immediately rendered editor for an abandoned Suspense tree', async () => {
+    const created = vi.fn();
+    const destroyed = vi.fn();
+    const Probe = Extension.create({ name: 'probe', onCreate: created, onDestroy: destroyed });
+    const Gate = lazy(() => new Promise<never>(() => { /* no resolution */ }));
+    await update(() => {
+      root.render(<Suspense fallback="Loading">
+        <DomternalEditor immediatelyRender extensions={[Probe]} onCreate={onCreate}>
+          <Gate />
+        </DomternalEditor>
+      </Suspense>);
+    });
+    expect(container.textContent).toBe('Loading');
+    await update(() => { root.render(null); });
+    expect(created).not.toHaveBeenCalled();
+    expect(destroyed).not.toHaveBeenCalled();
+    expect(editors).toHaveLength(0);
+  });
+
   it('only switches save handlers when a suspended document commits', async () => {
     const saved: string[] = [];
     const Gate = lazy(() => new Promise<never>(() => { /* abandoned transition */ }));

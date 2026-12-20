@@ -103,6 +103,9 @@ for component props, selectors, custom node views, and additional menus.
 - `useEditorState(editor).jsonContent` updates when a document attribute changes,
   even if the rendered HTML stays the same.
 - Editor creation waits until the component mounts, so `editor` starts as `null`.
+  With `immediatelyRender: true`, the editor is created in a layout effect
+  before the first browser paint. The first render still receives `null`.
+  This lets React discard a suspended render without leaving an editor behind.
   Keep the default `immediatelyRender: false` for SSR. Next.js App Router editor
   components need `'use client'`. See [SSR setup](https://domternal.dev/v1/guides/react/#ssr-nextjs).
 - `onContentError` reports invalid initial content and rejected replacements.
