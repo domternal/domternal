@@ -237,6 +237,19 @@ export function createMentionSuggestionPlugin(
     }
   }
 
+  function closeRenderer(): void {
+    renderedProps = null;
+    const current = renderer;
+    renderer = null;
+    current?.onExit();
+  }
+
+  function cancel(): void {
+    cleanup();
+    requestId += 1;
+    closeRenderer();
+  }
+
   function notifyRenderer(props: MentionSuggestionProps): void {
     renderedLocaleRevision = i18n?.getSnapshot().revision;
     const current = { ...props, ...(i18n ? { i18n, localeRevision: i18n.getSnapshot().revision } : {}) };
@@ -307,7 +320,7 @@ export function createMentionSuggestionPlugin(
         update(view: EditorView) {
           // Core repaints the same state for locale changes. Reuse the resolved
           // suggestions so translations cannot start another request or debounce.
-          if (view.state === previousState) {
+          if (view.state === previousState && view.editable) {
             refreshLocale();
             return;
           }
@@ -318,19 +331,22 @@ export function createMentionSuggestionPlugin(
           if (view.editable && pluginState.active && pluginState.range) {
             // Check shouldShow - if it returns false, treat as inactive
             if (shouldShow && !shouldShow({ state: view.state, view })) {
-              cleanup();
-              requestId += 1;
-              renderedProps = null;
-              if (renderer) {
-                renderer.onExit();
-                renderer = null;
-              }
+              cancel();
               return;
             }
-            // Command reads current plugin state when invoked, not stale closure
+
+            // Metadata updates do not supersede an in-flight lookup.
+            if (renderedProps && renderedProps.query === pluginState.query
+              && renderedProps.range.from === pluginState.range.from && renderedProps.range.to === pluginState.range.to) {
+              refreshLocale();
+              return;
+            }
+
+            cleanup();
+            const fetchId = ++requestId;
             const command = (item: MentionItem): void => {
               const currentState = key.getState(view.state);
-              if (view.isDestroyed || !view.editable || !currentState?.range || !nodeType) return;
+              if (fetchId !== requestId || view.isDestroyed || !view.editable || !currentState?.range || !nodeType) return;
 
               const { tr } = view.state;
               const node = nodeType.create({
@@ -362,28 +378,27 @@ export function createMentionSuggestionPlugin(
             // Fetch items and notify renderer
             const fetchAndRender = (): void => {
               const cur = key.getState(view.state);
-              if (!cur?.active || !cur.range) return;
+              if (fetchId !== requestId || !cur?.active || !cur.range) return;
 
-              const fetchId = ++requestId;
               const query = cur.query;
+              const deliver = (items: MentionItem[]): void => {
+                const latest = key.getState(view.state);
+                if (fetchId !== requestId || !latest?.active || !latest.range || latest.query !== query) return;
+                notifyRenderer({ query, range: latest.range, items, command, clientRect, element: view.dom });
+              };
               const result = getItems({ query, trigger });
-
-              if (result instanceof Promise) {
-                void result.then((items) => {
-                  const latest = key.getState(view.state);
-                  if (fetchId !== requestId || !latest?.active || !latest.range || latest.query !== query) return;
-                  notifyRenderer({ query: latest.query, range: latest.range, items, command, clientRect, element: view.dom });
-                }).catch(() => {
-                  // Swallow - suggestion stays active with no items
-                });
+              if (Array.isArray(result)) {
+                deliver(result);
               } else {
-                notifyRenderer({ query: cur.query, range: cur.range, items: result, command, clientRect, element: view.dom });
+                // There must be no selectable rows from the previous request,
+                // including when this lookup rejects or never settles.
+                if (fetchId === requestId) closeRenderer();
+                void result.then(deliver, () => { /* An unavailable query has no options. */ });
               }
             };
 
-            cleanup();
-
             if (debounceMs > 0) {
+              closeRenderer();
               // Debounced: delay the entire items() call to avoid hammering APIs
               debounceTimer = setTimeout(fetchAndRender, debounceMs);
             } else {
@@ -391,23 +406,13 @@ export function createMentionSuggestionPlugin(
               fetchAndRender();
             }
           } else {
-            cleanup();
-            requestId += 1;
-            renderedProps = null;
-            renderer?.onExit();
-            renderer = null;
+            cancel();
           }
         },
 
         destroy() {
           unsubscribeI18n?.();
-          requestId += 1;
-          renderedProps = null;
-          cleanup();
-          if (renderer) {
-            renderer.onExit();
-            renderer = null;
-          }
+          cancel();
         },
       };
     },
