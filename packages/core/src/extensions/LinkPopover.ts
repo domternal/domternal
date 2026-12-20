@@ -398,13 +398,8 @@ function linkPopoverPlugin({ editor, markType, protocols }: LinkPopoverPluginOpt
     }
   };
 
-  const isComposing = (e: KeyboardEvent): boolean =>
-    // Safari can send the final composition key with only the legacy code.
-    // eslint-disable-next-line @typescript-eslint/no-deprecated
-    e.isComposing || e.keyCode === 229 || editor.view.composing;
-
   const onInputKeydown = (e: KeyboardEvent): void => {
-    if (isComposing(e)) return;
+    if (editor.isComposing(e)) return;
     if (e.key === 'Enter') {
       e.preventDefault();
       applyLink();
@@ -423,7 +418,7 @@ function linkPopoverPlugin({ editor, markType, protocols }: LinkPopoverPluginOpt
   };
 
   const onButtonKeydown = (e: KeyboardEvent): void => {
-    if (isComposing(e)) return;
+    if (editor.isComposing(e)) return;
     if (e.key === 'Escape') {
       e.preventDefault();
       hide();

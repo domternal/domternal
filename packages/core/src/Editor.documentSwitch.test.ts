@@ -21,6 +21,16 @@ afterEach(() => {
 });
 
 describe('composition keys', () => {
+  it('recognizes composition in the view between browser events', () => {
+    const editor = open('<p>First</p>');
+    const key = new KeyboardEvent('keydown', { key: 'Enter' });
+    expect(editor.isComposing(key)).toBe(false);
+    editor.view.dom.dispatchEvent(new CompositionEvent('compositionstart', { bubbles: true }));
+    expect(editor.isComposing(key)).toBe(true);
+    editor.view.dom.dispatchEvent(new CompositionEvent('compositionend', { bubbles: true }));
+    expect(editor.isComposing(key)).toBe(false);
+  });
+
   it.each([{ isComposing: true }, { keyCode: 229 }])('bypasses Enter commands without canceling the browser event', init => {
     const editor = open('<p>First</p>');
     const before = editor.state.doc;

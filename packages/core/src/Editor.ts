@@ -369,6 +369,12 @@ export class Editor extends EventEmitter<EditorEvents> {
     return this._isDestroyed;
   }
 
+  /** Keep composition keys, including Safari's final IME key, out of commands. */
+  isComposing(event: KeyboardEvent): boolean {
+    // eslint-disable-next-line @typescript-eslint/no-deprecated
+    return event.isComposing || event.keyCode === 229 || this.view.composing;
+  }
+
   /**
    * Gets single commands for immediate execution
    * @example editor.commands.focus('end')
@@ -1002,8 +1008,7 @@ export class Editor extends EventEmitter<EditorEvents> {
       handleDOMEvents: {
         // Leave composition keys to the browser even between composition events.
         // Returning true here skips keymaps without calling preventDefault.
-        // eslint-disable-next-line @typescript-eslint/no-deprecated
-        keydown: (_view, event) => event.isComposing || event.keyCode === 229,
+        keydown: (_view, event) => this.isComposing(event),
         paste: (view, event) => {
           clearPendingClipboardPasteTransaction(view);
           recordNativeClipboardEvent(view, event);
