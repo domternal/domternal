@@ -1799,6 +1799,28 @@ describe('TableView', () => {
   });
 
   describe('cell toolbar button click listeners', () => {
+    it('retracts a stale toolbar when going directly to another table row', () => {
+      const table = (id: string): string => `<table><tr><td>${id}1</td><td>${id}2</td></tr></table>`;
+      editor = new Editor({ element: host, extensions: allExtensions, content: table('A') + '<p></p>' + table('B') });
+      const containers = host.querySelectorAll<HTMLElement>('.dm-table-container');
+      const first = tableViewMap.get(containers[0]!)!;
+      const second = tableViewMap.get(containers[1]!)!;
+      editor.view.dispatch(editor.state.tr.setSelection(CellSelection.create(editor.state.doc, cellPosOf(editor, 'A1'))));
+      const toolbar = internals(first).cellToolbar;
+      expect(toolbar.style.display).toBe('flex');
+      internals(first).colorBtn.click();
+      const swatch = document.querySelector<HTMLButtonElement>('.dm-color-swatch')!;
+      internals(second).hoveredRow = 0;
+      internals(second).rowHandle.click();
+      expect(selectedTexts(editor)).toEqual(['B1', 'B2']);
+      expect(toolbar.style.display).toBe('');
+      expect(swatch.isConnected).toBe(false);
+      const before = editor.state.doc;
+      toolbar.querySelector<HTMLButtonElement>('[aria-label="Toggle header cell"]')!.click();
+      swatch.click();
+      expect(editor.state.doc).toBe(before);
+    });
+
     it('colorBtn click opens color dropdown', () => {
       editor = new Editor({
         element: host,

@@ -35,10 +35,9 @@ import type { I18nService, ResolvedMessage } from '@domternal/core';
 import { tableMessages } from './messages.js';
 
 import { addColumnWithWidths } from './helpers/constrainedColumn.js';
-import { resolveSpan } from './helpers/cellAttributes.js';
+import { lineCells, sameGridSize, syncColumns } from './helpers/tableGrid.js';
 import { tableHoldsUnsupportedSpan } from './helpers/guardedTableEditing.js';
 import { getNodeTableLayout } from './helpers/tableLayout.js';
-import { resolveColumnWidths } from './helpers/columnWidths.js';
 
 import {
   DOTS_H, DOTS_V, CHEVRON_DOWN,
@@ -57,18 +56,6 @@ type PMCommand = (
 
 /** Type-safe lookup from container DOM element → TableView instance. */
 export const tableViewMap = new WeakMap<HTMLElement, TableView>();
-
-/**
- * Whether two versions of a table have as many rows and columns as each other. The later version
- * holds only supported spans; an earlier one that held other spans builds no table map and
- * counts as a different size.
- */
-function sameGridSize(previous: PMNode, current: PMNode): boolean {
-  if (tableHoldsUnsupportedSpan(previous)) return false;
-  const before = TableMap.get(previous);
-  const after = TableMap.get(current);
-  return before.width === after.width && before.height === after.height;
-}
 
 export class TableView implements NodeView {
   node: PMNode;
@@ -317,6 +304,13 @@ export class TableView implements NodeView {
 
   // ─── Cell toolbar (floating strip for CellSelection) ──────────────────
 
+  /** A delayed click must never follow a selection into another table. */
+  private ownsCellSelection(): boolean {
+    const { selection } = this.view.state;
+    return !this.view.isDestroyed && this.view.editable && selection instanceof CellSelection
+      && this.view.dom.contains(this.dom) && selection.$anchorCell.start(-1) === this.getTablePos() + 1;
+  }
+
   private buildCellToolbar(): HTMLElement {
     const toolbar = document.createElement('div');
     toolbar.className = 'dm-table-cell-toolbar';
@@ -331,7 +325,7 @@ export class TableView implements NodeView {
     toolbar.addEventListener(
       'click',
       (e) => {
-        if (!this.view.editable) {
+        if (!this.ownsCellSelection()) {
           e.preventDefault();
           e.stopPropagation();
         }
@@ -478,7 +472,7 @@ export class TableView implements NodeView {
     const tableRect = this.table.getBoundingClientRect();
 
     // Column handle: above the table, centred on a cell lying wholly in the targeted column.
-    const columnCells = this.lineCells('column', this.hoveredCol);
+    const columnCells = lineCells(this.node, 'column', this.hoveredCol);
     const columnCell = columnCells ? this.view.nodeDOM(this.getTablePos() + 1 + columnCells[0]) : null;
     const columnRect = (columnCell instanceof HTMLElement ? columnCell : cell).getBoundingClientRect();
     this.colHandle.style.left = String(columnRect.left - containerRect.left + columnRect.width / 2 - 12) + 'px';
@@ -489,7 +483,7 @@ export class TableView implements NodeView {
     this.rowHandle.style.left = String(tableRect.left - containerRect.left - 16) + 'px';
     this.rowHandle.style.top = String(rowRect.top - containerRect.top + rowRect.height / 2 - 12) + 'px';
 
-    this.showHandles(columnCells !== null, this.lineCells('row', this.hoveredRow) !== null);
+    this.showHandles(columnCells !== null, lineCells(this.node, 'row', this.hoveredRow) !== null);
   }
 
   /**
@@ -507,35 +501,6 @@ export class TableView implements NodeView {
       return TableMap.get(this.node).findCell($pos.before(depth + 2) - tableStart);
     }
     return null;
-  }
-
-  /**
-   * The table offsets of the first and last cells lying wholly in one row or column, or null when
-   * merged cells cover all of it. A cell reaching into the line before or after is left out, so a
-   * selection between the two covers that one line, and a command run on it changes no other.
-   */
-  private lineCells(axis: 'row' | 'column', index: number): [number, number] | null {
-    const map = TableMap.get(this.node);
-    const { width } = map;
-    const column = axis === 'column';
-    if (index < 0 || index >= (column ? width : map.height)) return null;
-    let first: number | undefined;
-    let last: number | undefined;
-    for (let i = 0, length = column ? map.height : width; i < length; i++) {
-      const slot = column ? i * width + index : index * width + i;
-      const offset = map.map[slot];
-      if (offset === undefined || offset === last) continue;
-      // A cell spans into a neighbouring line when the slot next to it across the line holds it
-      // too: left or right for a column, above or below for a row. Past the first or last column
-      // the map goes on in another row, so those slots are not compared.
-      const spans = column
-        ? (index > 0 && map.map[slot - 1] === offset) || (index < width - 1 && map.map[slot + 1] === offset)
-        : map.map[slot - width] === offset || map.map[slot + width] === offset;
-      if (spans) continue;
-      first ??= offset;
-      last = offset;
-    }
-    return first === undefined || last === undefined ? null : [first, last];
   }
 
   // ─── Cell toolbar positioning (driven by CellSelection plugin) ────────
@@ -737,7 +702,7 @@ export class TableView implements NodeView {
    * line is not selected and does not widen the selection. False when the line has none.
    */
   private selectLine(axis: 'row' | 'column', index: number): boolean {
-    const cells = this.lineCells(axis, index);
+    const cells = lineCells(this.node, axis, index);
     if (!cells) return false;
     const tableStart = this.getTablePos() + 1;
     this.dispatchCellSelection(CellSelection.create(this.view.state.doc, tableStart + cells[0], tableStart + cells[1]));
@@ -851,7 +816,7 @@ export class TableView implements NodeView {
       resetBtn.addEventListener('click', (e) => {
         e.stopPropagation();
         // Refuse the edit if the editor went read-only while this was open.
-        if (this.view.editable) setCellAttr('background', null)(this.view.state, this.view.dispatch);
+        if (this.ownsCellSelection()) setCellAttr('background', null)(this.view.state, this.view.dispatch);
         this.closeDropdown();
       });
       palette.appendChild(resetBtn);
@@ -865,7 +830,7 @@ export class TableView implements NodeView {
         this.bindLabel(swatch, () => localizeMessage(this.i18n, tableMessages.colorSwatch, { color }));
         swatch.addEventListener('click', (e) => {
           e.stopPropagation();
-          if (this.view.editable) setCellAttr('background', color)(this.view.state, this.view.dispatch);
+          if (this.ownsCellSelection()) setCellAttr('background', color)(this.view.state, this.view.dispatch);
           this.closeDropdown();
         });
         palette.appendChild(swatch);
@@ -899,7 +864,7 @@ export class TableView implements NodeView {
       for (const a of hAligns) {
         const isActive = curTextAlign === a.value || (!curTextAlign && a.value === 'left');
         dropdown.appendChild(this.createAlignItem(a.icon, a.label, isActive, () => {
-          if (this.view.editable) setCellAttr('textAlign', a.value === 'left' ? null : a.value)(this.view.state, this.view.dispatch);
+          if (this.ownsCellSelection()) setCellAttr('textAlign', a.value === 'left' ? null : a.value)(this.view.state, this.view.dispatch);
           this.closeDropdown();
         }));
       }
@@ -912,7 +877,7 @@ export class TableView implements NodeView {
       for (const a of vAligns) {
         const isActive = curVerticalAlign === a.value || (!curVerticalAlign && a.value === 'top');
         dropdown.appendChild(this.createAlignItem(a.icon, a.label, isActive, () => {
-          if (this.view.editable) setCellAttr('verticalAlign', a.value === 'top' ? null : a.value)(this.view.state, this.view.dispatch);
+          if (this.ownsCellSelection()) setCellAttr('verticalAlign', a.value === 'top' ? null : a.value)(this.view.state, this.view.dispatch);
           this.closeDropdown();
         }));
       }
@@ -1070,64 +1035,7 @@ export class TableView implements NodeView {
 
   // ─── Column management ───────────────────────────────────────────────
 
-  /**
-   * Update colgroup col elements based on cell widths.
-   * Matches prosemirror-tables' updateColumnsOnResize behavior:
-   * - Reuses existing col elements (avoids DOM churn during resize)
-   * - Uses defaultCellMinWidth for totalWidth calc (matches columnResizing plugin)
-   * - Columns without explicit widths get empty style.width (table-layout:
-   *   fixed distributes), with the table floored at defaultCellMinWidth per
-   *   column so a narrow container scrolls instead of crushing the cells
-   */
   private updateColumns(node: PMNode): void {
-    let totalWidth = 0;
-    let fixedWidth = true;
-    let nextDOM = this.colgroup.firstChild as HTMLElement | null;
-    const firstRow = node.firstChild;
-    if (!firstRow) return;
-
-    for (let i = 0; i < firstRow.childCount; i++) {
-      const cell = firstRow.child(i);
-      // A stored span loading would replace draws as its replacement, at most 1,000 columns.
-      const colspan = resolveSpan(cell.attrs['colspan']);
-      const colwidth = resolveColumnWidths(cell.attrs['colwidth']);
-
-      for (let j = 0; j < colspan; j++) {
-        const hasWidth = colwidth?.[j];
-        const cssWidth = hasWidth ? String(hasWidth) + 'px' : '';
-        totalWidth += hasWidth === 0 || hasWidth === undefined ? this.defaultCellMinWidth : hasWidth;
-        if (!hasWidth) fixedWidth = false;
-
-        if (!nextDOM) {
-          const colEl = document.createElement('col');
-          colEl.style.width = cssWidth;
-          this.colgroup.appendChild(colEl);
-        } else {
-          if (nextDOM.style.width !== cssWidth) {
-            nextDOM.style.width = cssWidth;
-          }
-          nextDOM = nextDOM.nextElementSibling as HTMLElement | null;
-        }
-      }
-    }
-
-    // Remove excess col elements
-    while (nextDOM) {
-      const after = nextDOM.nextElementSibling as HTMLElement | null;
-      nextDOM.remove();
-      nextDOM = after;
-    }
-
-    if (fixedWidth && totalWidth > 0) {
-      this.table.style.width = String(totalWidth) + 'px';
-      this.table.style.minWidth = '';
-    } else {
-      // Floor at defaultCellMinWidth per column even when constrained to the
-      // container: without it a table in a narrow flex column compressed to
-      // unreadable slivers, since `width: 100%` never exceeds the wrapper and
-      // its `overflow-x: auto` had nothing to scroll.
-      this.table.style.width = '';
-      this.table.style.minWidth = String(totalWidth) + 'px';
-    }
+    syncColumns(node, this.table, this.colgroup, this.defaultCellMinWidth);
   }
 }
