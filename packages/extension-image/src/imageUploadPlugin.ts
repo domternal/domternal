@@ -37,7 +37,7 @@ export const imageUploadPluginKey = new PluginKey<DecorationSet>('imageUpload');
  * How the images of a batch are placed: over the selection, as a paste does; at a drop
  * position; or at the selection where setImage places an image, as a chosen file is.
  */
-export type ImageFilePlacement = { readonly at: 'selection' } | { readonly at: 'position'; readonly pos: number } | { readonly at: 'command' };
+export type ImageFilePlacement = { readonly at: 'selection' } | { readonly at: 'position'; readonly pos: number } | { readonly at: 'command'; readonly pos: number };
 
 export interface ImageFileInsertionOptions {
   /** The owning editor's live presentation language. */
@@ -419,9 +419,9 @@ export function imageFileInsertion(options: ImageFileInsertionOptions): ImageFil
     const placed = placement.at === 'selection' && !nodeType.isInline ? placeClipboardPaste(view, Fragment.from(nodeType.create())) : undefined;
     const tr = placed ?? view.state.tr;
     let pos: number;
-    if (placement.at === 'position') {
+    if (placement.at !== 'selection') {
       pos = placement.pos;
-    } else if (placement.at === 'selection' && !tr.selection.empty) {
+    } else if (!tr.selection.empty) {
       pos = replaceSelection(tr);
     } else {
       pos = tr.selection.from;
@@ -462,4 +462,3 @@ export function imageFileInsertion(options: ImageFileInsertionOptions): ImageFil
 
   return { plugin, canStore, insert };
 }
-

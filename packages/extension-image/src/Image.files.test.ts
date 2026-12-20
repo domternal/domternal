@@ -783,12 +783,14 @@ describe('image files: a chosen file goes where setImage puts an image', () => {
   }
 
   /** Chooses a file through the popover's browse button; returns the file inputs it opened. */
-  function choose(target: Editor, file: File): HTMLInputElement[] {
+  function choose(target: Editor, file: File, beforeChoice?: () => void, cancel = false): HTMLInputElement[] {
     const inputs: HTMLInputElement[] = [];
     const click = vi.spyOn(HTMLInputElement.prototype, 'click').mockImplementation(function (this: HTMLInputElement) { inputs.push(this); });
     popover(target);
     document.querySelector<HTMLButtonElement>('.dm-image-popover-browse')?.click();
+    beforeChoice?.();
     for (const input of inputs) {
+      if (cancel) input.dispatchEvent(new Event('cancel'));
       Object.defineProperty(input, 'files', { value: [file] });
       input.dispatchEvent(new Event('change'));
     }
@@ -806,6 +808,51 @@ describe('image files: a chosen file goes where setImage puts an image', () => {
   }
 
   const src = 'https://cdn.example/chosen.png';
+
+  it.each(['lock', 'replace', 'cancel', 'reopen'])('ignores a late choice after %s', async action => {
+    const upload = uploads();
+    const ed = mount({ uploadHandler: upload.handler }, '<p>Text</p>');
+    caret(ed, 2);
+    const inputs = choose(ed, png('late.png'), () => {
+      if (action === 'replace') ed.setContent('<p>Other</p>', false);
+      if (action === 'lock') { ed.setEditable(false); ed.setEditable(true); }
+      if (action === 'reopen') popover(ed);
+    }, action === 'cancel');
+    expect(inputs).toHaveLength(1);
+    await flush();
+    expect(upload.started).toEqual([]);
+    expect(placeholders(ed)).toBe(0);
+    expect(html(ed)).toBe(action === 'replace' ? '<p>Other</p>' : '<p>Text</p>');
+  });
+
+  it.each(['url', 'file'])('maps the original insertion point through edits for a %s', async mode => {
+    const ed = mount({ uploadHandler: () => Promise.resolve(src) }, '<p>Hello</p><p>Other</p>');
+    caret(ed, 3);
+    const move = (): void => {
+      ed.view.dispatch(ed.state.tr.insertText('X', 1));
+      caret(ed, 10);
+    };
+    if (mode === 'file') {
+      choose(ed, png('chosen.png'), move);
+      await flush();
+    } else {
+      popover(ed);
+      move();
+      document.querySelector<HTMLInputElement>('.dm-image-popover-input')!.value = src;
+      document.querySelector<HTMLButtonElement>('.dm-image-popover-apply')!.click();
+    }
+    expect(html(ed)).toBe('<p>XHe</p><img src="https://cdn.example/chosen.png"><p>llo</p><p>Other</p>');
+  });
+
+  it('discards an insertion after switching documents', () => {
+    const ed = mount({}, '<p>Text</p>');
+    popover(ed);
+    document.querySelector<HTMLInputElement>('.dm-image-popover-input')!.value = src;
+    ed.setContent('<p>Other</p>', false);
+    expect(document.querySelector('.dm-image-popover[data-show]')).toBeNull();
+    document.querySelector<HTMLButtonElement>('.dm-image-popover-apply')!.click();
+    expect(html(ed)).toBe('<p>Other</p>');
+  });
 
   it.each([
     ['at the end of a list item\'s label', '<ul><li><p>item</p></li><li><p>two</p></li></ul>', 7,

@@ -54,6 +54,11 @@ Call `editor.destroy()` when removing the editor. The extension contributes imag
 controls to Domternal's toolbar and bubble menu when those UI components are
 mounted; a bare Core editor does not create those components.
 
+The image dialog tracks the original insertion point through edits. Replacing
+the document or making the editor read-only dismisses the dialog and invalidates
+any pending file choice. Pressing Enter during text composition leaves the URL
+and alt text fields open.
+
 ## Upload files to your application
 
 Without an upload handler, accepted files are embedded in the document as data

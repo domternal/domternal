@@ -69,6 +69,26 @@ describe('image resize lifetime', () => {
 });
 
 describe('image popovers', () => {
+  it.each(['insertImage', 'editImage'])('keeps %s open during composition', name => {
+    editor.view.dispatch(editor.state.tr.setSelection(NodeSelection.create(editor.state.doc, 0)));
+    const source = editor as unknown as { emit: (name: string, value: object) => void };
+    source.emit(name, { anchorElement: editor.view.dom });
+    const panel = document.querySelector<HTMLElement>('.dm-image-popover[data-show]')!;
+    const input = panel.querySelector<HTMLInputElement>('input:not([hidden])')!;
+    input.value = '/updated.png';
+    const original = editor.state.doc;
+    for (const flags of [{ isComposing: true }, { keyCode: 229 }]) {
+      const enter = new KeyboardEvent('keydown', { bubbles: true, cancelable: true, key: 'Enter', ...flags });
+      input.dispatchEvent(enter);
+      expect(enter.defaultPrevented).toBe(false);
+      expect(editor.state.doc).toBe(original);
+      expect(panel.hasAttribute('data-show')).toBe(true);
+    }
+    input.dispatchEvent(new KeyboardEvent('keydown', { bubbles: true, key: 'Enter' }));
+    expect(editor.state.doc).not.toBe(original);
+    expect(panel.hasAttribute('data-show')).toBe(false);
+  });
+
   it('closes an alt edit when locked and ignores stale actions and subsequent open events', () => {
     editor.view.dispatch(editor.state.tr.setSelection(NodeSelection.create(editor.state.doc, 0)));
     const source = editor as unknown as { emit: (name: string, value: object) => void };
