@@ -68,6 +68,10 @@ editor.commands.setDetailsOpen(true);
 details block, and `toggleDetails()` chooses between them. `openDetails()`,
 `closeDetails()`, and `setDetailsOpen()` require `persist: true`.
 
+Selecting a whole details block targets that block, including when it sits
+inside another disclosure. With persistence enabled, rejecting an edit in a
+transaction filter also prevents the visible disclosure state from changing.
+
 Selecting several list items keeps their list inside the details block. Ordered
 lists retain their numbering on both sides of the selection. To wrap content
 across a table, select whole cells. Each cell gets its own details block. The

@@ -1,7 +1,7 @@
 import { expect } from '@playwright/test';
 import type { Editor, UniqueID } from '@domternal/core';
 import type { Details } from '@domternal/extension-details';
-import type { TextSelection } from '@domternal/pm/state';
+import type { Plugin, Selection, TextSelection } from '@domternal/pm/state';
 import type {} from '@domternal/extension-table';
 import { test } from './fixtures.js';
 import { demoTargets } from './targets.js';
@@ -20,6 +20,59 @@ for (const target of demoTargets) {
         const editor = (window as unknown as Partial<DemoWindow>).__DEMO_EDITOR__;
         return editor && !editor.isDestroyed && editor.view.dom.isConnected;
       });
+    });
+
+    test('audit: toggle unwraps the selected disclosure and undo restores it', async ({ page }) => {
+      const result = await page.evaluate(() => {
+        const editor = (window as unknown as DemoWindow).__DEMO_EDITOR__;
+        editor.setContent('<details><summary>Title</summary><p>Body</p></details><p></p>', false);
+        const before = editor.state.doc;
+        const SelectionBase = Object.getPrototypeOf(editor.state.selection.constructor) as typeof Selection;
+        editor.view.dispatch(editor.state.tr.setSelection(SelectionBase.fromJSON(before, { type: 'node', anchor: 0 })));
+        const toggled = editor.commands.toggleDetails();
+        editor.state.doc.check();
+        const contents = [editor.state.doc.child(0), editor.state.doc.child(1)].map(node => [node.type.name, node.textContent]);
+        const restored = editor.commands.undo() && editor.state.doc.eq(before);
+        return { toggled, contents, restored };
+      });
+      expect(result).toEqual({ toggled: true, contents: [['paragraph', 'Title'], ['paragraph', 'Body']], restored: true });
+      await expect(page.locator(target.editorSelector).locator('summary')).toHaveText('Title');
+    });
+
+    test('audit: a rejected disclosure edit leaves the content hidden and aria-expanded false', async ({ page }) => {
+      const states = await page.evaluate(() => {
+        const live = (window as unknown as DemoWindow).__DEMO_EDITOR__;
+        const EditorClass = live.constructor as typeof Editor;
+        const PluginClass = live.state.plugins[0]!.constructor as typeof Plugin;
+        const extensions = live.extensionManager.extensions
+          .filter(ext => ['doc', 'paragraph', 'text', 'details'].includes(ext.name))
+          .map(ext => ext.name === 'details' ? (ext as typeof Details).configure({ persist: true }) : ext);
+        const element = document.body.appendChild(document.createElement('div'));
+        const editor = new EditorClass({
+          element, extensions, content: '<details><summary>Title</summary><p>Body</p></details>',
+        });
+        try {
+          editor.registerPlugin(new PluginClass({ filterTransaction: tr => !tr.docChanged }));
+          const button = element.querySelector('button')!;
+          const snapshot = (): { open: unknown; aria: string | null; hidden: boolean | undefined } => ({
+            open: editor.state.doc.child(0).attrs['open'],
+            aria: button.getAttribute('aria-expanded'),
+            hidden: element.querySelector('[data-details-content]')?.hasAttribute('hidden'),
+          });
+          button.click();
+          const click = snapshot();
+          editor.commands.focus(2);
+          editor.view.dom.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }));
+          return [click, snapshot()];
+        } finally {
+          editor.destroy();
+          element.remove();
+        }
+      });
+      expect(states).toEqual([
+        { open: false, aria: 'false', hidden: true },
+        { open: false, aria: 'false', hidden: true },
+      ]);
     });
 
     test('integrity: wrap selected list items, reload the document, then type after unwrapping', async ({ page }) => {

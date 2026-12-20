@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import { CellSelection } from '@domternal/pm/tables';
+import { NodeSelection, Plugin } from '@domternal/pm/state';
 import { Editor, Node, Selection, StarterKit, UniqueID } from '@domternal/core';
 import { Details } from './Details.js';
 
@@ -16,6 +17,59 @@ function open(content: string, ids = false): Editor {
 afterEach(() => { editor.destroy(); });
 
 describe('Details structure and selection', () => {
+  for (const command of ['unsetDetails', 'toggleDetails'] as const) {
+    it.each([false, true])(`${command} unwraps the selected disclosure itself, nested: %s`, nested => {
+      const source = '<details><summary>Title</summary><p>Body</p></details>';
+      const ed = open((nested ? '<details open><summary>Outer</summary>' + source + '</details>' : source) + '<p></p>');
+      const before = ed.state.doc;
+      let pos = 0;
+      before.descendants((node, at) => { if (node.type.name === 'details') pos = at; });
+      const select = (): void => {
+        ed.view.dispatch(ed.state.tr.setSelection(NodeSelection.create(ed.state.doc, pos)));
+      };
+      select();
+      expect(ed.can().setDetails()).toBe(false);
+      expect(ed.can()[command]()).toBe(true);
+      expect(ed.commands[command]()).toBe(true);
+      ed.state.doc.check();
+      const parent = nested ? ed.state.doc.child(0).child(1) : ed.state.doc;
+      expect(parent.child(0).type.name).toBe('paragraph');
+      expect(parent.child(0).textContent).toBe('Title');
+      expect(parent.child(1).textContent).toBe('Body');
+      expect(ed.commands.undo()).toBe(true);
+      expect(ed.state.doc.eq(before)).toBe(true);
+      select();
+      expect(ed.commands.openDetails()).toBe(true);
+      expect(ed.state.doc.nodeAt(pos)?.attrs['open']).toBe(true);
+      expect(ed.commands.closeDetails()).toBe(true);
+      expect(ed.state.doc.eq(before)).toBe(true);
+    });
+  }
+
+  it('does not visually persist a toggle or an Enter that the editor rejected', () => {
+    const ed = open('<details><summary>Title</summary><p>Body</p></details>');
+    const before = ed.state.doc;
+    ed.registerPlugin(new Plugin({ filterTransaction: tr => !tr.docChanged }));
+    const button = ed.view.dom.querySelector('button')!;
+    const body = ed.view.dom.querySelector<HTMLElement>('[data-details-content]')!;
+    button.click();
+    expect(button.getAttribute('aria-expanded')).toBe('false');
+    expect(body.hidden).toBe(true);
+    ed.commands.setSelection(2);
+    ed.view.dom.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }));
+    expect(button.getAttribute('aria-expanded')).toBe('false');
+    expect(body.hidden).toBe(true);
+    expect(ed.state.doc.eq(before)).toBe(true);
+    ed.setEditable(false);
+    button.click();
+    expect(body.hidden).toBe(false);
+    expect(ed.state.doc.eq(before)).toBe(true);
+    ed.setEditable(true);
+    button.click();
+    expect(body.hidden).toBe(true);
+    expect(ed.state.doc.eq(before)).toBe(true);
+  });
+
   for (const command of ['setDetails', 'toggleDetails'] as const) {
     it.each([
       '<ul><li>First</li><li>Next</li></ul>',

@@ -2,7 +2,7 @@ import { findParentNode, isInListItemLabel, liftCurrentListItem } from '@domtern
 import type { Command } from '@domternal/core';
 import { Fragment } from '@domternal/pm/model';
 import type { Node, NodeRange, ResolvedPos } from '@domternal/pm/model';
-import { Selection, TextSelection } from '@domternal/pm/state';
+import { NodeSelection, Selection, TextSelection } from '@domternal/pm/state';
 
 interface Replacement {
   from: number;
@@ -104,6 +104,14 @@ function cellChanges(selection: Selection, action: Action): Replacement[] | null
   return changes.sort((a, b) => b.from - a.from);
 }
 
+/** Prefer a selected disclosure over its ancestors, including in a nested body. */
+export function selectedDetails(selection: Selection): { node: Node; pos: number } | null {
+  if (selection instanceof NodeSelection && selection.node.type.name === 'details') {
+    return { node: selection.node, pos: selection.from };
+  }
+  return findParentNode(node => node.type.name === 'details')(selection) ?? null;
+}
+
 export function changeDetails(action: Action): Command {
   return ({ state, tr, dispatch }) => {
     const { selection } = tr;
@@ -117,7 +125,7 @@ export function changeDetails(action: Action): Command {
       return true;
     }
 
-    const current = findParentNode(node => node.type.name === 'details')(selection);
+    const current = selectedDetails(selection);
     if (current ? action === 'set' : action === 'unset') return false;
 
     // A label conversion lifts the current item before wrapping. Stage that lift on

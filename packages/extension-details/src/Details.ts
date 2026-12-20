@@ -4,12 +4,12 @@
  * <details> and `<div data-type="details">` for compatibility.
  */
 
-import { Node, findParentNode, findChildren, defaultBlockAt, localizeMessage, localizedLabel, coreMessages } from '@domternal/core';
+import { Node, findChildren, defaultBlockAt, localizeMessage, localizedLabel, coreMessages } from '@domternal/core';
 import type { CommandSpec, ToolbarItem, FloatingMenuItem } from '@domternal/core';
 import { Plugin, PluginKey, Selection, TextSelection } from '@domternal/pm/state';
 import type { ResolvedPos } from '@domternal/pm/model';
 import type { ViewMutationRecord } from '@domternal/pm/view';
-import { changeDetails } from './helpers/detailsCommands.js';
+import { changeDetails, selectedDetails } from './helpers/detailsCommands.js';
 import { setDetailsVisible } from './helpers/setDetailsVisible.js';
 import { isNodeVisible } from './helpers/isNodeVisible.js';
 import { findClosestVisibleNode } from './helpers/findClosestVisibleNode.js';
@@ -173,20 +173,15 @@ export const Details = Node.create<DetailsOptions>({
 
       toggle.addEventListener('click', () => {
         const open = !dom.classList.contains(options.openClassName);
-        setDetailsVisible(dom, options.openClassName, open);
-
-        // Read-only keeps the visual toggle (open a section to read it) but
-        // must not persist the open attribute, which is a document edit.
-        if (editor && !editor.view.editable) return;
-
-        if (!options.persist) {
-          if (editor) {
-            editor.commands['focus']?.();
-          }
+        // Persisted toggles are painted by update() only after acceptance.
+        // Read-only readers can still expand sections locally.
+        if (!options.persist || !editor?.view.editable) {
+          setDetailsVisible(dom, options.openClassName, open);
+          if (editor?.view.editable) editor.commands['focus']?.();
           return;
         }
 
-        if (editor && typeof getPos === 'function') {
+        if (typeof getPos === 'function') {
           const pos = getPos();
           if (pos === undefined) return;
 
@@ -195,11 +190,12 @@ export const Details = Node.create<DetailsOptions>({
 
           if (currentNode?.type !== nodeType) return;
 
-          const tr = state.tr.setNodeMarkup(pos, undefined, {
-            ...currentNode.attrs,
-            open,
-          });
-          view.dispatch(tr);
+          if (currentNode.attrs['open'] === open) {
+            // Return from a local read-only toggle without writing an undo step.
+            setDetailsVisible(dom, options.openClassName, open);
+          } else {
+            view.dispatch(state.tr.setNodeMarkup(pos, undefined, { ...currentNode.attrs, open }));
+          }
           editor.commands['focus']?.();
         }
       });
@@ -283,15 +279,10 @@ export const Details = Node.create<DetailsOptions>({
 
       setDetailsOpen:
         (open: boolean) =>
-        ({ state, tr, dispatch }) => {
+        ({ tr, dispatch }) => {
           if (!this.options.persist) return false;
 
-          const detailsType = state.schema.nodes['details'];
-          if (!detailsType) return false;
-
-          const details = findParentNode(
-            (node) => node.type === detailsType,
-          )(tr.selection);
+          const details = selectedDetails(tr.selection);
 
           if (!details) return false;
           if (!!details.node.attrs['open'] === open) return false;
@@ -354,12 +345,6 @@ export const Details = Node.create<DetailsOptions>({
         // If content is hidden, open it first, then fall through to visible logic
         if (!isVisible) {
           const detailsPos = $head.before(-1);
-          const detailsDom = view.nodeDOM(detailsPos);
-
-          if (detailsDom instanceof HTMLElement) {
-            setDetailsVisible(detailsDom, this.options.openClassName, true);
-          }
-
           if (this.options.persist) {
             const detailsNode = state.doc.nodeAt(detailsPos);
             if (detailsNode) {
@@ -370,10 +355,15 @@ export const Details = Node.create<DetailsOptions>({
               });
               const contentStartPos = $head.after() + 1;
               tr.setSelection(Selection.near(tr.doc.resolve(contentStartPos), 1));
+              tr.setMeta('detailsEnterOpen', true);
               tr.scrollIntoView();
               view.dispatch(tr);
               return true;
             }
+          }
+          const detailsDom = view.nodeDOM(detailsPos);
+          if (detailsDom instanceof HTMLElement) {
+            setDetailsVisible(detailsDom, this.options.openClassName, true);
           }
         }
 
