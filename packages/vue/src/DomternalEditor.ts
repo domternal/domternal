@@ -8,6 +8,7 @@ import { provideEditor } from './EditorContext.js';
 export interface DomternalEditorProps {
   extensions?: AnyExtension[];
   content?: Content;
+  documentKey?: string | number;
   editable?: boolean;
   /** UI translations and formatting settings. Replacements update the existing editor. */
   i18n?: I18nOptions;
@@ -59,6 +60,7 @@ export const DomternalEditor = defineComponent({
   name: 'DomternalEditor',
   props: {
     extensions: { type: Array as PropType<AnyExtension[]>, default: undefined },
+    documentKey: { type: [String, Number], default: undefined },
     content: { type: [String, Object] as PropType<Content>, default: undefined },
     editable: { type: Boolean, default: true },
     i18n: { type: Object as PropType<I18nOptions>, default: undefined },

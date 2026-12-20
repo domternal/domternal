@@ -74,6 +74,50 @@ describe('React transaction callbacks', () => {
     expect(editors).toHaveLength(0);
   });
 
+  it.each([true, false])('isolates identical drafts across keys, legacy peer=%s', async legacy => {
+    const saved: string[] = [];
+    const view = (key: string, value: string): ReactNode => (
+      <DomternalEditor documentKey={key} value={value} onCreate={onCreate}
+        onChange={next => { if (typeof next === 'string') saved.push(`${key}:${next}`); }} />
+    );
+    await update(() => { root.render(view('A', '<p>Draft</p>')); });
+    const first = liveEditor();
+    await update(() => { first.clearContent(); });
+    await update(() => { root.render(view('A', '<p></p>')); });
+    expect(first.can().undo()).toBe(true);
+    if (legacy) Object.defineProperty(first, 'holdsJSONContent', { value: undefined });
+    await update(() => { root.render(view('B', '<p></p>')); });
+    expect(liveEditor().can().undo()).toBe(false);
+    expect(liveEditor().can().redo()).toBe(false);
+    expect(first.isDestroyed).toBe(legacy);
+    expect(saved).toEqual(['A:<p></p>']);
+  });
+
+  it('locks a rejected key change and recovers the original history on return', async () => {
+    const guard = Extension.create({
+      name: 'guard', addProseMirrorPlugins: () => [new Plugin({
+        filterTransaction: tr => !tr.getMeta('domternal:replaceDocument'),
+      })],
+    });
+    const updateHandler = vi.fn();
+    const rejected = vi.fn();
+    const view = (key: number): ReactNode => (
+      <DomternalEditor documentKey={key} value="<p>A</p>" extensions={[guard]} onCreate={onCreate}
+        onChange={updateHandler} onContentError={rejected} />
+    );
+    await update(() => { root.render(view(1)); });
+    const first = liveEditor();
+    await update(() => { first.commands.insertText('X'); });
+    await update(() => { root.render(view(2)); });
+    expect(first.isEditable).toBe(false);
+    expect(rejected).toHaveBeenCalledOnce();
+    await update(() => { first.commands.insertText('Y'); });
+    expect(updateHandler).toHaveBeenCalledOnce();
+    await update(() => { root.render(view(1)); });
+    expect(first.isEditable).toBe(true);
+    expect(first.can().undo()).toBe(true);
+  });
+
   it('only switches save handlers when a suspended document commits', async () => {
     const saved: string[] = [];
     const Gate = lazy(() => new Promise<never>(() => { /* abandoned transition */ }));

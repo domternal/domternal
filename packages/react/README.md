@@ -90,6 +90,15 @@ For shared controls, wrap descendants in `EditorProvider` and read the instance
 with `useCurrentEditor`. See the [React guide](https://domternal.dev/v1/guides/react/)
 for component props, selectors, custom node views, and additional menus.
 
+## Switching documents
+
+Supply a stable `documentKey` alongside the content when one editor switches
+between documents. For example, use `<DomternalEditor documentKey={file.id} value={file.html} />`.
+A new key resets the built-in undo and redo history even when the new document
+matches the current draft. Keep the key unchanged when saving edits. Older
+Core versions may recreate the editor on a key change. Collaborative history
+is managed by the collaboration provider.
+
 ## Configuration notes
 
 - The wrapper includes `Document`, `Paragraph`, `Text`, `BaseKeymap`, and `History`.

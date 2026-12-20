@@ -38,6 +38,8 @@ export interface UseEditorOptions {
   history?: boolean;
   /** Initial editor content (HTML string or JSON). */
   content?: Content;
+  /** Change this key on document switches, even when both documents have identical content. */
+  documentKey?: string | number;
   /** Whether the editor is editable. @default true */
   editable?: boolean;
   /** UI translations and formatting settings. Replacements update the existing editor. */
@@ -137,6 +139,7 @@ export function useEditorBinding(
   const editorRef = ref<HTMLDivElement>();
   const readContent = (): Content | undefined => options.modelValue !== undefined ? options.modelValue : options.content;
   let syncedContent: Content | undefined;
+  let syncedKey = options.documentKey;
   let emitted: { value: Content; doc: Editor['state']['doc'] } | undefined;
   let builtExtensions: readonly AnyExtension[] = [];
   let blocked = false;
@@ -209,6 +212,7 @@ export function useEditorBinding(
     wireEvents(ed);
     emitted = undefined;
     syncedContent = readContent();
+    syncedKey = options.documentKey;
     builtExtensions = [...(options.extensions ?? [])];
     blocked = false;
     editor.value = ed;
@@ -298,7 +302,7 @@ export function useEditorBinding(
   );
 
   function reject(ed: Editor, candidate: Content, error: unknown): void {
-    blocked = readContent() !== syncedContent;
+    blocked = !Object.is(options.documentKey, syncedKey) || readContent() !== syncedContent;
     const editable = !blocked && (options.editable ?? true);
     if (ed.isEditable !== editable) ed.setEditable(editable);
     options.onContentError?.({
@@ -310,16 +314,18 @@ export function useEditorBinding(
   // Read both inputs in one pass so a document for a new schema never goes
   // through the previous schema. Compare inline extension arrays by item.
   watch(
-    [readContent, () => [...(options.extensions ?? [])]],
-    ([content, next], [oldContent, oldList]) => {
+    [readContent, () => [...(options.extensions ?? [])], () => options.documentKey],
+    ([content, next, key], [oldContent, oldList, oldKey]) => {
       const ed = editor.value;
       if (!ed || ed.isDestroyed) return;
       const matches = (items: readonly AnyExtension[]): boolean =>
         next.length === items.length && next.every((item, index) => item === items[index]);
-      if (content === oldContent && matches(oldList)) return;
+      if (Object.is(key, oldKey) && content === oldContent && matches(oldList)) return;
+      const switched = !Object.is(key, syncedKey);
       const changed = content !== undefined && content !== syncedContent;
-      if (!matches(builtExtensions)) {
-        const candidate = changed ? content : ed.getJSON();
+      // Older core peers without structural comparison also predate silent history resets.
+      if (!matches(builtExtensions) || (switched && typeof ed.holdsJSONContent !== 'function')) {
+        const candidate = changed || switched ? content ?? '' : ed.getJSON();
         try {
           createDocument(candidate, createSchema(configuredExtensions()));
         } catch (error) {
@@ -335,14 +341,17 @@ export function useEditorBinding(
       // Avoid serializing the document again when v-model echoes this edit.
       const echo = emitted?.doc === ed.state.doc && emitted.value === content;
       emitted = undefined;
-      if (changed && !echo) {
-        const holds = options.outputFormat === 'json' ? holdsJSONContent(ed, content) : content === ed.getHTML();
-        if (!holds && !ed.setContent(content, false)) {
-          reject(ed, content, null);
+      if (switched || (changed && !echo)) {
+        const candidate = content ?? '';
+        const holds = !switched && (options.outputFormat === 'json'
+          ? holdsJSONContent(ed, candidate) : candidate === ed.getHTML());
+        if (!holds && !ed.setContent(candidate, false)) {
+          reject(ed, candidate, null);
           return;
         }
       }
       syncedContent = content;
+      syncedKey = key;
       if (blocked && (options.editable ?? true)) ed.setEditable(true);
       blocked = false;
     },

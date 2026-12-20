@@ -84,6 +84,15 @@ See the [composable example](https://domternal.dev/v1/guides/vue/#composable-hoo
 including changes in appended transactions. Moving the selection or toggling
 editability alone skips serialization.
 
+## Switching documents
+
+Supply a stable `documentKey` alongside the content when one editor switches
+between documents. For example, use `<DomternalEditor :document-key="file.id" v-model="file.html" />`.
+A new key resets the built-in undo and redo history even when the new document
+matches the current draft. Keep the key unchanged when saving edits. Older
+Core versions may recreate the editor on a key change. Collaborative history
+is managed by the collaboration provider.
+
 ## Configuration notes
 
 - The wrapper includes `Document`, `Paragraph`, `Text`, `BaseKeymap`, and `History`.

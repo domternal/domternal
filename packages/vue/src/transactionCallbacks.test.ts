@@ -53,6 +53,57 @@ afterEach(() => {
 });
 
 describe('Vue transaction callbacks', () => {
+  it.each([true, false])('isolates equal content across document keys, legacy peer=%s', async legacy => {
+    const key = shallowRef(1);
+    const model = shallowRef<Content>('<p>Draft</p>');
+    const updates = vi.fn();
+    mount(() => h(DomternalEditor, {
+      documentKey: key.value, modelValue: model.value, onCreate, onUpdate: updates,
+      'onUpdate:modelValue': (value: Content) => { model.value = value; },
+    }));
+    await nextTick();
+    const first = liveEditor();
+    first.clearContent();
+    await nextTick();
+    expect(first.can().undo()).toBe(true);
+    expect(model.value).toBe('<p></p>');
+    if (legacy) Object.defineProperty(first, 'holdsJSONContent', { value: undefined });
+    key.value = 2;
+    await nextTick();
+    expect(liveEditor().can().undo()).toBe(false);
+    expect(liveEditor().can().redo()).toBe(false);
+    expect(first.isDestroyed).toBe(legacy);
+    expect(updates).toHaveBeenCalledOnce();
+  });
+
+  it('locks a rejected key switch and restores the original history on return', async () => {
+    const guard = Extension.create({
+      name: 'guard', addProseMirrorPlugins: () => [new Plugin({
+        filterTransaction: tr => !tr.getMeta('domternal:replaceDocument'),
+      })],
+    });
+    const key = shallowRef('A');
+    const updates = vi.fn();
+    const rejected = vi.fn();
+    mount(() => h(DomternalEditor, {
+      extensions: [guard], content: '<p>A</p>', documentKey: key.value, onCreate,
+      onUpdate: updates, onContentError: rejected,
+    }));
+    await nextTick();
+    const first = liveEditor();
+    first.commands.insertText('X');
+    key.value = 'B';
+    await nextTick();
+    expect(first.isEditable).toBe(false);
+    expect(rejected).toHaveBeenCalledOnce();
+    first.commands.insertText('Y');
+    expect(updates).toHaveBeenCalledOnce();
+    key.value = 'A';
+    await nextTick();
+    expect(first.isEditable).toBe(true);
+    expect(first.can().undo()).toBe(true);
+  });
+
   it('serializes HTML once per edit across the state and v-model', async () => {
     const value = shallowRef<Content>('<p>A</p>');
     mount(() => h(DomternalEditor, {

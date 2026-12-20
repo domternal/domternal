@@ -45,6 +45,8 @@ export interface UseEditorOptions {
   history?: boolean;
   /** Initial editor content (HTML string or JSON). */
   content?: Content;
+  /** Change this key on document switches, even when both documents have identical content. */
+  documentKey?: string | number;
   /** Whether the editor is editable. @default true */
   editable?: boolean;
   /** UI translations and formatting settings. Replacements update the existing editor. */
@@ -158,6 +160,7 @@ export function useEditor(options: UseEditorOptions = {}, deps?: DependencyList)
     extensions = EMPTY_EXTENSIONS,
     history = true,
     content = '',
+    documentKey,
     editable = true,
     autofocus = false,
     outputFormat = 'html',
@@ -177,7 +180,7 @@ export function useEditor(options: UseEditorOptions = {}, deps?: DependencyList)
   // Keep the previous draft available for recovery, without sending its
   // edits to a parent that has switched to a rejected document.
   const blockedRef = useRef(false);
-  const failedRef = useRef<{ content: Content; extensions: AnyExtension[]; deps: DependencyList | undefined } | null>(null);
+  const failedRef = useRef<{ documentKey: string | number | undefined; content: Content; extensions: AnyExtension[]; deps: DependencyList | undefined } | null>(null);
 
   // The `content` prop value the current editor already carries, so the
   // content-sync effect only reacts to REAL prop changes. Without it, the
@@ -188,6 +191,7 @@ export function useEditor(options: UseEditorOptions = {}, deps?: DependencyList)
   // NodeSelection when the document ends in an atom (e.g. block math),
   // disabling every mark button until the user clicks into the editor.
   const syncedContentRef = useRef<Content | null>(null);
+  const syncedKeyRef = useRef(documentKey);
 
   // A copy of the extensions the current editor was built from. A new array is
   // compared with it, so an item pushed into the original array in place still
@@ -275,6 +279,7 @@ export function useEditor(options: UseEditorOptions = {}, deps?: DependencyList)
     // preserved snapshot of it on recreation): the content-sync effect must
     // not echo it back as a full-document replace.
     syncedContentRef.current = content;
+    syncedKeyRef.current = documentKey;
     blockedRef.current = false;
     failedRef.current = null;
     return ed;
@@ -313,8 +318,8 @@ export function useEditor(options: UseEditorOptions = {}, deps?: DependencyList)
   }
 
   function reject(current: Editor, candidate: Content, error: unknown): void {
-    failedRef.current = { content, extensions: [...extensions], deps };
-    blockedRef.current = content !== syncedContentRef.current;
+    failedRef.current = { documentKey, content, extensions: [...extensions], deps };
+    blockedRef.current = !Object.is(documentKey, syncedKeyRef.current) || content !== syncedContentRef.current;
     if (blockedRef.current && current.isEditable) current.setEditable(false);
     callbacksRef.current.onContentError?.({
       editor: current, content: candidate,
@@ -324,7 +329,8 @@ export function useEditor(options: UseEditorOptions = {}, deps?: DependencyList)
 
   function recreateEditor(current: Editor): void {
     const element = current.view.dom.parentElement ?? document.createElement('div');
-    const candidate = content !== syncedContentRef.current ? content : current.getJSON();
+    const switched = !Object.is(documentKey, syncedKeyRef.current);
+    const candidate = switched || content !== syncedContentRef.current ? content : current.getJSON();
     // An incompatible schema would otherwise start empty after the old
     // editor and its undo history have already been destroyed.
     try {
@@ -383,30 +389,33 @@ export function useEditor(options: UseEditorOptions = {}, deps?: DependencyList)
       sameExtensions(extensions, items) && (deps === previous || (deps?.length === previous?.length
         && !!deps && deps.every((item, index) => Object.is(item, previous?.[index]))));
     const failed = failedRef.current;
-    if (failed?.content === content && matches(failed.extensions, failed.deps)) return;
+    if (failed && Object.is(failed.documentKey, documentKey) && failed.content === content && matches(failed.extensions, failed.deps)) return;
     failedRef.current = null;
-    if (!matches(extensionsRef.current, depsRef.current)) {
+    const switched = !Object.is(documentKey, syncedKeyRef.current);
+    // Older core peers without structural comparison also predate silent history resets.
+    if (!matches(extensionsRef.current, depsRef.current) || (switched && typeof ed.holdsJSONContent !== 'function')) {
       recreateEditor(ed);
       return;
     }
-    if (content !== syncedContentRef.current) {
-      const holds = outputFormat === 'html' ? content === readUpdateHTML(ed) : holdsJSONContent(ed, content);
+    if (switched || content !== syncedContentRef.current) {
+      const holds = !switched && (outputFormat === 'html' ? content === readUpdateHTML(ed) : holdsJSONContent(ed, content));
       if (!holds && !ed.setContent(content, false)) {
         reject(ed, content, null);
         return;
       }
       syncedContentRef.current = content;
+      syncedKeyRef.current = documentKey;
     }
     blockedRef.current = false;
     // The effect compares extension items and deps above. Remaining options
     // are read on rebuild, without triggering one.
-  }, [extensions, deps, content]);
+  }, [extensions, deps, content, documentKey]);
 
   useCommitEffect(() => {
     const ed = instanceRef.current;
     const next = editable && !blockedRef.current;
     if (ed && !ed.isDestroyed && ed.isEditable !== next) ed.setEditable(next);
-  }, [editable, extensions, deps, content]);
+  }, [editable, extensions, deps, content, documentKey]);
 
   return { editor, editorRef };
 }
