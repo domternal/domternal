@@ -57,6 +57,17 @@ describe('resizeSuppressionPlugin', () => {
       expect(editor.view.dom.classList.contains('dm-mouse-drag')).toBe(true);
     });
 
+    it.each(['blur', 'destroy', 'lock'])('cleans up a non-resize drag on %s without mouseup', action => {
+      editor = new Editor({ element: host, extensions: allExtensions, content: '<p>Text</p>' });
+      const { dom } = editor.view;
+      dom.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, button: 0 }));
+      expect(dom.classList.contains('dm-mouse-drag')).toBe(true);
+      if (action === 'blur') window.dispatchEvent(new Event('blur'));
+      if (action === 'lock') editor.setEditable(false);
+      if (action === 'destroy') editor.destroy();
+      expect(dom.classList.contains('dm-mouse-drag')).toBe(false);
+    });
+
     it('removes dm-mouse-drag class on mouseup', () => {
       editor = new Editor({
         element: host,

@@ -67,6 +67,10 @@ Table.configure({
 | `allowTableNodeSelection` | `false` | Allow selecting the whole table as a node. |
 | `View` | `TableView` | Replace the built-in node view, or use `null` to omit its handles and cell toolbar. |
 
+Dragging a column previews the widths in the DOM. Releasing the mouse commits the
+resize in one undoable edit, including any flexible columns that acquire fixed
+widths. Losing window focus or rejecting the edit discards the preview.
+
 Disabling the built-in view does not disable the column-resizing plugins.
 Adding a column preserves existing custom widths where possible, using free space
 before borrowing from nearby columns. See [resize behavior](https://domternal.dev/v1/nodes/table/#resize-behaviors)

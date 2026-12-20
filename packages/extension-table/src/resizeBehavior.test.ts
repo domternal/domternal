@@ -66,6 +66,10 @@ function getFirstRowColwidths(editor: InstanceType<typeof Editor>): (number[] | 
   return colwidths;
 }
 
+function previewWidths(editor: Editor): number[] {
+  return Array.from(editor.view.dom.querySelectorAll('col'), col => Number.parseFloat(col.style.width));
+}
+
 /** Get all colwidth attrs from cells in the second row. */
 function getSecondRowColwidths(editor: InstanceType<typeof Editor>): (number[] | null)[] {
   const doc = editor.state.doc;
@@ -269,6 +273,17 @@ describe.each([
     expect(Array.from(editor.view.dom.querySelectorAll('col'), item => item.style.width)).toEqual(['200px', '200px']);
   });
 
+  it('restores the preview and releases the drag when a filter rejects the width change', () => {
+    drag();
+    const before = editor.state.doc;
+    editor.registerPlugin(new Plugin({ filterTransaction: tr => !tr.docChanged }));
+    window.dispatchEvent(new MouseEvent('mouseup', { clientX: 150 }));
+    expect(editor.state.doc).toBe(before);
+    expect(getResizeState(editor)?.activeHandle).toBe(-1);
+    expect(getResizeState(editor)?.dragging).toBeFalsy();
+    expect(Array.from(editor.view.dom.querySelectorAll('col'), item => item.style.width)).toEqual(['200px', '200px']);
+  });
+
   it('commits a drag and removes the handle outside the editor', () => {
     drag();
     window.dispatchEvent(new MouseEvent('mouseup', { clientX: 150 }));
@@ -332,7 +347,7 @@ describe('redistribute mode', () => {
   });
 });
 
-// ─── Independent mode (freezeColumnWidths) ───────────────────────────────────
+// ─── Independent mode ───────────────────────────────────
 
 describe('independent mode', () => {
   let editor: InstanceType<typeof Editor> | undefined;
@@ -341,7 +356,7 @@ describe('independent mode', () => {
     editor?.destroy();
   });
 
-  it('freezes column widths on resize mousedown', () => {
+  it('freezes only the preview on resize mousedown', () => {
     editor = new Editor({
       extensions: extensionsWithBehavior('independent'),
       content: tableHTML(),
@@ -355,11 +370,8 @@ describe('independent mode', () => {
     const event = new MouseEvent('mousedown', { button: 0, bubbles: true, clientX: 100 });
     editor.view.dom.dispatchEvent(event);
 
-    // After freeze, all cells should have colwidth arrays
-    // In JSDOM, offsetWidth = 0, so measured width = max(cellMinWidth, 0) = 25
-    const firstRow = getFirstRowColwidths(editor);
-    expect(firstRow.every((cw) => cw !== null)).toBe(true);
-    expect(firstRow.every((cw) => Array.isArray(cw) && cw.length === 1)).toBe(true);
+    expect(previewWidths(editor)).toEqual([25, 25, 25]);
+    expect(getFirstRowColwidths(editor)).toEqual([null, null, null]);
   });
 
   it('freezes with cellMinWidth as floor (JSDOM has no layout)', () => {
@@ -374,10 +386,7 @@ describe('independent mode', () => {
     editor.view.dom.dispatchEvent(event);
 
     // In JSDOM, cells measure as 0px → clamped to cellMinWidth (25)
-    const firstRow = getFirstRowColwidths(editor);
-    firstRow.forEach((cw) => {
-      expect(cw![0]).toBe(25);
-    });
+    expect(previewWidths(editor)).toEqual([25, 25, 25]);
   });
 
   it('preserves existing colwidths during freeze', () => {
@@ -394,16 +403,13 @@ describe('independent mode', () => {
     const event = new MouseEvent('mousedown', { button: 0, bubbles: true, clientX: 100 });
     editor.view.dom.dispatchEvent(event);
 
-    const firstRow = getFirstRowColwidths(editor);
-    // Existing widths preserved, null column gets measured (25 in JSDOM)
-    expect(firstRow[0]).toEqual([200]);
-    expect(firstRow[1]![0]).toBe(25); // was null, now measured
-    expect(firstRow[2]).toEqual([300]);
+    expect(previewWidths(editor)).toEqual([200, 25, 300]);
+    expect(getFirstRowColwidths(editor)).toEqual([[200], null, [300]]);
   });
 
-  it('freezes all rows, not just the first', () => {
+  it('commits all rows in a single undoable edit on mouseup', () => {
     editor = new Editor({
-      extensions: extensionsWithBehavior('independent'),
+      extensions: [...extensionsWithBehavior('independent'), History],
       content: tableHTML(),
     });
     const cellPos = firstCellPos(editor);
@@ -412,11 +418,13 @@ describe('independent mode', () => {
     const event = new MouseEvent('mousedown', { button: 0, bubbles: true, clientX: 100 });
     editor.view.dom.dispatchEvent(event);
 
-    // Both rows should have colwidths
-    const firstRow = getFirstRowColwidths(editor);
-    const secondRow = getSecondRowColwidths(editor);
-    expect(firstRow.every((cw) => cw !== null)).toBe(true);
-    expect(secondRow.every((cw) => cw !== null)).toBe(true);
+    window.dispatchEvent(new MouseEvent('mouseup', { clientX: 125 }));
+    expect(getFirstRowColwidths(editor)).toEqual([[50], [25], [25]]);
+    expect(getSecondRowColwidths(editor)).toEqual([[50], [25], [25]]);
+    expect(editor.commands.undo()).toBe(true);
+    expect(getFirstRowColwidths(editor)).toEqual([null, null, null]);
+    expect(getSecondRowColwidths(editor)).toEqual([null, null, null]);
+    expect(editor.commands.undo()).toBe(false);
   });
 
   it('skips freeze if all columns already have widths', () => {
@@ -476,9 +484,9 @@ describe('neighbor mode', () => {
     const event = new MouseEvent('mousedown', { button: 0, bubbles: true, clientX: 100 });
     editor.view.dom.dispatchEvent(event);
 
-    // Freeze should have run (all columns get colwidth)
-    const firstRow = getFirstRowColwidths(editor);
-    expect(firstRow.every((cw) => cw !== null)).toBe(true);
+    expect(previewWidths(editor)).toEqual([25, 25, 25]);
+    window.dispatchEvent(new Event('blur'));
+    expect(getFirstRowColwidths(editor)).toEqual([null, null, null]);
   });
 
   it.each([0, 2])('cancels a drag on column %i if undo removes its table', column => {
@@ -966,14 +974,14 @@ describe('freeze width normalization', () => {
     editor.view.dom.dispatchEvent(event);
 
     // Verify: colwidths should sum to 399 (target = floor(400) - 1 for collapsed border)
-    const firstRow = getFirstRowColwidths(editor);
-    const sum = firstRow.reduce((s, cw) => s + (cw?.[0] ?? 0), 0);
+    const firstRow = previewWidths(editor);
+    const sum = firstRow.reduce((s, cw) => s + cw, 0);
     expect(sum).toBe(399);
 
     // Last column absorbs the 3px difference: 134 - 3 = 131
-    expect(firstRow[0]![0]).toBe(134);
-    expect(firstRow[1]![0]).toBe(134);
-    expect(firstRow[2]![0]).toBe(131);
+    expect(firstRow[0]).toBe(134);
+    expect(firstRow[1]).toBe(134);
+    expect(firstRow[2]).toBe(131);
   });
 
   it('does not adjust when sum matches table offsetWidth', () => {
@@ -1003,10 +1011,10 @@ describe('freeze width normalization', () => {
     editor.view.dom.dispatchEvent(event);
 
     // sum(133, 133, 133) = 399 ≤ 399 → no shrinkage applied
-    const firstRow = getFirstRowColwidths(editor);
-    expect(firstRow[0]![0]).toBe(133);
-    expect(firstRow[1]![0]).toBe(133);
-    expect(firstRow[2]![0]).toBe(133);
+    const firstRow = previewWidths(editor);
+    expect(firstRow[0]).toBe(133);
+    expect(firstRow[1]).toBe(133);
+    expect(firstRow[2]).toBe(133);
   });
 
   it('applies normalization in neighbor mode too', () => {
@@ -1037,8 +1045,8 @@ describe('freeze width normalization', () => {
     editor.view.dom.dispatchEvent(event);
 
     // sum(201, 201, 201) = 603 > 599 (floor(600) - 1) → last col adjusted to 201 - 4 = 197
-    const firstRow = getFirstRowColwidths(editor);
-    const sum = firstRow.reduce((s, cw) => s + (cw?.[0] ?? 0), 0);
+    const firstRow = previewWidths(editor);
+    const sum = firstRow.reduce((s, cw) => s + cw, 0);
     expect(sum).toBe(599);
 
     // Clean up the drag

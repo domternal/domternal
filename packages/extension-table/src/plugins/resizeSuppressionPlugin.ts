@@ -15,7 +15,7 @@
  */
 
 import { Plugin } from '@domternal/pm/state';
-import type { Transaction } from '@domternal/pm/state';
+import { measureColumns, readColWidth, storeColWidths } from '../helpers/resizeWidths.js';
 import type { Node as PMNode } from '@domternal/pm/model';
 import type { EditorView } from '@domternal/pm/view';
 import { columnResizingPluginKey, TableMap, updateColumnsOnResize } from '@domternal/pm/tables';
@@ -31,6 +31,7 @@ export interface ResizeSuppressionOptions {
 }
 
 export function createResizeSuppressionPlugin(options: ResizeSuppressionOptions): Plugin {
+  const suppression = new WeakMap<EditorView, () => void>();
   const plugin: Plugin = new Plugin({
     appendTransaction(transactions, _, state) {
       const handle = columnResizingPluginKey.getState(state)?.activeHandle ?? -1;
@@ -41,9 +42,11 @@ export function createResizeSuppressionPlugin(options: ResizeSuppressionOptions)
     },
     view: view => ({
       update() {
+        if (!view.editable) suppression.get(view)?.();
         if (!columnResizingPluginKey.getState(view.state)?.dragging) stopResize.get(view)?.();
       },
       destroy() {
+        suppression.get(view)?.();
         const stop = stopResize.get(view);
         if (!stop) return;
         // Reconfiguring the same view also destroys its plugin views. Wait
@@ -56,6 +59,7 @@ export function createResizeSuppressionPlugin(options: ResizeSuppressionOptions)
     props: {
       handleDOMEvents: {
         mousedown: (view, event) => {
+          suppression.get(view)?.();
           if (event.button !== 0 || !view.editable) return false;
           const resizeState = columnResizingPluginKey.getState(view.state) as
             | { activeHandle: number; dragging: unknown } | undefined;
@@ -63,11 +67,19 @@ export function createResizeSuppressionPlugin(options: ResizeSuppressionOptions)
           // A table that holds an unsupported span is not resized: its table map would be wrong or huge.
           if (resizeHandleInUnsupportedTable(view.state)) return false;
           if (!resizeState || resizeState.activeHandle === -1) {
-            // Non-resize drag - suppress columnResizing border detection
-            view.dom.classList.add('dm-mouse-drag');
-            document.addEventListener('mouseup', () => {
+            const doc = view.dom.ownerDocument;
+            const release = (): void => {
               view.dom.classList.remove('dm-mouse-drag');
-            }, { once: true });
+              doc.removeEventListener('mouseup', release, true);
+              doc.removeEventListener('dragend', release, true);
+              doc.defaultView?.removeEventListener('blur', release);
+              suppression.delete(view);
+            };
+            suppression.set(view, release);
+            view.dom.classList.add('dm-mouse-drag');
+            doc.addEventListener('mouseup', release, true);
+            doc.addEventListener('dragend', release, true);
+            doc.defaultView?.addEventListener('blur', release);
             return false;
           }
 
@@ -95,18 +107,9 @@ function beginResize(
   activeHandle: number,
   { resizeBehavior, cellMinWidth, defaultCellMinWidth, constrainToContainer }: ResizeSuppressionOptions,
 ): boolean {
-  if (resizeBehavior !== 'redistribute') {
-    freezeColumnWidths(view, activeHandle, cellMinWidth, defaultCellMinWidth);
-  }
-
-  // Read the mapped handle after freezing widths.
   const state = view.state;
-  const resizeState = columnResizingPluginKey.getState(state) as
-    | { activeHandle: number; dragging: unknown } | undefined;
-  const handle = resizeState?.activeHandle ?? -1;
-  if (view.isDestroyed || !view.editable || handle < 0 || handle > state.doc.content.size) return true;
-
-  const $cell = state.doc.resolve(handle);
+  if (view.isDestroyed || !view.editable || activeHandle < 0 || activeHandle > state.doc.content.size) return true;
+  const $cell = state.doc.resolve(activeHandle);
   const table = $cell.node(-1);
   const map = TableMap.get(table);
   const tableStart = $cell.start(-1);
@@ -115,37 +118,42 @@ function beginResize(
   const draggedCol = map.colCount($cell.pos - tableStart) + resolveSpan(nodeAfter.attrs['colspan']) - 1;
   const neighborCol = draggedCol + 1;
 
+  const frozen = resizeBehavior === 'redistribute'
+    ? undefined : measureColumns(view, table, map, tableStart, cellMinWidth, defaultCellMinWidth);
   const last = neighborCol >= map.width;
   if (resizeBehavior !== 'neighbor' || (last && !constrainToContainer)) {
     // A flexible column may not have a stored width. The col spans exactly one
     // grid column even when the handle is on the edge of a merged cell.
     const measured = findTableDom(view, tableStart)?.querySelectorAll('colgroup > col')[draggedCol]?.getBoundingClientRect().width ?? 0;
-    const startWidth = readColWidth(table, map, draggedCol, measured > 0 ? measured : defaultCellMinWidth);
+    const startWidth = frozen?.[draggedCol] ?? readColWidth(table, map, draggedCol, measured > 0 ? measured : defaultCellMinWidth);
     const width = (offset: number): number => Math.max(cellMinWidth, Math.round(startWidth + offset));
-    return trackResize(view, event, table, tableStart, startWidth, (offset, _columns, dom) => {
+    const frozenWidth = frozen?.reduce((sum, w) => sum + w, 0);
+    return trackResize(view, event, table, tableStart, startWidth, frozen, (offset, columns, dom) => {
+      if (frozenWidth !== undefined) {
+        (columns[draggedCol] as HTMLElement).style.width = String(width(offset)) + 'px';
+        dom.style.width = String(frozenWidth + width(offset) - startWidth) + 'px';
+        return;
+      }
       const colgroup = dom.querySelector('colgroup');
       if (colgroup) updateColumnsOnResize(table, colgroup, dom, defaultCellMinWidth, draggedCol, width(offset));
-    }, (offset, tr, start) => {
-      storeColWidth(tr, map, start, draggedCol, width(offset));
-    });
+    }, offset => [[draggedCol, width(offset)]]);
   }
   if (last) {
-    return handleLastColumnResize(view, event, table, map, tableStart, draggedCol, cellMinWidth, defaultCellMinWidth);
+    return handleLastColumnResize(view, event, table, map, tableStart, draggedCol, cellMinWidth, defaultCellMinWidth, frozen);
   }
 
-  const startWidth = readColWidth(table, map, draggedCol, defaultCellMinWidth);
-  const neighborStartWidth = readColWidth(table, map, neighborCol, defaultCellMinWidth);
+  const startWidth = frozen?.[draggedCol] ?? readColWidth(table, map, draggedCol, defaultCellMinWidth);
+  const neighborStartWidth = frozen?.[neighborCol] ?? readColWidth(table, map, neighborCol, defaultCellMinWidth);
   const clamp = (offset: number): number =>
     Math.max(-(startWidth - cellMinWidth), Math.min(offset, neighborStartWidth - cellMinWidth));
 
-  return trackResize(view, event, table, tableStart, startWidth, (offset, columns) => {
+  return trackResize(view, event, table, tableStart, startWidth, frozen, (offset, columns) => {
     const delta = clamp(offset);
     (columns[draggedCol] as HTMLElement).style.width = String(startWidth + delta) + 'px';
     (columns[neighborCol] as HTMLElement).style.width = String(neighborStartWidth - delta) + 'px';
-  }, (offset, tr, start) => {
+  }, offset => {
     const delta = clamp(offset);
-    storeColWidth(tr, map, start, draggedCol, Math.round(startWidth + delta));
-    storeColWidth(tr, map, start, neighborCol, Math.round(neighborStartWidth - delta));
+    return [[draggedCol, Math.round(startWidth + delta)], [neighborCol, Math.round(neighborStartWidth - delta)]];
   });
 }
 
@@ -164,12 +172,12 @@ function handleLastColumnResize(
   draggedCol: number,
   cellMinWidth: number,
   defaultCellMinWidth: number,
+  frozen: number[] | undefined,
 ): boolean {
-  const startWidth = readColWidth(table, map, draggedCol, defaultCellMinWidth);
-  // Compute total width from frozen attrs
+  const startWidth = frozen?.[draggedCol] ?? readColWidth(table, map, draggedCol, defaultCellMinWidth);
   let totalWidth = 0;
   for (let c = 0; c < map.width; c++) {
-    totalWidth += readColWidth(table, map, c, defaultCellMinWidth);
+    totalWidth += frozen?.[c] ?? readColWidth(table, map, c, defaultCellMinWidth);
   }
 
   // Compute max growth before hitting container edge
@@ -177,12 +185,12 @@ function handleLastColumnResize(
   const maxGrow = containerWidth > 0 ? containerWidth - totalWidth : 0;
 
   const clamp = (offset: number): number => Math.max(-(startWidth - cellMinWidth), Math.min(offset, maxGrow));
-  return trackResize(view, event, table, tableStart, startWidth, (offset, columns, dom) => {
+  return trackResize(view, event, table, tableStart, startWidth, frozen, (offset, columns, dom) => {
     const delta = clamp(offset);
     (columns[draggedCol] as HTMLElement).style.width = String(startWidth + delta) + 'px';
     dom.style.width = String(totalWidth + delta) + 'px';
-  }, (offset, tr, start) => {
-    storeColWidth(tr, map, start, draggedCol, Math.round(startWidth + clamp(offset)));
+  }, offset => {
+    return [[draggedCol, Math.round(startWidth + clamp(offset))]];
   });
 }
 
@@ -195,8 +203,9 @@ function trackResize(
   table: PMNode,
   tableStart: number,
   startWidth: number,
+  frozen: number[] | undefined,
   preview: (offset: number, columns: HTMLCollection, dom: HTMLTableElement) => void,
-  commit: (offset: number, tr: Transaction, start: number) => void,
+  changes: (offset: number) => [number, number][],
 ): boolean {
   const dom = findTableDom(view, tableStart);
   const columns = dom?.querySelector('colgroup')?.children;
@@ -209,6 +218,13 @@ function trackResize(
   stopResize.get(view)?.();
   view.dispatch(view.state.tr.setMeta(columnResizingPluginKey, { setDragging: drag }));
 
+  event.preventDefault();
+  if (view.isDestroyed || columnResizingPluginKey.getState(view.state)?.dragging !== drag) return true;
+  if (frozen) {
+    frozen.forEach((width, i) => { (columns[i] as HTMLElement).style.width = String(width) + 'px'; });
+    dom.style.width = String(frozen.reduce((sum, width) => sum + width, 0)) + 'px';
+    dom.style.minWidth = '';
+  }
   const stop = (): void => {
     win.removeEventListener('blur', cancel);
     win.removeEventListener('mouseup', handle);
@@ -244,9 +260,16 @@ function trackResize(
       return;
     }
     stop();
+    restore();
     const tr = state.tr;
-    commit(offset, tr, cell.start(-1));
+    if (offset) storeColWidths(tr, table, cell.start(-1), changes(offset), frozen);
     view.dispatch(tr.setMeta(columnResizingPluginKey, { setHandle: -1 }));
+    // A transaction filter may reject the edit. End the drag independently.
+    // A dispatch can also destroy the view synchronously.
+    // eslint-disable-next-line @typescript-eslint/no-unnecessary-condition
+    if (!view.isDestroyed && columnResizingPluginKey.getState(view.state)?.dragging === drag) {
+      view.dispatch(view.state.tr.setMeta(columnResizingPluginKey, { setHandle: -1 }));
+    }
   };
 
   stopResize.set(view, () => {
@@ -256,223 +279,5 @@ function trackResize(
   win.addEventListener('blur', cancel);
   win.addEventListener('mouseup', handle);
   win.addEventListener('mousemove', handle);
-  event.preventDefault();
   return true;
-}
-
-// ─── Helpers ──────────────────────────────────────────────────────────────────
-
-/** Read the effective column width from the first-row cell at the given column index. */
-function readColWidth(table: PMNode, map: TableMap, col: number, fallback: number): number {
-  const offset = map.map[col] ?? 0;
-  const cell = table.nodeAt(offset);
-  if (!cell) return fallback;
-  const idx = col - map.colCount(offset);
-  const colwidth = cell.attrs['colwidth'] as number[] | null;
-  const width = colwidth?.[idx] ?? 0;
-  return width > 0 ? width : fallback;
-}
-
-/**
- * Store a single column's width across all rows in a transaction.
- * Same pattern as prosemirror-tables' updateColumnWidth.
- */
-function storeColWidth(
-  tr: Transaction,
-  map: TableMap,
-  tableStart: number,
-  col: number,
-  width: number,
-): void {
-  for (let row = 0; row < map.height; row++) {
-    const mapIndex = row * map.width + col;
-    // Skip if same cell as row above (rowspan)
-    if (row > 0 && map.map[mapIndex] === map.map[mapIndex - map.width]) continue;
-
-    const pos = map.map[mapIndex];
-    if (pos === undefined) continue;
-    // Both columns can share a merged cell. Read the first width change from
-    // this transaction before writing the second. Attribute edits keep positions stable.
-    const cellNode = tr.doc.nodeAt(tableStart + pos);
-    if (!cellNode) continue;
-
-    const attrs = cellNode.attrs;
-    const colspan = resolveSpan(attrs['colspan']);
-    const index = colspan === 1 ? 0 : col - map.colCount(pos);
-    const colwidth = attrs['colwidth'] as number[] | null;
-
-    if (colwidth?.[index] === width) continue;
-
-    const newColwidth = colwidth ? colwidth.slice() : new Array(colspan).fill(0) as number[];
-    newColwidth[index] = width;
-    tr.setNodeMarkup(tableStart + pos, null, { ...attrs, colwidth: newColwidth });
-  }
-}
-
-// ─── Freeze all columns ──────────────────────────────────────────────────────
-
-/**
- * Measure all column widths from the DOM and store them as colwidth attributes
- * on every cell. Converts the table from CSS-distributed widths to fixed pixel
- * widths so columns don't redistribute during resize.
- */
-function freezeColumnWidths(view: EditorView, handlePos: number, cellMinWidth: number, defaultCellMinWidth: number): void {
-  const state = view.state;
-  const $cell = state.doc.resolve(handlePos);
-
-  // Find the table node
-  let tableDepth = -1;
-  for (let d = $cell.depth; d > 0; d--) {
-    if ($cell.node(d).type.name === 'table') {
-      tableDepth = d;
-      break;
-    }
-  }
-  if (tableDepth === -1) return;
-
-  const table = $cell.node(tableDepth);
-  const tableStart = $cell.start(tableDepth);
-  const map = TableMap.get(table);
-  const firstRow = table.firstChild;
-  if (!firstRow) return;
-
-  // Check which columns need width measurement (don't have explicit colwidth)
-  const colNeedsWidth: boolean[] = [];
-  let anyNeedsWidth = false;
-
-  for (let col = 0; col < map.width; col++) {
-    const cellOffset = map.map[col] ?? 0;
-    const cellNode = table.nodeAt(cellOffset);
-    if (!cellNode) {
-      colNeedsWidth.push(true);
-      anyNeedsWidth = true;
-      continue;
-    }
-    const colWithinCell = col - map.colCount(cellOffset);
-    const colwidth = cellNode.attrs['colwidth'] as number[] | null;
-    if (colwidth?.[colWithinCell]) {
-      colNeedsWidth.push(false);
-    } else {
-      colNeedsWidth.push(true);
-      anyNeedsWidth = true;
-    }
-  }
-
-  if (!anyNeedsWidth) return;
-
-  // Measure column widths from DOM (same approach as prosemirror-tables' currentColWidth)
-  const measuredWidths: number[] = new Array(map.width) as number[];
-
-  for (let col = 0; col < map.width; col++) {
-    const cellOffset = map.map[col] ?? 0;
-    const cellNode = table.nodeAt(cellOffset);
-    if (!cellNode) {
-      measuredWidths[col] = defaultCellMinWidth;
-      continue;
-    }
-    const colspan = resolveSpan(cellNode.attrs['colspan']);
-    const colwidth = cellNode.attrs['colwidth'] as number[] | null;
-    const colWithinCell = col - map.colCount(cellOffset);
-
-    if (!colNeedsWidth[col]) {
-      measuredWidths[col] = colwidth?.[colWithinCell] ?? defaultCellMinWidth;
-      continue;
-    }
-
-    // Measure from DOM
-    try {
-      const dom = view.domAtPos(tableStart + cellOffset);
-      const cellDom = dom.node.childNodes[dom.offset] as HTMLElement | undefined;
-      if (cellDom) {
-        let domWidth = cellDom.offsetWidth;
-        let parts = colspan;
-        if (colwidth) {
-          for (let j = 0; j < colspan; j++) {
-            const cw = colwidth[j];
-            if (cw) {
-              domWidth -= cw;
-              parts--;
-            }
-          }
-        }
-        measuredWidths[col] = Math.max(cellMinWidth, Math.round(domWidth / parts));
-      } else {
-        measuredWidths[col] = defaultCellMinWidth;
-      }
-    } catch {
-      measuredWidths[col] = defaultCellMinWidth;
-    }
-  }
-
-  // Prevent table growth from sub-pixel border rounding in border-collapse.
-  // Each cell.offsetWidth rounds independently, so their sum can exceed
-  // the table's content area by 1-2px. Additionally, border-collapse adds
-  // the outer collapsed border (~1px) on top of the content width, so
-  // frozen colwidths must sum to content_area, not border-box width.
-  // We subtract 1 from floor(BCR) to account for the collapsed border.
-  try {
-    const tableDom = findTableDom(view, tableStart);
-    if (tableDom) {
-      const actualWidth = Math.floor(tableDom.getBoundingClientRect().width) - 1;
-      if (actualWidth > 0) {
-        let measuredTotal = 0;
-        for (let col = 0; col < map.width; col++) measuredTotal += (measuredWidths[col] ?? 0);
-        const diff = measuredTotal - actualWidth;
-        if (diff > 0) {
-          for (let col = map.width - 1; col >= 0; col--) {
-            if (colNeedsWidth[col]) {
-              measuredWidths[col] = Math.max(cellMinWidth, (measuredWidths[col] ?? 0) - diff);
-              break;
-            }
-          }
-        }
-      }
-    }
-  } catch { /* DOM lookup failed - continue with unadjusted widths */ }
-
-  // Accumulate colwidth arrays per cell (handles colspan cells visited multiple times)
-  const cellColwidths = new Map<number, number[]>();
-
-  for (let col = 0; col < map.width; col++) {
-    if (!colNeedsWidth[col]) continue;
-
-    const width = measuredWidths[col] ?? 0;
-
-    for (let row = 0; row < map.height; row++) {
-      const mapIndex = row * map.width + col;
-      // Skip if same cell as row above (rowspan)
-      if (row > 0 && map.map[mapIndex] === map.map[mapIndex - map.width]) continue;
-
-      const pos = map.map[mapIndex] ?? 0;
-      const cellNode = table.nodeAt(pos);
-      if (!cellNode) continue;
-
-      const attrs = cellNode.attrs;
-      const colspan = resolveSpan(attrs['colspan']);
-      const index = colspan === 1 ? 0 : col - map.colCount(pos);
-
-      if (!cellColwidths.has(pos)) {
-        const existing = attrs['colwidth'] as number[] | null;
-        cellColwidths.set(pos, existing ? existing.slice() : new Array(colspan).fill(0) as number[]);
-      }
-      const arr = cellColwidths.get(pos);
-      if (arr) arr[index] = width;
-    }
-  }
-
-  // Apply accumulated changes in a single transaction
-  const tr = state.tr;
-
-  for (const [pos, colwidth] of cellColwidths) {
-    const cellNode = table.nodeAt(pos);
-    if (!cellNode) continue;
-    tr.setNodeMarkup(tableStart + pos, null, {
-      ...cellNode.attrs,
-      colwidth,
-    });
-  }
-
-  if (tr.docChanged) {
-    view.dispatch(tr);
-  }
 }
