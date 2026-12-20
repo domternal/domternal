@@ -4,7 +4,7 @@ import { TestBed } from '@angular/core/testing';
 import { FormControl, ReactiveFormsModule } from '@angular/forms';
 import { By } from '@angular/platform-browser';
 import { BrowserTestingModule, platformBrowserTesting } from '@angular/platform-browser/testing';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { Extension, type Content, type Editor } from '@domternal/core';
 import { Plugin, TextSelection } from '@domternal/pm/state';
 import { DomternalEditorComponent } from './editor.component.js';
@@ -58,6 +58,43 @@ afterEach(() => {
 });
 
 describe('DomternalEditorComponent transaction callbacks', () => {
+  it('serializes only the form output until the other document signal is read', async () => {
+    const fixture = TestBed.createComponent(TransactionHost);
+    await fixture.whenStable();
+    const host = fixture.componentInstance;
+    const component = fixture.debugElement.query(By.directive(DomternalEditorComponent)).componentInstance as DomternalEditorComponent;
+    const html = vi.spyOn(host.editor, 'getHTML');
+    const json = vi.spyOn(host.editor, 'getJSON');
+    host.editor.commands.insertText('New ');
+    expect(html).toHaveBeenCalledOnce();
+    expect(json).not.toHaveBeenCalled();
+    expect(component.htmlContent()).toBe('<p>New Hello</p>');
+    expect(html).toHaveBeenCalledOnce();
+    expect(component.jsonContent()?.content?.[0]?.content?.[0]?.text).toBe('New Hello');
+    expect(json).toHaveBeenCalledOnce();
+    host.format.set('json');
+    await fixture.whenStable();
+    host.editor.commands.insertText('A');
+    expect(html).toHaveBeenCalledOnce();
+    expect(json).toHaveBeenCalledTimes(2);
+  });
+
+  it('does not serialize either format without a form or a signal consumer', async () => {
+    const fixture = TestBed.createComponent(DomternalEditorComponent);
+    await fixture.whenStable();
+    const component = fixture.componentInstance;
+    const editor = component.editor;
+    if (!editor) throw new Error('Expected a live editor.');
+    const html = vi.spyOn(editor, 'getHTML');
+    const json = vi.spyOn(editor, 'getJSON');
+    editor.commands.insertText('Local');
+    expect(html).not.toHaveBeenCalled();
+    expect(json).not.toHaveBeenCalled();
+    expect(component.htmlContent()).toBe('<p>Local</p>');
+    expect(html).toHaveBeenCalledOnce();
+    expect(json).not.toHaveBeenCalled();
+  });
+
   it('changes the form output format in both directions without resetting the document or caret', async () => {
     const fixture = TestBed.createComponent(TransactionHost);
     await fixture.whenStable();

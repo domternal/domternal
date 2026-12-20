@@ -121,8 +121,7 @@ export class DomternalEditorComponent implements ControlValueAccessor, OnDestroy
   readonly contentDiagnostic = output<Omit<ContentDiagnosticProps, 'editor'> & { editor: Editor }>();
 
   // === Signals (read-only public state) ===
-  private _htmlContent = signal('');
-  private _jsonContent = signal<JSONContent | null>(null);
+  private _document = signal<Editor['state']['doc'] | null>(null);
   private _isEmpty = signal(true);
   private _isFocused = signal(false);
   /**
@@ -133,8 +132,11 @@ export class DomternalEditorComponent implements ControlValueAccessor, OnDestroy
   /** The disabled state a bound form control last reported, and the input value it arrived after. */
   private _formReport = signal<{ disabled: boolean; after: { editable: boolean } } | null>(null);
 
-  readonly htmlContent = this._htmlContent.asReadonly();
-  readonly jsonContent = this._jsonContent.asReadonly();
+  // Compute each format on demand. A document change invalidates both
+  // snapshots, but a selection change does not cause a serialization.
+  readonly htmlContent = computed(() => this._document() && this._editor ? this._editor.getHTML() : '');
+  readonly jsonContent = computed<JSONContent | null>(() =>
+    this._document() && this._editor ? this._editor.getJSON() : null);
   readonly isEmpty = this._isEmpty.asReadonly();
   readonly isFocused = this._isFocused.asReadonly();
   /**
@@ -163,7 +165,7 @@ export class DomternalEditorComponent implements ControlValueAccessor, OnDestroy
   }
 
   // === ControlValueAccessor ===
-  private onChange: (value: Content) => void = () => { /* noop until registerOnChange */ };
+  private onChange?: (value: Content) => void;
   private onTouched: () => void = () => { /* noop until registerOnTouched */ };
   private _pendingContent: Content | undefined;
   // FormControl writes are synchronous, while Angular may still have to bind
@@ -234,6 +236,7 @@ export class DomternalEditorComponent implements ControlValueAccessor, OnDestroy
       this.editorDestroyed.emit();
     }
     this._editor = null;
+    this._document.set(null);
   }
 
   // === ControlValueAccessor implementation ===
@@ -259,7 +262,7 @@ export class DomternalEditorComponent implements ControlValueAccessor, OnDestroy
       return;
     }
     const holds = this.outputFormat() === 'html'
-      ? value === this._editor.getHTML()
+      ? value === this.htmlContent()
       : holdsJSONContent(this._editor, value);
     if (!holds && !this._editor.setContent(value, false)) {
       this.reject(this._editor, value, true, null);
@@ -374,8 +377,7 @@ export class DomternalEditorComponent implements ControlValueAccessor, OnDestroy
     this._appliedEditable = editable;
 
     // Set initial signal values
-    this._htmlContent.set(editor.getHTML());
-    this._jsonContent.set(editor.getJSON());
+    this._document.set(editor.state.doc);
     this._isEmpty.set(editor.isEmpty);
     this._isFocused.set(editor.isFocused);
 
@@ -386,8 +388,7 @@ export class DomternalEditorComponent implements ControlValueAccessor, OnDestroy
     editor.on('transaction', ({ transaction, appendedTransactions = [] }: TransactionEventProps) => {
       if (!transaction.docChanged && !appendedTransactions.some(appended => appended.docChanged)) return;
       this.ngZone.run(() => {
-        this._htmlContent.set(editor.getHTML());
-        this._jsonContent.set(editor.getJSON());
+        this._document.set(editor.state.doc);
         this._isEmpty.set(editor.isEmpty);
       });
     });
@@ -396,10 +397,8 @@ export class DomternalEditorComponent implements ControlValueAccessor, OnDestroy
       if (this._rejected()) return;
       this.ngZone.run(() => {
         this.contentUpdated.emit({ editor });
-        // The transaction listener above has already refreshed the signals for this change. The
-        // form gets its own JSON object, so a value changed in place cannot change jsonContent.
-        const value: Content = this.outputFormat() === 'html' ? this._htmlContent() : editor.getJSON();
-        this.onChange(value);
+        // A form can mutate its own JSON without touching the signal's snapshot.
+        this.onChange?.(this.outputFormat() === 'html' ? this.htmlContent() : editor.getJSON());
       });
     });
 
