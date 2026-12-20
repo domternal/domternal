@@ -56,12 +56,31 @@ export interface ExtensionManagerEditor {
 }
 
 /**
- * Context attached to node view constructors for framework wrappers.
+ * Context available while a framework node view constructor is running.
  * Accessible via `(constructor as any).__domternalContext`.
  */
 export interface NodeViewContext {
   editor: ExtensionManagerEditor;
   extension: { name: string; options: Record<string, unknown> };
+}
+
+// React and Vue renderers read this property synchronously on construction.
+// A cached constructor can serve several editors, even in a nested render.
+// Never leave the last editor attached to the shared function.
+function bindNodeView(
+  create: NodeViewConstructor & { __domternalContext?: NodeViewContext },
+  context: NodeViewContext,
+): NodeViewConstructor {
+  return (...args) => {
+    const previous = create.__domternalContext;
+    create.__domternalContext = context;
+    try {
+      return create(...args);
+    } finally {
+      if (previous) create.__domternalContext = previous;
+      else delete create.__domternalContext;
+    }
+  };
 }
 
 /**
@@ -840,9 +859,7 @@ export class ExtensionManager {
    * Collects node views from all Node extensions.
    * Returns a map of node name to NodeViewConstructor for EditorView.
    *
-   * Each constructor is annotated with `__domternalContext` containing
-   * the editor and extension metadata so framework wrappers (React, Vue)
-   * can access them without changing the ProseMirror calling convention.
+   * Bind the context without changing ProseMirror's calling convention.
    */
   private collectNodeViews(): Record<string, NodeViewConstructor> {
     const nodeViews: Record<string, NodeViewConstructor> = {};
@@ -857,12 +874,10 @@ export class ExtensionManager {
           `${ext.name}.addNodeView`
         );
         if (nodeView) {
-          // Annotate with editor + extension context for framework wrappers
-          (nodeView as NodeViewConstructor & { __domternalContext?: NodeViewContext }).__domternalContext = {
+          nodeViews[ext.name] = bindNodeView(nodeView, {
             editor: this.editor,
             extension: { name: nodeExt.name, options: nodeExt.options as Record<string, unknown> },
-          };
-          nodeViews[ext.name] = nodeView;
+          });
         }
       }
     }

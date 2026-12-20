@@ -1,5 +1,6 @@
 import { markRaw, onMounted, onScopeDispose, ref, shallowRef, watch } from 'vue';
 import type { Ref, ShallowRef } from 'vue';
+import { captureEditorContext } from './EditorContext.js';
 import { readUpdateHTML } from './useEditorState.js';
 import {
   Editor,
@@ -131,6 +132,7 @@ export function useEditorBinding(
   options: EditorBinding,
   emitModelValue?: (value: string | JSONContent) => void,
 ): ReturnType<typeof useEditor> {
+  const bindContext = captureEditorContext();
   const editor = shallowRef<Editor | null>(null);
   const editorRef = ref<HTMLDivElement>();
   const readContent = (): Content | undefined => options.modelValue !== undefined ? options.modelValue : options.content;
@@ -182,6 +184,8 @@ export function useEditorBinding(
 
     const ed: Editor = new Editor({
       element,
+      // Initial node views are constructed before the editor ref is assigned.
+      onBeforeCreate: ({ editor }) => { bindContext(editor as Editor); },
       extensions: configuredExtensions(),
       content: initialContent,
       editable: options.editable ?? true,
