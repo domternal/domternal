@@ -24,6 +24,7 @@ declare module '@domternal/core' {
     'image.popover.insert': undefined;
     'image.popover.saveAlt': undefined;
     'image.popover.browse': undefined;
+    'image.resize.width': undefined;
     'image.upload.loading': undefined;
   }
   interface SearchableMessages {
@@ -33,6 +34,10 @@ declare module '@domternal/core' {
 
 /** English UI definitions owned by the image extension. */
 export const imageMessages = {
+  resizeWidth: defineMessage({
+    id: 'image.resize.width', defaultValue: 'Image width', owner: '@domternal/extension-image', optionalTranslation: true,
+    description: 'Accessible name for the keyboard control that resizes a selected image.',
+  }),
   loading: defineMessage({
     id: 'image.upload.loading', defaultValue: 'Loading image...', owner: '@domternal/extension-image', optionalTranslation: true,
     description: 'Visible status while an image file is being read or uploaded.',

@@ -7,6 +7,7 @@ import type { ImageOptions } from './Image.js';
 import { imageMessages } from './messages.js';
 import { imageClipboardProps } from './imageClipboard.js';
 import type { ImageFileInsertion } from './imageUploadPlugin.js';
+import { composing } from './imageKeyboard.js';
 import { cancelImageResize } from './imageResize.js';
 
 type ImageTarget = { mode: 'edit'; pos: number } | { mode: 'insert'; selection: Selection; token: object };
@@ -29,13 +30,6 @@ function mapTarget(tr: Transaction, target: ImageTarget, nodeType: NodeType): Im
   if (selection instanceof NodeSelection && tr.mapping.mapResult(selection.from).deleted) return null;
   const mapped = selection.map(tr.doc, tr.mapping);
   return !selection.empty && mapped.empty ? null : { ...target, selection: mapped };
-}
-
-// Keep working with core peers that predate Editor.isComposing.
-function composing(editor: Editor, event: KeyboardEvent): boolean {
-  const compat = editor as { isComposing?: (event: KeyboardEvent) => boolean };
-  // eslint-disable-next-line @typescript-eslint/no-deprecated
-  return compat.isComposing?.(event) ?? (event.isComposing || event.keyCode === 229 || editor.view.composing);
 }
 
 export function createImagePopover(

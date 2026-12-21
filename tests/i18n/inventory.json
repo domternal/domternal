@@ -3144,6 +3144,24 @@
       "searchable": false
     },
     {
+      "id": "image.resize.width",
+      "owner": "@domternal/extension-image",
+      "description": "Accessible name for the keyboard control that resizes a selected image.",
+      "allowEmpty": false,
+      "default": {
+        "kind": "text",
+        "value": "Image width"
+      },
+      "searchAliases": [],
+      "technicalAliases": [],
+      "source": "packages/extension-image/src/messages.ts",
+      "parameters": {
+        "type": "undefined",
+        "fields": []
+      },
+      "searchable": false
+    },
+    {
       "id": "image.toolbar.insert",
       "owner": "@domternal/extension-image",
       "description": "Main toolbar image insertion action.",

@@ -670,11 +670,11 @@ export const Image = Node.create<ImageOptions>({
         view.focus();
       });
 
-      const cancelResize = addImageHandles(view, dom, () => viewport ?? img, getPos);
+      const handles = addImageHandles(this.editor as unknown as Editor, view, dom, () => viewport ?? img, getPos);
 
       return {
         dom,
-        destroy: cancelResize,
+        destroy: handles.destroy,
         // Our mousedown selects the image. Do not start ProseMirror's
         // coordinate-based click handling on the transformed crop wrapper.
         // Native dragstart still reaches ProseMirror with that NodeSelection.
@@ -683,7 +683,7 @@ export const Image = Node.create<ImageOptions>({
         },
         update(updatedNode: PmNode) {
           if (updatedNode.type.name !== 'image') return false;
-          if (updatedNode !== node) cancelResize();
+          if (updatedNode !== node) handles.cancel();
           applySource(img, updatedNode.attrs, allowBase64());
           applyAlt(img, updatedNode.attrs['alt']);
           // A null title would be written as the literal string "null".
@@ -691,13 +691,16 @@ export const Image = Node.create<ImageOptions>({
           applyGeometry(updatedNode.attrs);
           applyPlacement(updatedNode.attrs['float'], updatedNode.attrs['align']);
           node = updatedNode;
+          handles.update();
           return true;
         },
         selectNode() {
           dom.classList.add('ProseMirror-selectednode');
+          handles.select();
         },
         deselectNode() {
           dom.classList.remove('ProseMirror-selectednode');
+          handles.deselect();
         },
       };
     };

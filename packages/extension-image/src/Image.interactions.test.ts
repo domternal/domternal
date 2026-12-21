@@ -37,6 +37,68 @@ function expectPageRestored(): void {
 }
 
 describe('image resize lifetime', () => {
+  function selectImage(): HTMLElement {
+    const img = editor.view.dom.querySelector('img')!;
+    Object.defineProperty(img, 'offsetWidth', { get: () => Number.parseInt(img.style.width) });
+    editor.view.dispatch(editor.state.tr.setSelection(NodeSelection.create(editor.state.doc, 0)));
+    editor.view.focus();
+    return editor.view.dom.querySelector<HTMLElement>('.dm-image-handle-se')!;
+  }
+
+  it.each(['touch', 'pen'])('commits only the initiating %s pointer and preserves the node selection', pointerType => {
+    const grip = selectImage();
+    const pointer = { pointerType, pointerId: 7, isPrimary: true, bubbles: true, cancelable: true };
+    const start = new PointerEvent('pointerdown', { ...pointer, clientX: 10 });
+    grip.dispatchEvent(start);
+    expect(start.defaultPrevented).toBe(true);
+    document.dispatchEvent(new PointerEvent('pointermove', { ...pointer, clientX: 40 }));
+    document.dispatchEvent(new PointerEvent('pointerup', { ...pointer, pointerId: 9 }));
+    expect(editor.state.doc.firstChild?.attrs['width']).toBe('100');
+    expect(editor.view.dom.querySelector('img')?.style.width).toBe('130px');
+    document.dispatchEvent(new PointerEvent('pointerup', pointer));
+    expect(editor.state.doc.firstChild?.attrs['width']).toBe(130);
+    expect(editor.state.selection).toBeInstanceOf(NodeSelection);
+    expectPageRestored();
+  });
+
+  it.each(['pointercancel', 'lostpointercapture'])('cancels a touch preview on %s', type => {
+    const grip = selectImage();
+    const pointer = { pointerType: 'touch', pointerId: 7, isPrimary: true, bubbles: true };
+    grip.dispatchEvent(new PointerEvent('pointerdown', { ...pointer, clientX: 10 }));
+    document.dispatchEvent(new PointerEvent('pointermove', { ...pointer, clientX: 40 }));
+    expect(editor.view.dom.querySelector('img')?.style.width).toBe('130px');
+    grip.dispatchEvent(new PointerEvent(type, pointer));
+    document.dispatchEvent(new PointerEvent('pointerup', pointer));
+    expect(editor.state.doc.firstChild?.attrs['width']).toBe('100');
+    expect(editor.view.dom.querySelector('img')?.style.width).toBe('100px');
+    expectPageRestored();
+  });
+
+  it('exposes a single localized keyboard control on selection and honors lock and composition', () => {
+    const grip = selectImage();
+    expect(grip.tabIndex).toBe(0);
+    expect(grip.getAttribute('role')).toBe('slider');
+    expect(grip.getAttribute('aria-valuenow')).toBe('100');
+    expect(grip.getAttribute('aria-label')).toBe('Image width');
+    editor.i18n.set({ locale: 'de', messages: { 'image.resize.width': 'Bildbreite' } });
+    expect(grip.getAttribute('aria-label')).toBe('Bildbreite');
+    const key = (key: string, extra?: KeyboardEventInit): void => {
+      grip.dispatchEvent(new KeyboardEvent('keydown', { key, cancelable: true, ...extra }));
+    };
+    key('ArrowRight', { isComposing: true });
+    expect(editor.state.doc.firstChild?.attrs['width']).toBe('100');
+    key('ArrowRight');
+    expect(editor.state.doc.firstChild?.attrs['width']).toBe(110);
+    key('ArrowLeft', { shiftKey: true });
+    expect(grip.getAttribute('aria-valuenow')).toBe('109');
+    key('Home');
+    expect(editor.state.doc.firstChild?.attrs['width']).toBe(50);
+    editor.setEditable(false);
+    key('ArrowRight');
+    expect(editor.state.doc.firstChild?.attrs['width']).toBe(50);
+    expect(editor.state.selection).toBeInstanceOf(NodeSelection);
+  });
+
   it.each(['lock', 'blur', 'destroy'])('cancels the preview on %s and ignores later mouse events', action => {
     const img = startResize();
     if (action === 'lock') editor.setEditable(false);

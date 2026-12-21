@@ -126,6 +126,21 @@
     border: 1px solid #fff;
     border-radius: 1px;
     z-index: 5;
+    touch-action: none;
+
+    &:focus-visible {
+      outline: 2px solid var(--dm-accent, #2563eb);
+      outline-offset: 3px;
+    }
+
+    // Expand hit areas on touch screens without obscuring the image.
+    @media (any-pointer: coarse) {
+      &::before {
+        content: '';
+        position: absolute;
+        inset: -18px;
+      }
+    }
 
     &-nw { top: -4px; left: -4px; cursor: nw-resize; }
     &-ne { top: -4px; right: -4px; cursor: ne-resize; }
