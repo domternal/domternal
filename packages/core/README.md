@@ -217,6 +217,10 @@ makes `editor.setContent()` and `editor.clearContent()` return false. The lower-
 [transaction contract](https://domternal.dev/v1/guides/editor-api/#transaction-flow)
 when connecting autosave or external state.
 
+The editor copies nested JSON attributes on input. Changing the object you
+passed in later does not change the document or its history. Calling
+`editor.clearContent()` resets document attributes to their schema defaults.
+
 When switching documents, use `editor.setContent(next, false)`. Silent writes and
 silent clears reset the built-in undo and redo stacks after acceptance. For a
 switch that should emit an update, pass `{ resetHistory: true }`. For an echo
