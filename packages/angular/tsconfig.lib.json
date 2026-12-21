@@ -22,9 +22,12 @@
   },
   "include": ["src/**/*"],
   "exclude": ["node_modules", "dist", ".tsbuild"],
-  "references": [
-    {
-      "path": "../core"
+  // This package consumes the bundled core declarations. A project reference
+  // redirects them to a different TypeScript module and loses augmentations.
+  // The Nx dependency graph still builds core before this package.
+  "nx": {
+    "sync": {
+      "ignoredDependencies": ["@domternal/core"]
     }
-  ]
+  }
 }
