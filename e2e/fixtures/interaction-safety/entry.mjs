@@ -2,10 +2,12 @@ import { BulletList, CharacterCount, Document, Editor, Heading, History, ListIte
 import { BlockContextMenu, SlashCommand, SmartPaste } from '@domternal/extension-block-controls';
 import { Table, TableCell, TableHeader, TableRow } from '@domternal/extension-table';
 import { Image } from '@domternal/extension-image';
+import { CellSelection, columnResizingPluginKey } from '@domternal/pm/tables';
 import { GapCursor } from '@domternal/pm/gapcursor';
 import { NodeSelection, Plugin, TextSelection } from '@domternal/pm/state';
 
 const options = new URLSearchParams(location.search);
+if (options.has('theme')) await import('@domternal/theme/css');
 const uploads = { started: 0, errors: 0 };
 let complete;
 const pixel = 'data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///ywAAAAAAQABAAACAUwAOw==';
@@ -29,11 +31,20 @@ const editor = new Editor({
   content: '<p>Hello</p>',
 });
 
-if (options.has('reject')) editor.registerPlugin(new Plugin({ filterTransaction: tr => !tr.docChanged }));
+const rejectEdits = () => editor.registerPlugin(new Plugin({ filterTransaction: tr => !tr.docChanged }));
+if (options.has('reject')) rejectEdits();
 
 window.interactionSafety = {
   editor,
   uploads,
+  rejectEdits,
+  isResizing() { return Boolean(columnResizingPluginKey.getState(editor.state)?.dragging); },
+  selectFirstCell() {
+    editor.view.dispatch(editor.state.tr.setSelection(CellSelection.create(editor.state.doc, 2)));
+  },
+  insertImage() {
+    editor.emit('insertImage', { anchorElement: editor.view.dom });
+  },
   setImage(alt) {
     editor.setContent(`<img src="${pixel}" width="100" alt="${alt}"><p>Text</p>`, false);
   },
