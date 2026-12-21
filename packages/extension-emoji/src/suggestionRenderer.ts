@@ -22,7 +22,7 @@
  */
 import type { SuggestionProps, SuggestionRenderer } from './suggestionPlugin.js';
 import type { EmojiItem } from './emojis.js';
-import { positionFloatingOnce, localizeMessage, resolveEmojiLabel } from '@domternal/core';
+import { FloatingMenuController, positionFloatingOnce, localizeMessage, resolveEmojiLabel } from '@domternal/core';
 
 import { emojiMessages } from './messages.js';
 
@@ -41,6 +41,7 @@ export function createEmojiSuggestionRenderer(): () => SuggestionRenderer {
     let container: HTMLDivElement | null = null;
     let currentProps: SuggestionProps | null = null;
     let selectedIndex = 0;
+    let popup: ReturnType<typeof FloatingMenuController.connectPopup> | undefined;
     let unsubscribeI18n: (() => void) | undefined;
     let boundI18n: SuggestionProps['i18n'];
     let cleanupFloating: (() => void) | null = null;
@@ -103,6 +104,7 @@ export function createEmojiSuggestionRenderer(): () => SuggestionRenderer {
         const empty = document.createElement('div');
         empty.className = 'dm-emoji-suggestion-empty';
         container.appendChild(empty);
+        popup?.select(null, 0);
         updateLabels();
         return;
       }
@@ -114,6 +116,7 @@ export function createEmojiSuggestionRenderer(): () => SuggestionRenderer {
           'dm-emoji-suggestion-item' +
           (i === selectedIndex ? ' dm-emoji-suggestion-item--selected' : '');
         btn.setAttribute('role', 'option');
+        btn.tabIndex = -1;
         btn.setAttribute('aria-selected', String(i === selectedIndex));
 
         const emojiSpan = document.createElement('span');
@@ -147,6 +150,7 @@ export function createEmojiSuggestionRenderer(): () => SuggestionRenderer {
           selectedIndex = i;
           btn.classList.add('dm-emoji-suggestion-item--selected');
           btn.setAttribute('aria-selected', 'true');
+          popup?.select(btn, i);
         });
 
         container?.appendChild(btn);
@@ -160,6 +164,7 @@ export function createEmojiSuggestionRenderer(): () => SuggestionRenderer {
       const selected = container.querySelector<HTMLButtonElement>(
         '.dm-emoji-suggestion-item--selected',
       );
+      popup?.select(selected, selectedIndex);
       if (selected) {
         const btnTop = selected.offsetTop;
         const btnBottom = btnTop + selected.offsetHeight;
@@ -205,6 +210,10 @@ export function createEmojiSuggestionRenderer(): () => SuggestionRenderer {
         const editorEl = props.element.closest('.dm-editor');
         const appendTarget = editorEl ?? document.body;
         appendTarget.appendChild(container);
+        // Earlier core peers render the menu without the editor binding.
+        if (typeof FloatingMenuController.connectPopup === 'function') {
+          popup = FloatingMenuController.connectPopup(props.element, container);
+        }
 
         render();
         updatePosition();
@@ -228,6 +237,8 @@ export function createEmojiSuggestionRenderer(): () => SuggestionRenderer {
         boundI18n = undefined;
         cleanupFloating?.();
         cleanupFloating = null;
+        popup?.destroy();
+        popup = undefined;
         container?.remove();
         container = null;
         currentProps = null;

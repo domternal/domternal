@@ -26,7 +26,54 @@ export type { FloatingMenuGroup };
 /** -1 means no item is focused (menu not entered via keyboard). */
 export const FLOATING_MENU_NO_FOCUS = -1;
 
+let popupId = 0;
+const openPopups = new WeakMap<HTMLElement, {
+  controls: string | null;
+  active: string | null;
+  items: Map<string, string | null>;
+}>();
+
 export class FloatingMenuController {
+  /** Expose popup navigation to assistive technology while the editor keeps focus. */
+  static connectPopup(editor: HTMLElement, popup: HTMLElement): {
+    select(option: HTMLElement | null | undefined, index: number): void;
+    destroy(): void;
+  } {
+    if (!popup.id) popup.id = `dm-popup-${String(++popupId)}`;
+    const id = popup.id;
+    const state = openPopups.get(editor) ?? {
+      controls: editor.getAttribute('aria-controls'),
+      active: editor.getAttribute('aria-activedescendant'),
+      items: new Map<string, string | null>(),
+    };
+    openPopups.set(editor, state);
+    const set = (key: string, value: string | null): void => {
+      if (value === null) editor.removeAttribute(key);
+      else editor.setAttribute(key, value);
+    };
+    const sync = (): void => {
+      const ids = [...state.items.keys()];
+      const last = ids.at(-1);
+      set('aria-controls', last ? [state.controls, ...ids].filter(Boolean).join(' ') : state.controls);
+      set('aria-activedescendant', last ? state.items.get(last) ?? null : state.active);
+    };
+    state.items.set(id, null);
+    sync();
+    return {
+      select(option, index) {
+        if (!state.items.has(id)) return;
+        if (option && !option.id) option.id = `${id}-option-${String(index)}`;
+        state.items.set(id, option?.id ?? null);
+        sync();
+      },
+      destroy() {
+        if (!state.items.delete(id)) return;
+        if (!state.items.size) openPopups.delete(editor);
+        sync();
+      },
+    };
+  }
+
   /**
    * Resolves an `items` option (array | function) against the editor's
    * default floating-menu items. Exposed as static so the plugin can
