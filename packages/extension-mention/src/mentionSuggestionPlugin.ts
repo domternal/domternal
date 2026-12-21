@@ -335,8 +335,8 @@ export function createMentionSuggestionPlugin(
               return;
             }
 
-            // Metadata updates do not supersede an in-flight lookup.
-            if (renderedProps && renderedProps.query === pluginState.query
+            // Reuse resolved results when only unrelated metadata changed.
+            if (renderedProps?.query === pluginState.query
               && renderedProps.range.from === pluginState.range.from && renderedProps.range.to === pluginState.range.to) {
               refreshLocale();
               return;

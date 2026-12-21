@@ -265,7 +265,7 @@ function linkPopoverPlugin({ editor, markType, protocols }: LinkPopoverPluginOpt
     // handler sees the updated value.
     editor.view.dispatch(state.tr.setMeta(linkPopoverPluginKey, state.selection));
 
-    if (!isOpen || !linkPopoverPluginKey.getState(editor.state)) {
+    if (!targetSelection()) {
       hide(false);
       return;
     }
