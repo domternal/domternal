@@ -21,6 +21,7 @@ import {
   buildDropTr,
 } from './BlockHandle.js';
 import type { DropPlacement, DropZoneProvider, DropZoneQuery } from './BlockHandle.js';
+import { Plugin } from '@domternal/pm/state';
 import type { EditorView } from '@domternal/pm/view';
 import { DEFAULT_BLOCK_MATCHERS } from './helpers/defaultMatchers.js';
 import type { BlockMatcher } from './helpers/blockMatcher.js';
@@ -1407,6 +1408,29 @@ describe('BlockHandle nested drag-and-drop (DOM simulation)', () => {
     const btn = host!.querySelector<HTMLElement>('.dm-block-handle-drag');
     btn?.dispatchEvent(dragEvent('dragend', 0, 0));
   }
+
+  it.each(['replace', 'edit', 'lock', 'reconfigure', 'destroy'])(
+    'cancels the deferred drag selection on %s', operation => {
+      vi.useFakeTimers();
+      try {
+        const ed = mountNested('<p>First</p><p>Second</p>');
+        startDrag(ed, 0);
+        const view = ed.view;
+        expect(view.dragging).not.toBeNull();
+        if (operation === 'replace') ed.setContent('<p>New file</p>', false);
+        if (operation === 'edit') view.dispatch(ed.state.tr.insertText('!', 9));
+        if (operation === 'lock') ed.setEditable(false);
+        if (operation === 'reconfigure') ed.registerPlugin(new Plugin({}));
+        if (operation === 'destroy') ed.destroy();
+        expect(view.dragging).toBeNull();
+        vi.advanceTimersByTime(1);
+        expect(blockHandlePluginKey.getState(view.state)?.draggedFrom).toBeNull();
+        expect(host!.classList.contains('dm-block-handle-dragging')).toBe(false);
+      } finally {
+        vi.useRealTimers();
+      }
+    },
+  );
 
   function topListItemTexts(ed: Editor): string[] {
     const out: string[] = [];
