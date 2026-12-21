@@ -67,7 +67,8 @@ const content = ref<Content>('<p>Start typing...</p>');
 
 The model holds HTML by default. Set `outputFormat="json"` and initialize it with
 JSON content to bind JSON instead. Reordering JSON object keys alone preserves
-the selection.
+the selection. The `htmlContent` and `jsonContent` fields exposed by the template
+ref are computed on demand. Binding one format does not serialize the other.
 
 Both components follow changes to `content` and event callbacks. With
 `DomternalEditor`, a bound `v-model` takes precedence over `content`. When switching

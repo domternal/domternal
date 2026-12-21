@@ -133,6 +133,7 @@ type EditorBinding = { readonly [K in keyof UseEditorOptions]?: UseEditorOptions
 export function useEditorBinding(
   options: EditorBinding,
   emitModelValue?: (value: string | JSONContent) => void,
+  hasModelListener?: () => boolean,
 ): ReturnType<typeof useEditor> {
   const bindContext = captureEditorContext();
   const editor = shallowRef<Editor | null>(null);
@@ -150,7 +151,7 @@ export function useEditorBinding(
     ed.on('update', () => {
       if (blocked) return;
       options.onUpdate?.({ editor: ed });
-      if (!emitModelValue || ed.isDestroyed) return;
+      if (!emitModelValue || ed.isDestroyed || hasModelListener?.() === false) return;
       const value = options.outputFormat === 'json' ? ed.getJSON() : readUpdateHTML(ed);
       if (options.modelValue !== undefined) emitted = { value, doc: ed.state.doc };
       emitModelValue(value);

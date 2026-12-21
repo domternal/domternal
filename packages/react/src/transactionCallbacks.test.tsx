@@ -1,9 +1,9 @@
-import { act, createElement, lazy, startTransition, Suspense, useState, type ReactNode } from 'react';
+import { act, createElement, createRef, lazy, startTransition, Suspense, useState, type ReactNode } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { Document, Editor, Extension, Heading, Paragraph, Text, TrailingNode } from '@domternal/core';
 import { Plugin, TextSelection } from '@domternal/pm/state';
-import { DomternalEditor } from './DomternalEditor.js';
+import { DomternalEditor, type DomternalEditorRef } from './DomternalEditor.js';
 import { useEditorState } from './useEditorState.js';
 
 /** Appends a document change to a root marked appendDoc, and vetoes a root marked veto. */
@@ -139,19 +139,46 @@ describe('React transaction callbacks', () => {
   });
 
   it('serializes HTML once per edit across state, onChange and the controlled echo', async () => {
+    const ref = createRef<DomternalEditorRef>();
     function Controlled(): ReactNode {
       const [value, setValue] = useState('<p>A</p>');
-      return <DomternalEditor value={value} onCreate={onCreate} onChange={next => {
+      return <DomternalEditor ref={ref} value={value} onCreate={onCreate} onChange={next => {
         if (typeof next === 'string') setValue(next);
       }} />;
     }
     await update(() => { root.render(<Controlled />); });
     const editor = liveEditor();
     const html = vi.spyOn(editor, 'getHTML');
+    const json = vi.spyOn(editor, 'getJSON');
     await update(() => { editor.commands.insertText('1'); });
     await update(() => { editor.commands.insertText('2'); });
+    expect(ref.current?.htmlContent).toBe('<p>12A</p>');
     expect(html).toHaveBeenCalledTimes(2);
-    expect(editor.getText()).toBe('12A');
+    expect(json).not.toHaveBeenCalled();
+    expect(ref.current?.jsonContent).toEqual(editor.state.doc.toJSON());
+    expect(ref.current?.jsonContent).toBe(ref.current?.jsonContent);
+    expect(json).toHaveBeenCalledOnce();
+    await update(() => { editor.setContent('<p>B</p>', false); editor.setEditable(false); });
+    expect(ref.current?.isEditable).toBe(false);
+    expect(ref.current?.jsonContent).toEqual(editor.state.doc.toJSON());
+    expect(json).toHaveBeenCalledTimes(2);
+  });
+
+  it('only serializes JSON for a JSON save handler and skips both formats without a handler', async () => {
+    const save = vi.fn();
+    await update(() => {
+      root.render(<DomternalEditor outputFormat="json" onCreate={onCreate} onChange={save} />);
+    });
+    const editor = liveEditor();
+    const html = vi.spyOn(editor, 'getHTML');
+    const json = vi.spyOn(editor, 'getJSON');
+    await update(() => { editor.commands.insertText('A'); });
+    expect(save).toHaveBeenCalledWith(editor.state.doc.toJSON());
+    await update(() => { root.render(<DomternalEditor onCreate={onCreate} />); });
+    await update(() => { editor.commands.insertText('B'); });
+    expect(html).not.toHaveBeenCalled();
+    expect(json).toHaveBeenCalledOnce();
+    expect(save).toHaveBeenCalledOnce();
   });
 
   it.each([false, true])('disposes the view if creation throws, immediate=%s', async immediatelyRender => {

@@ -1,7 +1,7 @@
 import { forwardRef, useImperativeHandle } from 'react';
 import type { Content, JSONContent, Editor } from '@domternal/core';
 import { useEditor, type UseEditorOptions } from './useEditor.js';
-import { readUpdateHTML, useEditorState } from './useEditorState.js';
+import { readUpdateHTML } from './useEditorState.js';
 import { EditorProvider } from './EditorContext.js';
 
 export interface DomternalEditorProps extends Omit<UseEditorOptions, 'outputFormat'> {
@@ -72,17 +72,26 @@ export const DomternalEditor = forwardRef<DomternalEditorRef, DomternalEditorPro
       },
     });
 
-    const state = useEditorState(editor);
-
-    // Expose editor + state via ref
-    useImperativeHandle(ref, () => ({
-      editor,
-      htmlContent: state.htmlContent,
-      jsonContent: state.jsonContent,
-      isEmpty: state.isEmpty,
-      isFocused: state.isFocused,
-      isEditable: state.isEditable,
-    }), [editor, state]);
+    // A ref is read on demand. Subscribing to the full state here would render
+    // and serialize both formats on every edit, even without a ref.
+    useImperativeHandle(ref, () => {
+      let json: { doc: Editor['state']['doc']; value: JSONContent } | undefined;
+      return {
+        editor,
+        get htmlContent() {
+          return editor && !editor.isDestroyed ? readUpdateHTML(editor) : '';
+        },
+        get jsonContent() {
+          if (!editor || editor.isDestroyed) return null;
+          const { doc } = editor.state;
+          if (json?.doc !== doc) json = { doc, value: editor.getJSON() };
+          return json.value;
+        },
+        get isEmpty() { return !editor || editor.isDestroyed || editor.isEmpty; },
+        get isFocused() { return !!editor && !editor.isDestroyed && editor.isFocused; },
+        get isEditable() { return !editor || editor.isDestroyed || editor.isEditable; },
+      };
+    }, [editor]);
 
     const classes = className ? `dm-editor ${className}` : 'dm-editor';
 

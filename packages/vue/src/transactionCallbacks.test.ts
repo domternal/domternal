@@ -106,18 +106,46 @@ describe('Vue transaction callbacks', () => {
 
   it('serializes HTML once per edit across the state and v-model', async () => {
     const value = shallowRef<Content>('<p>A</p>');
+    const exposed = shallowRef<{ htmlContent: string } | null>(null);
     mount(() => h(DomternalEditor, {
-      modelValue: value.value, onCreate, 'onUpdate:modelValue': (next: Content) => { value.value = next; },
+      ref: exposed, modelValue: value.value, onCreate, 'onUpdate:modelValue': (next: Content) => { value.value = next; },
     }));
     await nextTick();
     const editor = liveEditor();
     const html = vi.spyOn(editor, 'getHTML');
+    const json = vi.spyOn(editor, 'getJSON');
     editor.commands.insertText('1');
     await nextTick();
     editor.commands.insertText('2');
     await nextTick();
+    expect(exposed.value?.htmlContent).toBe('<p>12A</p>');
     expect(html).toHaveBeenCalledTimes(2);
+    expect(json).not.toHaveBeenCalled();
     expect(value.value).toBe('<p>12A</p>');
+  });
+
+  it('only serializes JSON while a JSON model listener is attached', async () => {
+    const save = vi.fn();
+    const bound = shallowRef(false);
+    mount(() => h(DomternalEditor, {
+      outputFormat: 'json', onCreate, ...(bound.value ? { 'onUpdate:modelValue': save } : {}),
+    }));
+    await nextTick();
+    const editor = liveEditor();
+    const html = vi.spyOn(editor, 'getHTML');
+    const json = vi.spyOn(editor, 'getJSON');
+    editor.commands.insertText('A');
+    expect(json).not.toHaveBeenCalled();
+    bound.value = true;
+    await nextTick();
+    editor.commands.insertText('B');
+    expect(save).toHaveBeenCalledWith(editor.state.doc.toJSON());
+    bound.value = false;
+    await nextTick();
+    editor.commands.insertText('C');
+    expect(html).not.toHaveBeenCalled();
+    expect(json).toHaveBeenCalledOnce();
+    expect(save).toHaveBeenCalledOnce();
   });
 
   it('releases the mounted view when an onCreate callback throws', () => {
@@ -341,7 +369,8 @@ describe('Vue transaction callbacks', () => {
   });
 
   it('only serializes document changes, including changes appended to a selection move', async () => {
-    mount(() => h(DomternalEditor, { extensions, content: '<p>Hello</p>', onCreate }));
+    const exposed = shallowRef<{ htmlContent: string; jsonContent: Content } | null>(null);
+    mount(() => h(DomternalEditor, { ref: exposed, extensions, content: '<p>Hello</p>', onCreate }));
     await nextTick();
     const editor = liveEditor();
     const html = vi.spyOn(editor, 'getHTML');
@@ -353,9 +382,16 @@ describe('Vue transaction callbacks', () => {
     expect(json).not.toHaveBeenCalled();
 
     moveSelection(editor, { appendDoc: true, skipUpdate: true });
+    expect(html).not.toHaveBeenCalled();
+    expect(json).not.toHaveBeenCalled();
+    expect(exposed.value?.htmlContent).toBe('<p>Hello!</p>');
+    expect(json).not.toHaveBeenCalled();
+    expect(exposed.value?.jsonContent).toEqual(editor.state.doc.toJSON());
+    moveSelection(editor);
+    expect(exposed.value?.htmlContent).toBe('<p>Hello!</p>');
+    expect(exposed.value?.jsonContent).toEqual(editor.state.doc.toJSON());
     expect(html).toHaveBeenCalledOnce();
     expect(json).toHaveBeenCalledOnce();
-    expect(html.mock.results[0]?.value).toBe('<p>Hello!</p>');
   });
 
   it('reports a selection move that a plugin answers with a change to onSelectionChange, then onUpdate and v-model', async () => {

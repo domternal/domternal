@@ -1,4 +1,4 @@
-import { defineComponent, h } from 'vue';
+import { defineComponent, getCurrentInstance, h } from 'vue';
 import type { PropType } from 'vue';
 import type { Content, AnyExtension, FocusPosition, EditorPreset, JSONContent, Editor, I18nOptions } from '@domternal/core';
 import { useEditorBinding, type UseEditorOptions } from './useEditor.js';
@@ -83,7 +83,15 @@ export const DomternalEditor = defineComponent({
     'update:modelValue': (_value: Content | JSONContent) => true,
   },
   setup(props, { slots, emit, expose }) {
-    const { editor, editorRef } = useEditorBinding(props, value => { emit('update:modelValue', value); });
+    const owner = getCurrentInstance();
+    const hasModelListener = (): boolean => {
+      // Vue removes declared event listeners from attrs. Check the current
+      // vnode so a parent can add or remove a listener after mount.
+      const listeners = owner?.vnode.props;
+      return !!(listeners?.['onUpdate:modelValue'] ?? listeners?.['onUpdate:model-value']
+        ?? listeners?.['onUpdate:modelValueOnce'] ?? listeners?.['onUpdate:model-valueOnce']);
+    };
+    const { editor, editorRef } = useEditorBinding(props, value => { emit('update:modelValue', value); }, hasModelListener);
 
     const state = useEditorState(editor);
 

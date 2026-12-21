@@ -111,6 +111,9 @@ is managed by the collaboration provider.
   `editable` controls read-only mode. `preset="notion"` is read at creation.
 - `useEditorState(editor).jsonContent` updates when a document attribute changes,
   even if the rendered HTML stays the same.
+- `DomternalEditor` computes `ref.current.htmlContent` and `ref.current.jsonContent`
+  on demand. Use `onChange` to receive each edit in the selected output format,
+  or `useEditorState(editor, selector)` for a reactive value in the UI.
 - Editor creation waits until the component mounts, so `editor` starts as `null`.
   With `immediatelyRender: true`, the editor is created in a layout effect
   before the first browser paint. The first render still receives `null`.

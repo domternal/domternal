@@ -1,4 +1,4 @@
-import { computed, ref, watch } from 'vue';
+import { computed, ref, shallowRef, watch } from 'vue';
 import type { ComputedRef, Ref, ShallowRef } from 'vue';
 import type { Editor, JSONContent, TransactionEventProps } from '@domternal/core';
 import { useDebouncedRef } from './utils.js';
@@ -55,58 +55,41 @@ export function readUpdateHTML(editor: Editor): string {
   return html;
 }
 
-function getFullState(ed: Editor | null): {
-  html: string;
-  json: JSONContent | null;
-  empty: boolean;
-  focused: boolean;
-  editable: boolean;
-} {
-  if (!ed || ed.isDestroyed) {
-    return { html: '', json: null as JSONContent | null, empty: true, focused: false, editable: true };
-  }
-  return {
-    html: ed.getHTML(),
-    json: ed.getJSON(),
-    empty: ed.isEmpty,
-    focused: ed.isFocused,
-    editable: ed.isEditable,
-  };
-}
-
 function useEditorStateFull(editor: ShallowRef<Editor | null>): EditorState {
-  const initial = getFullState(editor.value);
-  const htmlContent = ref(initial.html);
-  const jsonContent = ref<JSONContent | null>(initial.json);
-  const isEmpty = ref(initial.empty);
-  const isFocused = ref(initial.focused);
-  const isEditable = ref(initial.editable);
+  // A new document invalidates both formats. Only serialize the ones in use.
+  const currentDocument = shallowRef<Editor['state']['doc'] | null>(null);
+  const htmlContent = computed(() => {
+    const ed = editor.value;
+    return currentDocument.value && ed && !ed.isDestroyed ? readUpdateHTML(ed) : '';
+  });
+  const jsonContent = computed(() => {
+    const ed = editor.value;
+    return currentDocument.value && ed && !ed.isDestroyed ? ed.getJSON() : null;
+  });
+  const isEmpty = ref(true);
+  const isFocused = ref(false);
+  const isEditable = ref(true);
 
   watch(
     editor,
     (ed, _oldEd, onCleanup) => {
       if (!ed || ed.isDestroyed) {
-        htmlContent.value = '';
-        jsonContent.value = null;
+        currentDocument.value = null;
         isEmpty.value = true;
         isFocused.value = false;
         isEditable.value = true;
         return;
       }
 
-      // Set initial state
-      const state = getFullState(ed);
-      htmlContent.value = state.html;
-      jsonContent.value = state.json;
-      isEmpty.value = state.empty;
-      isFocused.value = state.focused;
-      isEditable.value = state.editable;
+      currentDocument.value = ed.state.doc;
+      isEmpty.value = ed.isEmpty;
+      isFocused.value = ed.isFocused;
+      isEditable.value = ed.isEditable;
 
       const onTransaction = ({ transaction, appendedTransactions = [] }: TransactionEventProps): void => {
         isEditable.value = ed.isEditable;
         if (!transaction.docChanged && !appendedTransactions.some(appended => appended.docChanged)) return;
-        htmlContent.value = readUpdateHTML(ed);
-        jsonContent.value = ed.getJSON();
+        currentDocument.value = ed.state.doc;
         isEmpty.value = ed.isEmpty;
       };
 
@@ -128,7 +111,7 @@ function useEditorStateFull(editor: ShallowRef<Editor | null>): EditorState {
         ed.off('blur', onBlur);
       });
     },
-    { immediate: true },
+    { immediate: true, flush: 'sync' },
   );
 
   return { htmlContent, jsonContent, isEmpty, isFocused, isEditable };
