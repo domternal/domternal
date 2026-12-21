@@ -652,11 +652,34 @@ test('a package whose engines.node disagrees with .nvmrc is reported', () => {
   rmSync(root, { recursive: true, force: true });
 });
 
+test('Angular peers require the output() API even when the installed compiler satisfies the range', () => {
+  const root = mkdtempSync(join(tmpdir(), 'domternal-angular-peers-'));
+  try {
+    const peers = ['@angular/core', '@angular/forms', '@angular/platform-browser'];
+    const versions = (version) => Object.fromEntries(peers.map(name => [name, version]));
+    for (const name of peers) {
+      const directory = join(root, 'node_modules', name);
+      mkdirSync(directory, { recursive: true });
+      writeFileSync(join(directory, 'package.json'), JSON.stringify({ name, version: '21.2.20' }));
+    }
+    const manifest = {
+      name: '@domternal/angular',
+      peerDependencies: versions('>=17.3.0'),
+      devDependencies: versions('^21.2.20'),
+    };
+    const check = () => peerRangeFailures({ directory: root, manifest });
+    assert.deepEqual(check(), []);
+    for (const name of peers) {
+      manifest.peerDependencies[name] = '>=17.2.0';
+      assert.match(check()[0], /output\(\).*17\.3\.0/);
+      manifest.peerDependencies[name] = '>=17.3.0';
+    }
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
 test('a peer range that excludes the version this repository tests is reported', () => {
-  /* The ranges nothing was checking: react >=18, katex ^0.16.0 || ^0.17.0, the
-     three @angular/* at >=17.1.0. A range promising versions nobody here runs
-     can only honestly be held to one thing, that it admits the version we do
-     run, and a range excluding that is contradicted by our own CI. */
   const root = mkdtempSync(join(tmpdir(), 'domternal-peers-'));
   mkdirSync(join(root, 'node_modules', 'katex'), { recursive: true });
   writeFileSync(

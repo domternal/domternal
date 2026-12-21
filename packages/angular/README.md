@@ -18,12 +18,11 @@ Install the editor in an existing Angular application.
 pnpm add @domternal/angular @domternal/core @domternal/theme
 ```
 
-The current build is compiled with Angular 21.2.20. We recommend matching
-`@angular/core`, `@angular/forms`, and `@angular/platform-browser` packages at that
-version or later. Applications should use the same or a newer compiler, as described
-in [Angular library compatibility](https://angular.dev/tools/libraries/creating-libraries#ensuring-library-version-compatibility).
-The manifest declares a broader `>=17.1.0` peer range. Compatibility with older
-Angular releases is not guaranteed.
+Use matching versions of `@angular/core`, `@angular/forms`, and
+`@angular/platform-browser`. The minimum peer version is 17.3.0 because the
+editor uses [Angular's output() API](https://angular.dev/reference/migrations/outputs).
+We recommend Angular 21.2.20 or later for this build. Angular officially supports
+applications built with the [same or a newer compiler than the library](https://angular.dev/tools/libraries/creating-libraries#ensuring-library-version-compatibility).
 
 The wrapper requires `@domternal/core >=1.8.0 <2.0.0`. Use version 1.8.3 for all installed
 Domternal Free packages. Use Node.js 22 or later for tooling and check your Angular
