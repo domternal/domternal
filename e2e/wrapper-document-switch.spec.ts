@@ -8,6 +8,80 @@ async function append(page: Page, text: string): Promise<void> {
   await page.keyboard.type(text);
 }
 
+test('audit: React discards an immediate editor suspended before mount and cleans up its replacement', async ({ page }) => {
+  await page.goto(`${fixture}?framework=react&suspend`);
+  const popover = page.locator('.dm-link-popover');
+  await expect(page.locator('switch-app')).toContainText('Loading');
+  await expect(popover).toHaveCount(0);
+  await page.getByRole('button', { name: 'Replace' }).click();
+  await expect(page.locator('.ProseMirror')).toHaveText('First');
+  await expect(popover).toHaveCount(1);
+  await page.getByRole('button', { name: 'Close' }).click();
+  await expect(page.locator('.ProseMirror')).toHaveCount(0);
+  await expect(popover).toHaveCount(0);
+});
+
+test('audit: a shared React node view deletes only from its own editor', async ({ page }) => {
+  await page.goto(`${fixture}?framework=react&owners`);
+  const editors = page.locator('.ProseMirror');
+  await expect(editors).toHaveText(['DeleteDraft', 'DeleteDraft']);
+  await editors.first().getByRole('button', { name: 'Delete' }).click();
+  await expect(editors).toHaveText(['Draft', 'DeleteDraft']);
+  await page.getByRole('button', { name: 'Destroy editors' }).click();
+  await expect(editors).toHaveCount(0);
+});
+
+test('audit: Vue node views retain their own provider and editor after a simultaneous rebuild', async ({ page }) => {
+  await page.goto(`${fixture}?framework=vue&owners`);
+  const editors = page.locator('.ProseMirror');
+  await expect(editors).toHaveText(['OneDraft', 'TwoDraft']);
+  await page.getByRole('button', { name: 'Rebuild' }).click();
+  await expect(page.getByRole('button', { name: 'Rebuilt' })).toBeVisible();
+  await expect(editors).toHaveText(['OneDraft', 'TwoDraft']);
+  await editors.first().getByRole('button', { name: 'One' }).click();
+  await expect(editors).toHaveText(['Changed', 'TwoDraft']);
+});
+
+for (const framework of ['react', 'vue']) {
+  test(`audit: ${framework} resets history when switching to an identical controlled draft`, async ({ page }) => {
+    await page.goto(`${fixture}?framework=${framework}&keyed`);
+    const editor = page.locator('.ProseMirror');
+    const saved = page.locator('#saved');
+    await expect(editor).toHaveText('First');
+    await append(page, '!');
+    await expect(saved).toHaveText('First: First!');
+    await page.getByRole('button', { name: 'Open second' }).click();
+    await expect(page.locator('#active')).toHaveText('Second');
+    await editor.focus();
+    await page.keyboard.press('ControlOrMeta+z');
+    await expect(editor).toHaveText('First!');
+    await expect(saved).toHaveText('First: First!');
+    await append(page, '?');
+    await expect(saved).toHaveText('Second: First!?');
+    await page.keyboard.press('ControlOrMeta+z');
+    await expect(saved).toHaveText('Second: First!');
+    await page.keyboard.press('ControlOrMeta+z');
+    await expect(editor).toHaveText('First!');
+    await page.keyboard.press('ControlOrMeta+Shift+z');
+    await expect(saved).toHaveText('Second: First!?');
+  });
+}
+
+for (const framework of ['react', 'vue', 'angular']) {
+  for (const format of ['html', 'json']) {
+    test(`audit: ${framework} only serializes ${format} when editing a large document`, async ({ page }) => {
+      await page.goto(`${fixture}?framework=${framework}&large=${format}`);
+      await expect(page.locator('.ProseMirror p')).toHaveCount(1000);
+      await page.getByRole('button', { name: 'Focus end' }).click();
+      await expect(page.locator('.ProseMirror p').last()).toHaveText('First!');
+      const saved = page.locator('#saved');
+      await expect(saved).toContainText(format === 'html' ? '<p>First!</p>' : '"text":"First!"');
+      await expect(saved).toHaveAttribute('data-reads', format === 'html' ? '1' : '0');
+      await expect(saved).toHaveAttribute('data-json-reads', format === 'json' ? '1' : '0');
+    });
+  }
+}
+
 test('react: a suspended replacement cannot take over the visible draft save handler', async ({ page }) => {
   await page.goto(`${fixture}?framework=react&transition`);
   const load = page.getByRole('button', { name: 'Finish loading' });

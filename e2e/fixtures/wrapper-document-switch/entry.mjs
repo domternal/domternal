@@ -1,23 +1,99 @@
 const params = new URLSearchParams(location.search);
 const framework = params.get('framework');
 const saved = document.querySelector('#saved');
+const large = params.get('large');
+const keyed = params.has('keyed');
+const initialContent = '<p>First</p>'.repeat(large ? 1000 : 1);
 const capture = editor => {
   document.querySelector('#append').onclick = () => editor.commands.focus('end');
-  if (params.has('measure')) {
+  if (params.has('measure') || large) {
     const read = editor.getHTML.bind(editor);
+    const readJSON = editor.getJSON.bind(editor);
     let reads = 0;
+    let jsonReads = 0;
     editor.getHTML = () => { reads++; return read(); };
+    editor.getJSON = () => { jsonReads++; return readJSON(); };
     document.querySelector('#append').onclick = () => {
       editor.commands.focus('end');
-      reads = 0;
+      reads = jsonReads = 0;
       editor.commands.insertText('!');
-      requestAnimationFrame(() => { saved.dataset.reads = String(reads); });
+      requestAnimationFrame(() => {
+        saved.dataset.reads = String(reads);
+        saved.dataset.jsonReads = String(jsonReads);
+      });
     };
   }
 };
 const saveTo = id => ({ editor }) => { saved.textContent = `${id}: ${editor.getText()}`; };
+const saveOutput = value => { saved.textContent = typeof value === 'string' ? value : JSON.stringify(value); };
 
-if (params.has('transition')) {
+if (params.has('owners')) {
+  const { Bold, Document, Editor, Node, Paragraph, Text } = await import('@domternal/core');
+  const widget = renderer => Node.create({
+    name: 'widget', group: 'block', atom: true,
+    renderHTML: () => ['section'],
+    parseHTML: () => [{ tag: 'section' }],
+    addNodeView: () => renderer,
+  });
+  const host = document.querySelector('switch-app');
+  const content = '<section></section><p>Draft</p>';
+  if (framework === 'react') {
+    const { createElement: h } = await import('react');
+    const { ReactNodeViewRenderer } = await import('@domternal/react');
+    const renderer = ReactNodeViewRenderer(({ deleteNode }) => h('button', { onClick: deleteNode }, 'Delete'),
+      { contentDOMElement: null });
+    const extensions = [Document, Paragraph, Text, widget(renderer)];
+    const create = () => new Editor({ element: host.appendChild(document.createElement('div')), extensions });
+    const first = create();
+    const second = create();
+    // Both editors must already exist when the first node view is mounted.
+    first.setContent(content);
+    second.setContent(content);
+    document.querySelector('#append').textContent = 'Destroy editors';
+    document.querySelector('#append').onclick = () => { first.destroy(); second.destroy(); };
+  } else {
+    const { createApp, h, inject, provide, ref } = await import('vue');
+    const { DomternalEditor, VueNodeViewRenderer, useCurrentEditor } = await import('@domternal/vue');
+    const Widget = widget(VueNodeViewRenderer({
+      inheritAttrs: false,
+      setup() {
+        const owner = inject('owner');
+        const { editor } = useCurrentEditor();
+        return () => h('button', { onClick: () => editor.value.setContent('<p>Changed</p>') }, owner);
+      },
+    }, { contentDOMElement: null }));
+    const extended = ref(false);
+    const Owner = {
+      props: ['name'],
+      setup(props) {
+        provide('owner', props.name);
+        return () => h(DomternalEditor, { content, extensions: extended.value ? [Widget, Bold] : [Widget] });
+      },
+    };
+    createApp({
+      render: () => [
+        h('button', { onClick: () => { extended.value = true; } }, extended.value ? 'Rebuilt' : 'Rebuild'),
+        h(Owner, { name: 'One' }), h(Owner, { name: 'Two' }),
+      ],
+    }).mount(host);
+  }
+} else if (params.has('suspend')) {
+  const { createElement: h, lazy, Suspense, useState } = await import('react');
+  const { createRoot } = await import('react-dom/client');
+  const { DomternalEditor } = await import('@domternal/react');
+  const { Link, LinkPopover } = await import('@domternal/core');
+  const Gate = lazy(() => new Promise(() => { /* Keep this render suspended. */ }));
+  function App() {
+    const [stage, setStage] = useState(0);
+    return h('section', null,
+      h('button', { onClick: () => setStage(stage + 1) }, stage === 0 ? 'Replace' : 'Close'),
+      stage < 2 && h(Suspense, { key: stage, fallback: 'Loading' },
+        h(DomternalEditor, { immediatelyRender: true, extensions: [Link, LinkPopover], content: initialContent },
+          stage === 0 ? h(Gate) : null)),
+    );
+  }
+  createRoot(document.querySelector('switch-app')).render(h(App));
+} else if (params.has('transition')) {
   const { createElement: h, lazy, startTransition, Suspense, useState } = await import('react');
   const { createRoot } = await import('react-dom/client');
   const { DomternalEditor } = await import('@domternal/react');
@@ -132,9 +208,16 @@ if (params.has('transition')) {
 } else if (framework === 'react') {
   const { createElement: h, useState } = await import('react');
   const { createRoot } = await import('react-dom/client');
-  const { Domternal } = await import('@domternal/react');
+  const { Domternal, DomternalEditor } = await import('@domternal/react');
   function App() {
     const [id, open] = useState('First');
+    const [value, setValue] = useState(initialContent);
+    if (large) return h(DomternalEditor, { content: initialContent, onCreate: capture, outputFormat: large, onChange: saveOutput });
+    if (keyed) return h('section', null,
+      h('button', { onClick: () => open('Second') }, 'Open second'),
+      h('output', { id: 'active' }, id),
+      h(DomternalEditor, { documentKey: id, value, onCreate: capture, onUpdate: saveTo(id), onChange: setValue }),
+    );
     return h('section', null,
       h('button', { onClick: () => open('Second') }, 'Open second'),
       h(Domternal, { deps: [id], content: `<p>${id}</p>`, onCreate: capture, onUpdate: saveTo(id) },
@@ -148,11 +231,16 @@ if (params.has('transition')) {
   createApp({
     setup() {
       const id = ref('First');
-      const model = ref('<p>First</p>');
-      const open = () => { id.value = 'Second'; model.value = '<p>Second</p>'; };
+      if (large) return () => h(DomternalEditor, {
+        content: initialContent, onCreate: capture, outputFormat: large, 'onUpdate:modelValue': saveOutput,
+      });
+      const model = ref(initialContent);
+      const open = () => { id.value = 'Second'; if (!keyed) model.value = '<p>Second</p>'; };
       return () => h('section', [
         h('button', { onClick: open }, 'Open second'),
+        h('output', { id: 'active' }, id.value),
         h(DomternalEditor, {
+          documentKey: keyed ? id.value : undefined,
           modelValue: model.value, onCreate: capture, onUpdate: saveTo(id.value),
           'onUpdate:modelValue': value => { model.value = value; },
         }),
@@ -168,13 +256,11 @@ if (params.has('transition')) {
   const { DomternalEditorComponent } = await import('@domternal/angular');
   class App {
     extensions = signal([]);
-    format = signal('html');
-    control = new FormControl('<p>First</p>', { nonNullable: true });
+    format = signal(large ?? 'html');
+    control = new FormControl(initialContent, { nonNullable: true });
     created = capture;
     constructor() {
-      this.control.valueChanges.subscribe(value => {
-        saved.textContent = typeof value === 'string' ? value : JSON.stringify(value);
-      });
+      this.control.valueChanges.subscribe(saveOutput);
     }
     toggle() {
       this.format.update(current => current === 'html' ? 'json' : 'html');
