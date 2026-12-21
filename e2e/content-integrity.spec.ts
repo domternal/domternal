@@ -14,6 +14,9 @@ declare global {
       editor: Editor;
       other: Editor;
       exchange(): void;
+      rebuildPlugins: () => void;
+      rejectLookup(): void;
+      startDrag: () => void;
       peers(): PeerState[];
       updates: () => number;
       counts(): { text: string; custom: string; generated: string; words: number };
@@ -354,5 +357,145 @@ test.describe('integrity: document and interaction boundaries', () => {
       }
     });
     expect(result).toEqual({ before: 8000, after: 8001, calls: 1 });
+  });
+});
+
+test.describe('audit: input, selection and popup ownership', () => {
+  test('mutating supplied JSON never changes stored data and clear restores root defaults', async ({ page }) => {
+    await open(page, 'revision');
+    const result = await page.evaluate(() => {
+      const { editor } = window.__contentIntegrity;
+      const meta = { names: ['original'] };
+      editor.setContent({ type: 'doc', attrs: { meta }, content: [{ type: 'paragraph' }] }, false);
+      meta.names[0] = 'external';
+      const original = editor.getJSON().attrs!['meta'] as unknown;
+      editor.clearContent();
+      const cleared = editor.getJSON().attrs!['meta'] as unknown;
+      editor.commands.undo();
+      const restored = editor.getJSON().attrs!['meta'] as unknown;
+      editor.clearContent(false);
+      return { original, cleared, restored, canUndo: editor.can().undo() };
+    });
+    const meta = { names: ['original'] };
+    expect(result).toEqual({ original: meta, cleared: null, restored: meta, canUndo: false });
+  });
+
+  test('rejected edits restore the browser checkbox and a filtered lock still takes effect', async ({ page }) => {
+    await open(page, 'veto');
+    const editor = page.locator('.ProseMirror');
+    const box = editor.getByRole('checkbox');
+    await box.click();
+    await expect(box).not.toBeChecked();
+    await page.evaluate(() => { window.__contentIntegrity.editor.setEditable(false); });
+    await expect(editor).toHaveAttribute('contenteditable', 'false');
+    await expect(box).toBeDisabled();
+    await page.evaluate(() => { window.__contentIntegrity.editor.setEditable(true); });
+    await expect(box).toBeEnabled();
+    await expect(editor).toHaveText('Review');
+    expect(await page.evaluate(() => window.__contentIntegrity.updates())).toBe(0);
+  });
+
+  test('a draft survives plugin changes but is discarded when its text is replaced', async ({ page }) => {
+    await open(page, 'editing');
+    await page.evaluate(() => {
+      const { editor } = window.__contentIntegrity;
+      editor.commands.setSelection(1, 4);
+      editor.emit('linkEdit', {});
+    });
+    const input = page.locator('.dm-link-popover-input');
+    await input.fill('example.com');
+    await page.evaluate(() => { window.__contentIntegrity.rebuildPlugins(); });
+    await expect(input).toBeFocused();
+    await expect(input).toHaveValue('example.com');
+    await expect(page.locator('.dm-link-pending')).toHaveText('abc');
+    await page.evaluate(() => {
+      const { editor } = window.__contentIntegrity;
+      editor.view.dispatch(editor.state.tr.insertText('New', 1, 4));
+    });
+    await expect(input).toBeHidden();
+    await expect(page.locator('.dm-link-pending')).toHaveCount(0);
+    await expect(page.locator('.ProseMirror a')).toHaveCount(0);
+  });
+
+  test('pending and rejected mention queries never accept the old result', async ({ page }) => {
+    await open(page, 'async');
+    await focus(page, 'start');
+    await page.keyboard.type('@a');
+    const list = page.getByRole('listbox');
+    await expect(list).toBeVisible();
+    await page.keyboard.type('n');
+    await expect(list).toHaveCount(0);
+    await page.evaluate(() => { window.__contentIntegrity.rejectLookup(); });
+    await page.keyboard.press('Enter');
+    await expect(page.locator('[data-type="mention"]')).toHaveCount(0);
+    await expect(page.locator('.ProseMirror')).toHaveText('@an');
+    await page.keyboard.type('@a');
+    await expect(list).toBeVisible();
+    await page.keyboard.press('Enter');
+    await expect(page.locator('[data-type="mention"]')).toHaveCount(1);
+  });
+
+  for (const [name, query] of [['mention', '@'], ['emoji', ':sm'], ['slash', '/']] as const) {
+    test(`the editor announces the active ${name} result and restores focus attributes on Escape`, async ({ page }) => {
+      await open(page, 'suggestions');
+      await focus(page, 'end');
+      await page.keyboard.type(query);
+      const editor = page.locator('.ProseMirror');
+      const list = page.getByRole(name === 'slash' ? 'menu' : 'listbox');
+      const selected = list.locator(name === 'slash' ? '[data-selected]' : '[aria-selected="true"]');
+      await expect(selected).toBeVisible();
+      await expect(editor).toHaveAttribute('aria-controls', (await list.getAttribute('id'))!);
+      const first = await selected.getAttribute('id');
+      await expect(editor).toHaveAttribute('aria-activedescendant', first!);
+      await page.keyboard.press('ArrowDown');
+      await expect(selected).not.toHaveAttribute('id', first!);
+      await expect(editor).toHaveAttribute('aria-activedescendant', (await selected.getAttribute('id'))!);
+      await expect(editor).toBeFocused();
+      await page.keyboard.press('Escape');
+      await expect(list).toHaveCount(0);
+      await expect(editor).not.toHaveAttribute('aria-activedescendant');
+      await expect(editor).not.toHaveAttribute('aria-controls');
+    });
+  }
+
+  for (const action of ['switch', 'edit', 'lock', 'rebuild', 'destroy']) {
+    test(`a queued drag cannot install a stale selection after ${action}`, async ({ page }) => {
+      const errors: string[] = [];
+      page.on('pageerror', error => errors.push(error.message));
+      await open(page, 'drag');
+      const state = await page.evaluate(async operation => {
+        const { editor, startDrag, rebuildPlugins } = window.__contentIntegrity;
+        const view = editor.view;
+        startDrag();
+        const started = Boolean(view.dragging);
+        if (operation === 'switch') editor.setContent('<p>Next</p>', false);
+        if (operation === 'edit') view.dispatch(editor.state.tr.insertText('!', 9));
+        if (operation === 'lock') editor.setEditable(false);
+        if (operation === 'rebuild') rebuildPlugins();
+        if (operation === 'destroy') editor.destroy();
+        await new Promise(resolve => setTimeout(resolve, 0));
+        return { started, dragging: Boolean(view.dragging), text: view.state.doc.textContent };
+      }, action);
+      expect(state).toEqual({
+        started: true, dragging: false, text: action === 'switch' ? 'Next' : action === 'edit' ? 'FirstS!econd' : 'FirstSecond',
+      });
+      expect(errors).toEqual([]);
+      await expect(page.locator('.dm-block-handle-dragging')).toHaveCount(0);
+    });
+  }
+
+  test('a local edit and undo keep distant paragraphs intact in a large document', async ({ page }) => {
+    await open(page, 'bulk');
+    const result = await page.evaluate(() => {
+      const { editor, updates } = window.__contentIntegrity;
+      const { doc } = editor.state;
+      const last = editor.view.dom.lastElementChild;
+      editor.view.dispatch(editor.state.tr.insertText('!', 1));
+      const local = editor.state.doc.lastChild === doc.lastChild && editor.view.dom.lastElementChild === last;
+      const first = editor.state.doc.firstChild?.textContent;
+      editor.commands.undo();
+      return { count: doc.childCount, local, first, restored: editor.state.doc.eq(doc), updates: updates() };
+    });
+    expect(result).toEqual({ count: 10000, local: true, first: '!Line', restored: true, updates: 2 });
   });
 });

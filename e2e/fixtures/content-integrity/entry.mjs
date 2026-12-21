@@ -1,6 +1,8 @@
 import { CharacterCount, Document, Editor, Extension, Selection, StarterKit, generateText } from '@domternal/core';
 import { Emoji, createEmojiSuggestionRenderer } from '@domternal/extension-emoji';
 import { Mention, createMentionSuggestionRenderer } from '@domternal/extension-mention';
+import { BlockHandle, blockHandlePluginKey, SlashCommand } from '@domternal/extension-block-controls';
+import { Plugin, PluginKey } from '@domternal/pm/state';
 import * as Y from 'yjs';
 import { redo, undo, ySyncPlugin, yUndoPlugin, yUndoPluginKey } from 'y-prosemirror';
 
@@ -111,6 +113,7 @@ if (scenario === 'lifecycle') {
   };
 } else {
   const extensions = [StarterKit];
+  let rejectLookup;
   let content = '<p>Keep this draft</p>';
   if (scenario === 'revision') {
     const root = Document.extend({
@@ -123,10 +126,24 @@ if (scenario === 'lifecycle') {
   } else if (scenario === 'large') {
     extensions.push(CharacterCount.configure({ mode: 'grapheme', limit: 100000 }));
     content = '<p>Editor 👩‍💻</p>'.repeat(1000);
-  } else if (scenario === 'suggestions') {
+  } else if (scenario === 'drag') {
+    extensions.push(BlockHandle);
+    content = '<p>First</p><p>Second</p>';
+  } else if (scenario === 'veto') {
+    content = '<ul data-type="taskList"><li data-type="taskItem"><p>Review</p></li></ul>';
+  } else if (scenario === 'bulk') {
+    content = '<p>Line</p>'.repeat(10000);
+  } else if (scenario === 'suggestions' || scenario === 'async') {
+    extensions.push(SlashCommand);
     extensions.push(Mention.configure({
       suggestion: {
-        char: '@', name: 'user', items: () => [{ id: 'alice', label: 'Alice' }],
+        char: '@', name: 'user',
+        items: ({ query }) => {
+          if (scenario === 'async' && query === 'an') {
+            return new Promise((_, reject) => { rejectLookup = reject; });
+          }
+          return [{ id: 'alice', label: 'Alice' }, { id: 'ada', label: 'Ada' }];
+        },
         render: createMentionSuggestionRenderer(),
       },
     }));
@@ -153,10 +170,27 @@ if (scenario === 'lifecycle') {
     content = '<p><span data-type="mention" data-id="bob" data-label="Bob">@Bob</span>team</p>';
   }
   const editor = new Editor({ element: document.getElementById('first'), extensions, content });
+  if (scenario === 'veto') {
+    editor.registerPlugin(new Plugin({
+      filterTransaction: tr => !tr.docChanged && tr.getMeta('domternal:editable') === undefined,
+    }));
+  }
   let updates = 0;
   editor.on('update', () => { updates++; });
   window.__contentIntegrity = {
     editor,
+    rejectLookup: () => rejectLookup(new Error('Offline')),
+    rebuildPlugins() {
+      const key = new PluginKey('independent');
+      editor.registerPlugin(new Plugin({ key }));
+      editor.unregisterPlugin(key);
+    },
+    startDrag() {
+      editor.view.dispatch(editor.state.tr.setMeta(blockHandlePluginKey, { hoveredPos: 0 }));
+      document.querySelector('.dm-block-handle-drag').dispatchEvent(
+        new Event('dragstart', { bubbles: true, cancelable: true }),
+      );
+    },
     updates: () => updates,
     counts: () => ({
       text: editor.getText(),
