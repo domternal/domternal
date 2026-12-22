@@ -5,7 +5,8 @@ import { FormControl, FormsModule, ReactiveFormsModule } from '@angular/forms';
 import { By } from '@angular/platform-browser';
 import { BrowserTestingModule, platformBrowserTesting } from '@angular/platform-browser/testing';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { Bold, CharacterCount, Editor, Link, ListItem, OrderedList, type AnyExtension, type Content, type ContentDiagnosticProps, type JSONContent } from '@domternal/core';
+import { Bold, CharacterCount, Editor, Extension, Link, ListItem, OrderedList, type AnyExtension, type Content, type ContentDiagnosticProps, type JSONContent } from '@domternal/core';
+import { Plugin } from '@domternal/pm/state';
 import { DEFAULT_EXTENSIONS, DomternalEditorComponent } from './editor.component.js';
 
 TestBed.initTestEnvironment(BrowserTestingModule, platformBrowserTesting());
@@ -117,13 +118,14 @@ Component({
 
 class EditableFormHost extends Recorder {
   readonly editable = signal(true);
+  readonly key = signal<string | undefined>(undefined);
   readonly editorExtensions = signal<AnyExtension[]>(extensions);
   readonly control = new FormControl<Content>('<p>text</p>', { nonNullable: true });
 }
 Component({
   selector: 'editable-form-host',
   imports: [ReactiveFormsModule, DomternalEditorComponent],
-  template: `<domternal-editor [extensions]="editorExtensions()" [editable]="editable()" [formControl]="control" ${outputs} />`,
+  template: `<domternal-editor [extensions]="editorExtensions()" [editable]="editable()" [documentKey]="key()" [formControl]="control" ${outputs} />`,
 })(EditableFormHost);
 
 class NgModelHost extends Recorder {
@@ -154,6 +156,93 @@ const modelPaths = [
 ];
 
 describe('DomternalEditorComponent content reports', () => {
+  it('unlocks an unsaved draft and keeps undo when returning from a vetoed key switch', async () => {
+    const guard = Extension.create({
+      name: 'guard', addProseMirrorPlugins: () => [new Plugin({
+        filterTransaction: tr => !tr.getMeta('domternal:replaceDocument'),
+      })],
+    });
+    const fixture = TestBed.createComponent(DomternalEditorComponent);
+    const rejected = vi.fn();
+    fixture.componentInstance.contentError.subscribe(rejected);
+    fixture.componentRef.setInput('extensions', [guard]);
+    fixture.componentRef.setInput('content', '<p>A</p>');
+    fixture.componentRef.setInput('documentKey', 'one');
+    await fixture.whenStable();
+    const first = fixture.componentInstance.editor;
+    if (!first) throw new Error('Expected a live editor.');
+    first.commands.insertText('New ');
+    fixture.componentRef.setInput('documentKey', 'two');
+    await fixture.whenStable();
+    expect(first.isEditable).toBe(false);
+    fixture.componentRef.setInput('documentKey', 'one');
+    await fixture.whenStable();
+    expect(first.isEditable).toBe(true);
+    expect(first.getText()).toBe('New A');
+    expect(first.can().undo()).toBe(true);
+    expect(rejected).toHaveBeenCalledOnce();
+  });
+
+  it('keeps form edits and undo across equivalent extension arrays until the document key changes', async () => {
+    const fixture = TestBed.createComponent(EditableFormHost);
+    const host = fixture.componentInstance;
+    host.key.set('one');
+    await fixture.whenStable();
+    const first = host.editor;
+    first.commands.insertText('New ');
+    const current = host.control.value;
+    host.editorExtensions.set([...extensions]);
+    await fixture.whenStable();
+    expect(host.editor).toBe(first);
+    expect(first.can().undo()).toBe(true);
+    host.key.set('two');
+    await fixture.whenStable();
+    expect(host.editor).toBe(first);
+    expect(first.getHTML()).toBe(current);
+    expect(host.control.value).toBe(current);
+    expect(first.can().undo()).toBe(false);
+    expect(first.can().redo()).toBe(false);
+  });
+
+  it.each([true, false])('keeps equal inputs isolated across keys, legacy peer=%s', async legacy => {
+    const fixture = TestBed.createComponent(DomternalEditorComponent);
+    const ref = fixture.componentRef;
+    ref.setInput('documentKey', 1);
+    ref.setInput('content', '<p>Draft</p>');
+    await fixture.whenStable();
+    const first = fixture.componentInstance.editor;
+    if (!first) throw new Error('Expected a live editor.');
+    first.clearContent();
+    ref.setInput('content', '<p></p>');
+    await fixture.whenStable();
+    expect(first.can().undo()).toBe(true);
+    if (legacy) Object.defineProperty(first, 'holdsJSONContent', { value: undefined });
+    ref.setInput('documentKey', 2);
+    await fixture.whenStable();
+    expect(first.isDestroyed).toBe(legacy);
+    expect(fixture.componentInstance.editor?.can().undo()).toBe(false);
+    expect(fixture.componentInstance.editor?.can().redo()).toBe(false);
+  });
+
+  it('drops snapshots when the application destroys the public editor during an update', async () => {
+    const fixture = TestBed.createComponent(EditableFormHost);
+    await fixture.whenStable();
+    const component = editorComponent(fixture);
+    const destroyed = vi.fn();
+    component.editorDestroyed.subscribe(destroyed);
+    component.contentUpdated.subscribe(({ editor }) => { editor.destroy(); });
+    const first = fixture.componentInstance.editor;
+    expect(component.htmlContent()).toBe('<p>text</p>');
+    first.commands.insertText('Late ');
+    expect(component.editor).toBeNull();
+    expect(component.htmlContent()).toBe('');
+    expect(component.jsonContent()).toBeNull();
+    expect(component.isEmpty()).toBe(true);
+    expect(fixture.componentInstance.control.value).toBe('<p>text</p>');
+    fixture.destroy();
+    expect(destroyed).toHaveBeenCalledOnce();
+  });
+
   it('parses a form write with the extensions bound during the same change detection cycle', async () => {
     const fixture = TestBed.createComponent(EditableFormHost);
     await fixture.whenStable();
@@ -468,7 +557,7 @@ describe('DomternalEditorComponent editable state', () => {
     const host = fixture.componentInstance;
     await fixture.whenStable();
     host.control.disable();
-    host.editorExtensions.set([...extensions]);
+    host.editorExtensions.set([...extensions, Bold]);
     await fixture.whenStable();
     expect(host.created).toHaveLength(2);
     expect(host.editor.isEditable).toBe(false);
