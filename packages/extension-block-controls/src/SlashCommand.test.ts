@@ -199,6 +199,34 @@ describe('SlashCommand - re-entrant dispatch suppression', () => {
     return editor;
   }
 
+  it('leaves composition keys to the IME even when a slash popup is active', () => {
+    const ed = mountEditor('<p></p>');
+    ed.view.dispatch(ed.state.tr.insertText('/'));
+    for (const key of ['Escape', 'Enter', 'Tab', 'ArrowDown']) {
+      for (const init of [{ isComposing: true }, { keyCode: 229 }]) {
+        const event = new KeyboardEvent('keydown', { key, ...init, bubbles: true, cancelable: true });
+        ed.view.dom.dispatchEvent(event);
+        expect(slashCommandPluginKey.getState(ed.state)?.active).toBe(true);
+        expect(ed.getText()).toBe('/');
+      }
+    }
+    const composing = vi.spyOn(ed.view, 'composing', 'get').mockReturnValue(true);
+    ed.view.dom.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+    expect(slashCommandPluginKey.getState(ed.state)?.active).toBe(true);
+    composing.mockRestore();
+    ed.view.dom.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+    expect(slashCommandPluginKey.getState(ed.state)?.active).toBe(false);
+  });
+
+  it('dismisses the slash popup when switched to read-only', () => {
+    const ed = mountEditor('<p></p>');
+    ed.view.dispatch(ed.state.tr.insertText('/'));
+    ed.setEditable(false);
+    ed.view.dom.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+    expect(slashCommandPluginKey.getState(ed.state)?.active).toBe(false);
+    expect(ed.getText()).toBe('/');
+  });
+
   it('Escape key dispatches dismiss meta when popup is active', () => {
     mountEditor('<p></p>');
     // Activate by typing `/`.

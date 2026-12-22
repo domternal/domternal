@@ -1,4 +1,4 @@
-import type { OnDestroy, ElementRef } from '@angular/core';
+import type { OnDestroy, ElementRef, InputSignal } from '@angular/core';
 import {
   Component,
   ChangeDetectionStrategy,
@@ -98,7 +98,7 @@ import type {
 })
 export class DomternalFloatingMenuComponent implements OnDestroy {
   readonly editor = input.required<Editor>();
-  readonly shouldShow = input<FloatingMenuOptions['shouldShow']>();
+  readonly shouldShow: InputSignal<FloatingMenuOptions['shouldShow'] | undefined> = input<FloatingMenuOptions['shouldShow']>();
   readonly offset = input<number>(0);
   readonly items = input<FloatingMenuItemsOverride | undefined>(undefined);
   readonly keymap = input<FloatingMenuKeymap | undefined>(undefined);

@@ -29,6 +29,7 @@ import type { AnchorResolution } from './helpers/anchorContainers.js';
 import { moveBlock } from './helpers/moveBlock.js';
 import { moveBlockAsNestedChild } from './helpers/moveBlockAsNestedChild.js';
 import { resolveDropSlot, DROP_SLOT_INDENT_PX } from './helpers/dropSlots.js';
+import { createDragAutoScroll } from './helpers/dragAutoScroll.js';
 import { createDragGhost } from './helpers/dragGhost.js';
 import { clampToContent } from './helpers/clampCoords.js';
 import { resolveGutterBias } from './helpers/gutterBias.js';
@@ -325,25 +326,6 @@ export interface CreateBlockHandlePluginOptions {
   nestThreshold: number;
   /** Foreign drop zones (see `BlockHandleOptions.dropZoneProviders`). */
   dropZoneProviders: DropZoneProvider[];
-}
-
-/**
- * Nearest ancestor of `el` that actually scrolls vertically. Returns `null`
- * when none exists, so the caller skips its RAF scroll loop and lets the
- * browser's native drag-edge autoscroll handle the page (running both
- * double-scrolls and janks).
- */
-function findScrollableAncestor(el: HTMLElement): HTMLElement | null {
-  let cur: HTMLElement | null = el;
-  while (cur) {
-    const style = getComputedStyle(cur);
-    const overflowY = style.overflowY;
-    if ((overflowY === 'auto' || overflowY === 'scroll') && cur.scrollHeight > cur.clientHeight) {
-      return cur;
-    }
-    cur = cur.parentElement;
-  }
-  return null;
 }
 
 /**
@@ -1002,30 +984,9 @@ export function createBlockHandlePlugin(
     resetDragHyst();
   };
 
-  // Auto-scroll state machine (populated during a drag, reset by
-  // `resetAutoScroll`). One object so every reset clears every field.
-  //
-  // `lastAt` (`performance.now()`) is a dead-man switch: if no dragover arrives
-  // for `DRAGOVER_SILENCE_MS`, assume the drag was cancelled (browser ate
-  // dragend, OS abort) and stop the loop. 1.5s tolerates holding still mid-drag
-  // yet recovers quickly when events are dropped.
-  const DRAGOVER_SILENCE_MS = 1500;
-  const autoScrollState: {
-    raf: number | null;
-    target: HTMLElement | null;
-    lastClientY: number | null;
-    lastAt: number;
-  } = { raf: null, target: null, lastClientY: null, lastAt: 0 };
-
-  const resetAutoScroll = (): void => {
-    if (autoScrollState.raf !== null) {
-      cancelAnimationFrame(autoScrollState.raf);
-    }
-    autoScrollState.raf = null;
-    autoScrollState.target = null;
-    autoScrollState.lastClientY = null;
-    autoScrollState.lastAt = 0;
-  };
+  const scroll = createDragAutoScroll(autoScrollThreshold, autoScrollMaxSpeed, () => { onDragEnd(); });
+  let dragTimer: number | null = null;
+  let dragSlice: Slice | null = null;
 
   const clearHideTimer = (): void => {
     if (hideTimer !== null) {
@@ -1302,16 +1263,8 @@ export function createBlockHandlePlugin(
     }));
   };
 
-  // --- Auto-scroll during drag.
-  // One RAF loop runs for the whole drag. Each frame reads the last dragover Y
-  // and, when within `autoScrollThreshold` of the target's top/bottom edge,
-  // nudges scroll by a ramped speed (0 at the threshold to `autoScrollMaxSpeed`
-  // at the edge). Self-terminates after `DRAGOVER_SILENCE_MS` of silence, a
-  // failsafe against the browser skipping `dragend` on some OS/browser combos.
-
   const onDocumentDragover = (event: DragEvent): void => {
-    autoScrollState.lastClientY = event.clientY;
-    autoScrollState.lastAt = performance.now();
+    scroll.move(event.clientY);
     const inZone = isCursorOverDropZone(event.clientX, event.clientY);
     // CRITICAL: in our drop zone (incl. the gutter outside `.ProseMirror`'s
     // padding box) we MUST preventDefault on dragover, or the browser won't fire
@@ -1388,6 +1341,7 @@ export function createBlockHandlePlugin(
    * indicator zone). Returns `true` when a move was dispatched.
    */
   const performBlockDrop = (clientX: number, clientY: number): boolean => {
+    if (!editor.isEditable) return false;
     // A claimed position is the claiming plugin's responsibility; treat the
     // release as a no-op here (the event still gets consumed by our callers,
     // so PM's default drop cannot corrupt the doc if the claimer declined it).
@@ -1557,10 +1511,6 @@ export function createBlockHandlePlugin(
     indicator.setAttribute('data-mode', placement.mode);
   };
 
-  const stopAutoScroll = (): void => {
-    resetAutoScroll();
-  };
-
   const hideDropIndicator = (): void => {
     indicator.removeAttribute('data-show');
     // Drop the identity gate so the next show repaints from scratch.
@@ -1586,53 +1536,6 @@ export function createBlockHandlePlugin(
     resetDropState();
   };
 
-  const autoScrollTick = (): void => {
-    const target = autoScrollState.target;
-    if (target === null) {
-      autoScrollState.raf = null;
-      return;
-    }
-    // Dead-man switch: no dragover events means the drag is effectively over
-    // (some OS/browser combos eat `dragend`). Tear down what `onDragEnd` would so
-    // we don't leak the document listeners or leave a stale indicator visible.
-    if (autoScrollState.lastAt > 0 && performance.now() - autoScrollState.lastAt > DRAGOVER_SILENCE_MS) {
-      stopAutoScroll();
-      stopDragListeners();
-      hideDropIndicator();
-      return;
-    }
-    if (autoScrollState.lastClientY !== null) {
-      // `findScrollableAncestor` returns only bounded elements, so we measure
-      // against the scrollable rect directly. Page-level scroll is the browser's
-      // own drag-edge autoscroll (running both would double-scroll and jank).
-      const rect = target.getBoundingClientRect();
-      const distFromTop = autoScrollState.lastClientY - rect.top;
-      const distFromBottom = rect.bottom - autoScrollState.lastClientY;
-      let delta = 0;
-      if (distFromTop < autoScrollThreshold && distFromTop >= 0) {
-        // Ramp: at the edge (dist=0) speed is maxSpeed; at threshold speed is 0.
-        delta = -Math.round(autoScrollMaxSpeed * (1 - distFromTop / autoScrollThreshold));
-      } else if (distFromBottom < autoScrollThreshold && distFromBottom >= 0) {
-        delta = Math.round(autoScrollMaxSpeed * (1 - distFromBottom / autoScrollThreshold));
-      }
-      if (delta !== 0) {
-        target.scrollBy(0, delta);
-      }
-    }
-    autoScrollState.raf = requestAnimationFrame(autoScrollTick);
-  };
-
-  const startAutoScroll = (): void => {
-    if (!autoScroll) return;
-    if (!editorEl) return;
-    const target = findScrollableAncestor(editorEl);
-    if (!target) return;
-    autoScrollState.target = target;
-    autoScrollState.lastClientY = null;
-    autoScrollState.lastAt = performance.now();
-    autoScrollState.raf = requestAnimationFrame(autoScrollTick);
-  };
-
   const onDragStart = (event: DragEvent): void => {
     if (disableDrag || !editor.isEditable) {
       event.preventDefault();
@@ -1647,13 +1550,14 @@ export function createBlockHandlePlugin(
     // Capture source pos SYNCHRONOUSLY for `performBlockDrop`: it needs the value
     // before the deferred plugin-state commit (setTimeout(0) below) and after PM
     // clears `view.dragging` in its drop handler.
-    pendingDraggedFrom = pos;
     const node = editor.view.state.doc.nodeAt(pos);
     if (!node) {
       event.preventDefault();
       return;
     }
 
+    if (pendingDraggedFrom !== null) endSession(editor.view);
+    pendingDraggedFrom = pos;
     const sourceEnd = pos + node.nodeSize;
     const slice = editor.view.state.doc.slice(pos, sourceEnd);
     const nodeSelection = NodeSelection.create(editor.view.state.doc, pos);
@@ -1680,6 +1584,7 @@ export function createBlockHandlePlugin(
     // deletes the source via this NodeSelection rather than the view selection,
     // which can shift mid-drag; without it the block sometimes survives the drop
     // (the "phantom source" bug). Sync-only, no DOM mutation, safe in dragstart.
+    dragSlice = slice;
     asDragView(editor.view).dragging = {
       slice,
       move: true,
@@ -1694,13 +1599,13 @@ export function createBlockHandlePlugin(
     // setMeta(draggedFrom)` made PM add `.ProseMirror-selectednode`, killing the
     // drag. `setTimeout(0)` runs after the commit, so the mutations are safe.
     //
-    // Skip the dispatch if the drag already ended (fast drags where dragstart →
-    // drop → dragend run in one JS task before the timer). `onDragEnd` nulls
-    // `pendingDraggedFrom`, our "drag still alive?" signal; otherwise the stale
-    // `nodeSelection` would hit a changed doc and PM throws "Selection passed to
-    // setSelection must point at the current document".
-    window.setTimeout(() => {
-      if (pendingDraggedFrom === null) return;
+    // Never install a selection originating in another document.
+    dragTimer = window.setTimeout(() => {
+      dragTimer = null;
+      if (editor.isDestroyed || !editor.view.editable || nodeSelection.$from.doc !== editor.view.state.doc) {
+        endSession(editor.view);
+        return;
+      }
       editor.view.dispatch(
         editor.view.state.tr
           .setSelection(nodeSelection)
@@ -1708,6 +1613,7 @@ export function createBlockHandlePlugin(
       );
       // Plugin state now owns the source position (mapped through doc
       // changes, nulled on deletion); the raw fallbacks retire for this drag.
+      if (pendingDraggedFrom === null) return;
       draggedFromCommitted = true;
       editorEl?.dispatchEvent(new Event('dm:dismiss-overlays', { bubbles: false }));
       hide();
@@ -1717,7 +1623,7 @@ export function createBlockHandlePlugin(
     resetDropState();
 
     // Track dragover Y and ramp scroll near viewport edges (no-op when off).
-    startAutoScroll();
+    if (autoScroll && editorEl) scroll.start(editorEl);
     // Shared document-level dragover listener powers both auto-scroll and the
     // drop-indicator. Attached once per drag, removed in dragend.
     startDragListeners();
@@ -1726,24 +1632,26 @@ export function createBlockHandlePlugin(
     if (dropIndicator) editorEl?.classList.add('dm-block-handle-dragging');
   };
 
-  const teardownDragPreview = (): void => {
-    if (dragPreview) {
-      dragPreview.remove();
-      dragPreview = null;
-    }
+  // This also runs from plugin updates, where nested dispatch is unsafe.
+  const endSession = (view: EditorView): void => {
+    if (dragTimer !== null) window.clearTimeout(dragTimer);
+    dragTimer = null;
+    if (asDragView(view).dragging?.slice === dragSlice) asDragView(view).dragging = null;
+    dragSlice = null;
+    pendingDraggedFrom = null;
+    draggedFromCommitted = false;
+    scroll.stop();
+    stopDragListeners();
+    hideDropIndicator();
+    dragPreview?.remove();
+    dragPreview = null;
+    releaseDragPress();
+    editorEl?.classList.remove('dm-block-handle-dragging');
   };
 
   const onDragEnd = (): void => {
-    asDragView(editor.view).dragging = null;
-    setDraggedFrom(editor.view, null);
-    pendingDraggedFrom = null;
-    draggedFromCommitted = false;
-    stopAutoScroll();
-    stopDragListeners();
-    hideDropIndicator();
-    teardownDragPreview();
-    releaseDragPress();
-    editorEl?.classList.remove('dm-block-handle-dragging');
+    endSession(editor.view);
+    if ((pluginKey.getState(editor.state)?.draggedFrom ?? null) !== null) setDraggedFrom(editor.view, null);
   };
 
   return new Plugin<BlockHandlePluginState>({
@@ -1752,6 +1660,9 @@ export function createBlockHandlePlugin(
     state: {
       init: (): BlockHandlePluginState => ({ hoveredPos: null, draggedFrom: null }),
       apply(tr, prev): BlockHandlePluginState {
+        if (tr.getMeta('domternal:replaceDocument') || tr.getMeta('domternal:editable') === false) {
+          return { hoveredPos: null, draggedFrom: null };
+        }
         const meta = tr.getMeta(pluginKey) as Partial<BlockHandlePluginState> | undefined;
         let next = prev;
         if (meta) {
@@ -1851,7 +1762,12 @@ export function createBlockHandlePlugin(
         // resize is `setNodeMarkup`, which preserves positions): dropping the
         // anchor key forces the next hover tick to repaint at fresh rects.
         update: (view, prevState) => {
-          if (view.state.doc !== prevState.doc) currentAnchorKey = null;
+          const changed = view.state.doc !== prevState.doc;
+          if (changed) currentAnchorKey = null;
+          if (pendingDraggedFrom !== null && (!view.editable || (changed && dragTimer !== null)
+            || (draggedFromCommitted && (pluginKey.getState(view.state)?.draggedFrom ?? null) === null))) {
+            endSession(view);
+          }
           // Retract a visible handle the moment the editor turns read-only.
           if (!view.editable && root.hasAttribute('data-show')) hide();
           // A doc change that deletes the hovered block clears `hoveredPos` but
@@ -1870,13 +1786,8 @@ export function createBlockHandlePlugin(
         destroy: () => {
           unsubscribeI18n();
           clearHideTimer();
-          // If destroyed mid-drag, stop the RAF loop and drop the document-level
-          // dragover listener immediately.
-          stopAutoScroll();
-          stopDragListeners();
-          hideDropIndicator();
+          endSession(editorView);
           indicator.remove();
-          teardownDragPreview();
           if (hoverRaf !== null) {
             cancelAnimationFrame(hoverRaf);
             hoverRaf = null;
@@ -1890,12 +1801,10 @@ export function createBlockHandlePlugin(
           plusBtn.removeEventListener('mousedown', onPlusBtnMouseDown);
           plusBtn.removeEventListener('click', onPlusClick);
           dragBtn.removeEventListener('mousedown', onDragBtnMouseDown);
-          document.removeEventListener('mouseup', releaseDragPress);
           dragBtn.removeEventListener('click', onDragBtnClick);
           dragBtn.removeEventListener('dragstart', onDragStart);
           dragBtn.removeEventListener('dragend', onDragEnd);
           editorEl?.classList.remove('dm-editor--has-block-handle');
-          editorEl?.classList.remove('dm-block-handle-dragging');
           root.remove();
           editorEl = null;
           hoverEl = null;

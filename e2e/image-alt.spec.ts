@@ -8,6 +8,8 @@
  */
 import { test } from './fixtures.js';
 import { expect, type Locator, type Page } from '@playwright/test';
+import type { Editor as DemoEditor } from '@domternal/core';
+import type {} from '@domternal/extension-image';
 import { demoTargets, type DemoTarget } from './targets.js';
 
 /** 1x1 PNG, so no network is involved. */
@@ -16,12 +18,6 @@ const PIXEL =
 
 /** A described image, a decorative one and one without alt, in that order. */
 const IMAGES = `<img src="${PIXEL}" alt="Logo" width="80"><img src="${PIXEL}" alt="" width="80"><img src="${PIXEL}" width="80"><p>After the images.</p>`;
-
-interface DemoEditor {
-  setContent: (html: string, emit: boolean) => void;
-  getHTML: () => string;
-  state: { doc: { descendants: (f: (node: { type: { name: string }; attrs: Record<string, unknown> }, pos: number) => void) => void } };
-}
 
 async function goNotion(page: Page, target: DemoTarget): Promise<void> {
   await page.goto(target.baseURL + '/');
@@ -72,6 +68,22 @@ async function openAltMenu(page: Page, target: DemoTarget, index: number): Promi
 
 for (const target of demoTargets) {
   test.describe(`image alt text (${target.name})`, () => {
+    test('deleteImage refuses a document selection and removes only a selected image', async ({ page }) => {
+      await goNotion(page, target);
+      const remove = (selectAll: boolean): Promise<{ allowed: boolean; deleted: boolean }> => page.evaluate(all => {
+        const editor = (window as unknown as Record<string, unknown>)['__DEMO_EDITOR__'] as DemoEditor;
+        if (all) editor.commands.selectAll();
+        return { allowed: editor.can().deleteImage(), deleted: editor.commands.deleteImage() };
+      }, selectAll);
+      const before = await page.locator(target.editorSelector).textContent();
+      expect(await remove(true)).toEqual({ allowed: false, deleted: false });
+      expect(await storedAlts(page)).toEqual(['Logo', '', null]);
+      await page.locator(`${target.editorSelector} .dm-image-resizable img`).nth(1).click();
+      expect(await remove(false)).toEqual({ allowed: true, deleted: true });
+      expect(await storedAlts(page)).toEqual(['Logo', null]);
+      expect(await page.locator(target.editorSelector).textContent()).toBe(before);
+    });
+
     test('a decorative image shows alt="" and an image without alt shows none', async ({ page }) => {
       await goNotion(page, target);
       expect(await storedAlts(page)).toEqual(['Logo', '', null]);
@@ -83,9 +95,7 @@ for (const target of demoTargets) {
       await goNotion(page, target);
       // A title change on every image runs each node view's update, as a resize or a placement does.
       const sameElements = await page.evaluate((selector) => {
-        const editor = (window as unknown as Record<string, unknown>)['__DEMO_EDITOR__'] as DemoEditor & {
-          view: { dispatch: (tr: unknown) => void; state: { tr: { setNodeMarkup: (pos: number, type: undefined, attrs: Record<string, unknown>) => unknown } } };
-        };
+        const editor = (window as unknown as Record<string, unknown>)['__DEMO_EDITOR__'] as DemoEditor;
         const before = Array.from(document.querySelectorAll(selector));
         const tr = editor.view.state.tr;
         editor.state.doc.descendants((node, pos) => {
@@ -99,6 +109,33 @@ for (const target of demoTargets) {
       await expect(page.locator(`${target.editorSelector} .dm-image-resizable img[title="Changed"]`)).toHaveCount(3);
       expect(await liveAlts(page, target)).toEqual(['Logo', '', null]);
       expect(await htmlAlts(page)).toEqual(['Logo', '', null]);
+    });
+
+    test('Edit alt text follows its image when an earlier image disappears', async ({ page }) => {
+      await goNotion(page, target);
+      const input = await openAltMenu(page, target, 1);
+      await input.fill('Mountains');
+      await page.evaluate(() => {
+        const editor = (window as unknown as Record<string, unknown>)['__DEMO_EDITOR__'] as DemoEditor;
+        editor.view.dispatch(editor.state.tr.delete(0, 1));
+      });
+      await input.press('Enter');
+      expect(await storedAlts(page)).toEqual(['Mountains', null]);
+      expect(await liveAlts(page, target)).toEqual(['Mountains', null]);
+      expect(await htmlAlts(page)).toEqual(['Mountains', null]);
+    });
+
+    test('deleting the image being described dismisses the edit without relabeling its neighbor', async ({ page }) => {
+      await goNotion(page, target);
+      const input = await openAltMenu(page, target, 0);
+      await input.fill('Discard this');
+      await page.evaluate(() => {
+        const editor = (window as unknown as Record<string, unknown>)['__DEMO_EDITOR__'] as DemoEditor;
+        editor.view.dispatch(editor.state.tr.delete(0, 1));
+      });
+      await expect(page.locator('.dm-image-popover[data-show]')).toHaveCount(0);
+      expect(await storedAlts(page)).toEqual(['', null]);
+      expect(await liveAlts(page, target)).toEqual(['', null]);
     });
 
     test('Edit alt text keeps a decorative image decorative and clears a described one to no alt', async ({ page }) => {

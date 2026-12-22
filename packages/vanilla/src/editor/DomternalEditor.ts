@@ -69,8 +69,8 @@ export interface DomternalEditorOptions {
   /** Called before the underlying Editor is destroyed. */
   onDestroy?: () => void;
   /**
-   * Called when the initial content does not match the schema, so the editor
-   * starts empty. Delivered once the editor is ready, before `onCreate`.
+   * Called before onCreate if the initial content is invalid, and when
+   * setContent rejects a replacement and keeps the previous document.
    */
   onContentError?: (ctx: Omit<ContentErrorProps, 'editor'> & { editor: Editor }) => void;
   /**
@@ -207,12 +207,16 @@ export class DomternalEditor extends EventTarget {
     this.#wireEditorEvents();
     const reports = constructionReports;
     constructionReports = null;
-    reports.forEach((deliver) => { deliver(); });
-
-    this.#onCreate?.(this.editor);
-    this.dispatchEvent(
-      new CustomEvent('create', { detail: { editor: this.editor } }),
-    );
+    try {
+      reports.forEach((deliver) => { deliver(); });
+      this.#onCreate?.(this.editor);
+      this.dispatchEvent(new CustomEvent('create', { detail: { editor: this.editor } }));
+    } catch (error) {
+      // The caller cannot destroy a wrapper that never finished construction.
+      this.#unwireEditorEvents();
+      try { this.editor.destroy(); } catch { /* Preserve the host error. */ }
+      throw error;
+    }
   }
 
   // === Reactive-friendly getters ===
@@ -243,11 +247,15 @@ export class DomternalEditor extends EventTarget {
    * Replace content without emitting `update` by default. Pass `true` to emit it.
    * The underlying `Editor.setContent` emits updates by default.
    *
-   * No-op if the wrapper has been destroyed.
+   * Returns false if the document was rejected or the editor was destroyed.
    */
-  setContent(content: Content, emitUpdate = false): void {
-    if (this.#destroyed) return;
-    this.editor.setContent(content, emitUpdate);
+  setContent(content: Content, emitUpdate = false): boolean {
+    if (this.#destroyed || this.editor.isDestroyed) return false;
+    if (this.editor.setContent(content, emitUpdate)) return true;
+    this.#reportContentError({
+      editor: this.editor, content, error: new Error('The editor rejected the replacement document.'),
+    });
+    return false;
   }
 
   /**
@@ -281,12 +289,11 @@ export class DomternalEditor extends EventTarget {
     if (this.#destroyed) return;
     this.#destroyed = true;
 
-    this.#onDestroy?.();
-    this.dispatchEvent(new CustomEvent('destroy', { detail: null }));
-
-    this.#unwireEditorEvents();
-
-    if (!this.editor.isDestroyed) {
+    try {
+      this.#onDestroy?.();
+    } finally {
+      this.dispatchEvent(new CustomEvent('destroy', { detail: null }));
+      this.#unwireEditorEvents();
       this.editor.destroy();
     }
   }

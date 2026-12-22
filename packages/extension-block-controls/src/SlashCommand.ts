@@ -269,7 +269,7 @@ export function createSlashCommandPlugin(
     state: {
       init: (): SlashCommandPluginState => ({ ...INITIAL_STATE }),
       apply(tr: Transaction, prev, _oldState, newState): SlashCommandPluginState {
-        if (tr.getMeta(pluginKey) === 'dismiss') return { ...INITIAL_STATE };
+        if (tr.getMeta(pluginKey) === 'dismiss' || tr.getMeta('domternal:editable') === false) return { ...INITIAL_STATE };
 
         // Neither doc nor selection changed: popup stays as-is.
         if (!tr.docChanged && !tr.selectionSet) return prev;
@@ -392,14 +392,14 @@ export function createSlashCommandPlugin(
           }
         }
 
-        if (state.active && state.range) {
+        if (view.editable && state.active && state.range) {
           const items = FloatingMenuController.resolveItems(editor, itemsOverride);
           const contextual = filterByCursorAncestors(items, editor);
           const filtered = filterSlashItems(contextual, state.query, editor.i18n.getSnapshot().formattingLocale);
 
           const command = (item: FloatingMenuItem): void => {
             const current = pluginKey.getState(view.state);
-            if (!current?.range) return;
+            if (!current?.range || !view.editable || view.isDestroyed) return;
 
             // Delete the `/query` range first so the item's command runs on
             // a clean cursor. Close popup state in the same tr to avoid a flash.
@@ -478,6 +478,9 @@ export function createSlashCommandPlugin(
       // other keymap plugins claim them (same trick as Mention).
       handleDOMEvents: {
         keydown(view, event): boolean {
+          // Safari may deliver a conversion commit after compositionend with only keyCode 229.
+          // eslint-disable-next-line @typescript-eslint/no-deprecated
+          if (!view.editable || event.isComposing || event.keyCode === 229 || view.composing) return false;
           const state = pluginKey.getState(view.state);
           if (!state?.active) return false;
 

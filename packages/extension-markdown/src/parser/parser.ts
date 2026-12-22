@@ -36,7 +36,7 @@ function cellAlign(token: Token): Record<string, string> | null {
 
 function altText(token: Token): string {
   return (token.children ?? [])
-    .filter((child) => child.type === 'text' || child.type === 'text_special')
+    .filter((child) => child.type === 'text' || child.type === 'text_special' || child.type === 'code_inline')
     .map((child) => child.content)
     .join('');
 }
@@ -281,7 +281,7 @@ export function createMarkdownParser(schema: Schema): MarkdownParser {
   block('bullet_list', 'bulletList');
   block('ordered_list', 'orderedList', (token) => {
     const start = Number(token.attrGet('start') ?? '1');
-    return { start: Number.isFinite(start) && start >= 1 ? start : 1 };
+    return { start: Number.isFinite(start) && start >= 0 ? start : 1 };
   });
   block('list_item', 'listItem');
   block('table', 'table');

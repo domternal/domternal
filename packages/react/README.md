@@ -48,7 +48,9 @@ export default function TextEditor() {
 The toolbar renders controls contributed by your extensions.
 `Domternal.BubbleMenu` registers its own plugin. The editor compares
 `extensions` item by item: adding, removing, reordering or replacing an extension
-recreates the editor with its content kept, while a new array holding the same
+recreates the editor. A rebuild from `extensions` or `deps` keeps your edits unless
+`content` or the controlled `value` changes in the same render. In that case,
+`onCreate` already receives the new document. A new array holding the same
 items keeps the current editor. Each `configure()` call returns a new extension,
 so create configured extensions at module scope or with `useMemo`.
 
@@ -88,6 +90,15 @@ For shared controls, wrap descendants in `EditorProvider` and read the instance
 with `useCurrentEditor`. See the [React guide](https://domternal.dev/v1/guides/react/)
 for component props, selectors, custom node views, and additional menus.
 
+## Switching documents
+
+Supply a stable `documentKey` alongside the content when one editor switches
+between documents. For example, use `<DomternalEditor documentKey={file.id} value={file.html} />`.
+A new key resets the built-in undo and redo history even when the new document
+matches the current draft. Keep the key unchanged when saving edits. Older
+Core versions may recreate the editor on a key change. Collaborative history
+is managed by the collaboration provider.
+
 ## Configuration notes
 
 - The wrapper includes `Document`, `Paragraph`, `Text`, `BaseKeymap`, and `History`.
@@ -100,10 +111,20 @@ for component props, selectors, custom node views, and additional menus.
   `editable` controls read-only mode. `preset="notion"` is read at creation.
 - `useEditorState(editor).jsonContent` updates when a document attribute changes,
   even if the rendered HTML stays the same.
+- `DomternalEditor` computes `ref.current.htmlContent` and `ref.current.jsonContent`
+  on demand. Use `onChange` to receive each edit in the selected output format,
+  or `useEditorState(editor, selector)` for a reactive value in the UI.
 - Editor creation waits until the component mounts, so `editor` starts as `null`.
+  With `immediatelyRender: true`, the editor is created in a layout effect
+  before the first browser paint. The first render still receives `null`.
+  This lets React discard a suspended render without leaving an editor behind.
   Keep the default `immediatelyRender: false` for SSR. Next.js App Router editor
   components need `'use client'`. See [SSR setup](https://domternal.dev/v1/guides/react/#ssr-nextjs).
-- `onContentError` reports invalid initial content. `onContentDiagnostic` reports
+- `onContentError` reports invalid initial content and rejected replacements.
+  When a new `content` or `value` is rejected, the previous draft stays visible
+  and read-only. Updates resume after a valid replacement. If only the schema
+  changes and cannot load the current draft, the original editor stays active.
+  `onContentDiagnostic` reports
   normalized content values. See [content diagnostics](https://domternal.dev/v1/guides/editor-api/#content-diagnostics)
   and [event behavior](https://domternal.dev/v1/guides/editor-api/#transaction-flow).
 - Custom `icons` contain raw SVG. Supply trusted, developer-authored constants.

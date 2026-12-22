@@ -6,7 +6,10 @@ import { localizedGroup } from '../messages/presentation.js';
  *
  * Provides undo/redo functionality using prosemirror-history.
  */
-import { history, undo, redo } from '@domternal/pm/history';
+import { createAccumulatingDispatch } from '../commandPropsBuilder.js';
+import { isPreview, recordHistorySteps } from '../helpers/chainPreview.js';
+import { Plugin } from '@domternal/pm/state';
+import { history, isHistoryTransaction, undo, redo } from '@domternal/pm/history';
 import { Extension } from '../Extension.js';
 import type { CommandSpec } from '../types/Commands.js';
 import type { ToolbarItem } from '../types/Toolbar.js';
@@ -33,6 +36,16 @@ export interface HistoryOptions {
   newGroupDelay: number;
 }
 
+function historyCommand(apply: typeof undo): CommandSpec {
+  return () => ({ state, tr, dispatch }) => {
+    if (tr.docChanged || tr.storedMarksSet || isHistoryTransaction(tr)) return false;
+    // Preview the event on the checker's isolated transaction only.
+    const accepted = apply(state, dispatch ?? (isPreview(tr) ? createAccumulatingDispatch(tr) : undefined));
+    if (isHistoryTransaction(tr)) recordHistorySteps(tr);
+    return accepted;
+  };
+}
+
 export const History = Extension.create<HistoryOptions>({
   name: 'history',
 
@@ -45,15 +58,8 @@ export const History = Extension.create<HistoryOptions>({
 
   addCommands() {
     return {
-      undo:
-        () =>
-        ({ state, dispatch }) =>
-          undo(state, dispatch),
-
-      redo:
-        () =>
-        ({ state, dispatch }) =>
-          redo(state, dispatch),
+      undo: historyCommand(undo),
+      redo: historyCommand(redo),
     };
   },
 
@@ -93,11 +99,22 @@ export const History = Extension.create<HistoryOptions>({
   },
 
   addProseMirrorPlugins() {
-    return [
-      history({
-        depth: this.options.depth,
-        newGroupDelay: this.options.newGroupDelay,
-      }),
-    ];
+    // Keep the upstream key, commands and beforeinput handler. Reinitialize
+    // only this field, and only when a replacement survives all filters.
+    const { spec }: Plugin<unknown> = history(this.options);
+    const field = spec.state;
+    if (!field) throw new Error('History requires a state field');
+    return [new Plugin<unknown>({
+      ...spec,
+      state: {
+        ...field,
+        apply(tr, previous, oldState, next) {
+          if (tr.getMeta('domternal:resetHistory') === true) {
+            return field.init.call(this, { doc: tr.doc }, next);
+          }
+          return field.apply.call(this, tr, previous, oldState, next);
+        },
+      },
+    })];
   },
 });

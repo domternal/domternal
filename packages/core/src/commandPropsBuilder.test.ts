@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import { buildCommandProps, createAccumulatingDispatch } from './commandPropsBuilder.js';
 import { Schema } from '@domternal/pm/model';
-import { EditorState, TextSelection } from '@domternal/pm/state';
+import { AllSelection, EditorState, TextSelection } from '@domternal/pm/state';
 
 const schema = new Schema({
   nodes: {
@@ -162,6 +162,13 @@ describe('createAccumulatingDispatch', () => {
     expect(sharedTr.selectionSet).toBe(true);
     expect(sharedTr.selection.from).toBe(3);
     expect(sharedTr.selection.to).toBe(8);
+  });
+
+  it('retains the selection type when merging an independent transaction', () => {
+    const state = EditorState.create({ schema });
+    const target = state.tr;
+    createAccumulatingDispatch(target)(state.tr.setSelection(new AllSelection(state.doc)));
+    expect(target.selection).toBeInstanceOf(AllSelection);
   });
 
   it('does not copy selection when selectionSet is false', () => {

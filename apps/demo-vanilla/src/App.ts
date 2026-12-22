@@ -1,6 +1,6 @@
 import { DEMO_I18N, type DemoLanguage } from './demo-i18n.js';
 import { EditorDemo } from './EditorDemo.js';
-import { NotionDemo } from './NotionDemo.js';
+import type { NotionDemo } from './NotionDemo.js';
 import { MultiEditorDemo } from './MultiEditorDemo.js';
 import { TabIndentDemo } from './TabIndentDemo.js';
 import { demoPasteFormatting } from './demo-paste-cleanup.js';
@@ -143,10 +143,7 @@ export class App {
     this.#demoMount.replaceChildren();
 
     if (this.#mode === 'notion' || this.#mode === 'notion-scrollable') {
-      this.#notionDemo = new NotionDemo(this.#demoMount, {
-        scrollable: this.#mode === 'notion-scrollable',
-        i18n: DEMO_I18N[this.#language],
-      });
+      void this.#loadNotion(this.#mode === 'notion-scrollable');
       return;
     }
 
@@ -172,6 +169,24 @@ export class App {
     this.#editorDemo = new EditorDemo(wrapper, {
       useLayout: this.#mode === 'custom',
       i18n: DEMO_I18N[this.#language],
+    });
+  }
+
+  async #loadNotion(scrollable: boolean): Promise<void> {
+    const loading = document.createElement('p');
+    loading.setAttribute('role', 'status');
+    loading.textContent = 'Loading the Notion demo...';
+    this.#demoMount.appendChild(loading);
+    const module = await import('./NotionDemo.js').catch(() => {
+      loading.textContent = 'Could not load the Notion demo. Reload the page to retry.';
+      return null;
+    });
+    // A fast mode switch removes this request's placeholder, even when
+    // the user switches back to the same mode before the import resolves.
+    if (!module || !loading.parentElement) return;
+    loading.remove();
+    this.#notionDemo = new module.NotionDemo(this.#demoMount, {
+      scrollable, i18n: DEMO_I18N[this.#language],
     });
   }
 

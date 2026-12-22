@@ -1,5 +1,5 @@
-import stringify from 'fast-json-stable-stringify';
-import { type DependencyList, useEffect, useRef, useState } from 'react';
+import { type DependencyList, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { readUpdateHTML } from './useEditorState.js';
 import {
   Editor,
   Document,
@@ -8,6 +8,8 @@ import {
   BaseKeymap,
   History,
   normalizeContent,
+  createSchema,
+  createDocument,
 } from '@domternal/core';
 import type {
   Content,
@@ -22,12 +24,13 @@ import type {
 
 export const DEFAULT_EXTENSIONS: AnyExtension[] = [Document, Paragraph, Text, BaseKeymap, History];
 const EMPTY_EXTENSIONS: AnyExtension[] = [];
+const useCommitEffect = typeof window === 'undefined' ? useEffect : useLayoutEffect;
 
 export interface UseEditorOptions {
   /**
    * Custom extensions to add to the editor. Items are compared one by one:
    * adding, removing, reordering or replacing one recreates the editor and
-   * keeps its content, while a new array with the same items in the same
+   * keeps its draft unless `content` also changed. A new array with the same items in the same
    * order, such as an inline `[StarterKit]`, keeps the current editor. Each
    * `configure()` call returns a new extension, so create configured
    * extensions at module scope or in `useMemo`.
@@ -42,6 +45,8 @@ export interface UseEditorOptions {
   history?: boolean;
   /** Initial editor content (HTML string or JSON). */
   content?: Content;
+  /** Change this key on document switches, even when both documents have identical content. */
+  documentKey?: string | number;
   /** Whether the editor is editable. @default true */
   editable?: boolean;
   /** UI translations and formatting settings. Replacements update the existing editor. */
@@ -57,11 +62,9 @@ export interface UseEditorOptions {
   /** Output format for content comparison. @default 'html' */
   outputFormat?: 'html' | 'json';
   /**
-   * Create the editor synchronously during the first render so `editor`
-   * is available immediately, with no null flash on first paint. The view
-   * starts in a detached element and is adopted into the mount point by
-   * the mount effect. Client-only: the default defers creation to a mount
-   * effect, which never runs during server-side rendering.
+   * Create the editor in a layout effect before the first browser paint.
+   * The first render still receives null so React can discard suspended work
+   * without creating views or leaking event handlers. Client only.
    * @default false
    */
   immediatelyRender?: boolean;
@@ -79,7 +82,7 @@ export interface UseEditorOptions {
   onDestroy?: () => void;
   /**
    * Called when the initial content does not match the schema, so the editor
-   * starts empty. Delivered once the editor is ready, before `onCreate`.
+   * starts empty. Also reports rejected external writes and schema changes.
    */
   onContentError?: (props: Omit<ContentErrorProps, 'editor'> & { editor: Editor }) => void;
   /**
@@ -93,23 +96,19 @@ export interface UseEditorOptions {
   onContentDiagnostic?: (props: Omit<ContentDiagnosticProps, 'editor'> & { editor: Editor }) => void;
 }
 
-/**
- * Whether the editor already holds `content`, compared as JSON. Loading
- * replaces an unknown list marker with the default marker and a heading level
- * the configuration lacks with the nearest configured level, so `content`
- * also counts as held once the same replacement makes it equal: a new but
- * equal value that still carries one must not replace the document and move
- * the selection. The plain comparison comes first, because the document
- * itself can hold such a value (a bound collaborative document before
- * normalizeContentAttributes runs), and its own JSON echoed back must not
- * replace it.
- */
-export function holdsJSONContent(editor: Editor, content: Content): boolean {
-  const current = stringify(editor.getJSON());
-  if (stringify(content) === current) return true;
-  if (content === null || typeof content !== 'object') return false;
+function holdsJSONContent(editor: Editor & { holdsJSONContent?(value: Content): boolean }, content: Content): boolean {
+  if (typeof editor.holdsJSONContent === 'function') return editor.holdsJSONContent(content);
+  // Compatibility with earlier supported 1.8.x peers without this method.
+  if (!content || typeof content !== 'object' || Array.isArray(content)) return false;
+  const sorted = (value: Content): string => JSON.stringify(value, (_key, item: unknown) => {
+    if (!item || typeof item !== 'object' || Array.isArray(item)) return item;
+    const record = item as Record<string, unknown>;
+    return Object.fromEntries(Object.keys(record).sort().map(key => [key, record[key]]));
+  });
+  const current = sorted(editor.getJSON());
+  if (sorted(content) === current) return true;
   const loaded = normalizeContent(content, editor.schema);
-  return loaded !== content && stringify(loaded) === current;
+  return loaded !== content && sorted(loaded) === current;
 }
 
 /**
@@ -128,7 +127,7 @@ function sameExtensions(next: readonly AnyExtension[], built: readonly AnyExtens
  *
  * @param options - Editor configuration
  * @param deps - Optional dependency array. When any value changes, the editor
- *   is destroyed and recreated (content is preserved). Useful for dynamic
+ *   is destroyed and recreated, keeping its draft unless `content` also changed. Useful for dynamic
  *   configuration that requires a full editor rebuild.
  *
  * @example
@@ -137,7 +136,7 @@ function sameExtensions(next: readonly AnyExtension[], built: readonly AnyExtens
  * return <div className="dm-editor"><div ref={editorRef} /></div>;
  * ```
  *
- * @example Editor available on the very first render (client-only apps)
+ * @example Editor available before the first paint (client-only apps)
  * ```tsx
  * const { editor, editorRef } = useEditor({
  *   extensions,
@@ -161,6 +160,7 @@ export function useEditor(options: UseEditorOptions = {}, deps?: DependencyList)
     extensions = EMPTY_EXTENSIONS,
     history = true,
     content = '',
+    documentKey,
     editable = true,
     autofocus = false,
     outputFormat = 'html',
@@ -169,18 +169,18 @@ export function useEditor(options: UseEditorOptions = {}, deps?: DependencyList)
 
   const editorRef = useRef<HTMLDivElement>(null);
   const instanceRef = useRef<Editor | null>(null);
-  const pendingContentRef = useRef<Content | null>(null);
+  const pendingDocument = useRef<Editor['state']['doc'] | null>(null);
   const syncedI18nRef = useRef(options.i18n);
 
-  // Store latest callbacks in refs to avoid stale closures
+  // Suspense can abandon a render while the previous document remains editable.
+  // Publish handlers only at commit, in the same phase as the document switch.
   const callbacksRef = useRef(options);
-  callbacksRef.current = options;
+  useCommitEffect(() => { callbacksRef.current = options; });
 
-  // Store latest content/format for comparison
-  const contentRef = useRef(content);
-  contentRef.current = content;
-  const formatRef = useRef(outputFormat);
-  formatRef.current = outputFormat;
+  // Keep the previous draft available for recovery, without sending its
+  // edits to a parent that has switched to a rejected document.
+  const blockedRef = useRef(false);
+  const failedRef = useRef<{ documentKey: string | number | undefined; content: Content; extensions: AnyExtension[]; deps: DependencyList | undefined } | null>(null);
 
   // The `content` prop value the current editor already carries, so the
   // content-sync effect only reacts to REAL prop changes. Without it, the
@@ -191,6 +191,7 @@ export function useEditor(options: UseEditorOptions = {}, deps?: DependencyList)
   // NodeSelection when the document ends in an atom (e.g. block math),
   // disabling every mark button until the user clicks into the editor.
   const syncedContentRef = useRef<Content | null>(null);
+  const syncedKeyRef = useRef(documentKey);
 
   // A copy of the extensions the current editor was built from. A new array is
   // compared with it, so an item pushed into the original array in place still
@@ -202,7 +203,7 @@ export function useEditor(options: UseEditorOptions = {}, deps?: DependencyList)
 
   // Reports the editor makes while it is constructed wait here until the
   // editor is announced, just before onCreate: its view does not exist yet,
-  // and with immediatelyRender construction runs during render. Later
+  // so only announce the document once the view is ready. Later
   // reports are delivered as they happen.
   const constructionReportsRef = useRef<(() => void)[] | null>(null);
 
@@ -223,7 +224,7 @@ export function useEditor(options: UseEditorOptions = {}, deps?: DependencyList)
     // Follow core's events, which count changes that appended transactions make
     // and skip programmatic writes (setContent(content, false)) that set skipUpdate.
     ed.on('update', () => {
-      callbacksRef.current.onUpdate?.({ editor: ed });
+      if (!blockedRef.current) callbacksRef.current.onUpdate?.({ editor: ed });
     });
     ed.on('selectionUpdate', () => {
       callbacksRef.current.onSelectionChange?.({ editor: ed });
@@ -238,15 +239,19 @@ export function useEditor(options: UseEditorOptions = {}, deps?: DependencyList)
     });
   }
 
-  /** Construct an editor, wire events, and register it in refs. */
-  function buildEditorInstance(element: HTMLElement, initialContent: Content, focus: FocusPosition): Editor {
+  function configuredExtensions(): AnyExtension[] {
     const defaults = history
       ? DEFAULT_EXTENSIONS
       : DEFAULT_EXTENSIONS.filter((extension) => extension.name !== 'history');
+    return [...defaults, ...extensions];
+  }
+
+  /** Construct an editor, wire events, and register it in refs. */
+  function buildEditorInstance(element: HTMLElement, initialContent: Content, focus: FocusPosition): Editor {
     constructionReportsRef.current = [];
     const ed: Editor = new Editor({
       element,
-      extensions: [...defaults, ...extensions],
+      extensions: configuredExtensions(),
       content: initialContent,
       editable,
       autofocus: focus,
@@ -273,166 +278,144 @@ export function useEditor(options: UseEditorOptions = {}, deps?: DependencyList)
     // The new editor carries the current prop value (directly, or as the
     // preserved snapshot of it on recreation): the content-sync effect must
     // not echo it back as a full-document replace.
-    syncedContentRef.current = contentRef.current;
+    syncedContentRef.current = content;
+    syncedKeyRef.current = documentKey;
+    blockedRef.current = false;
+    failedRef.current = null;
     return ed;
   }
 
-  /** Create editor, publish it to state, and announce creation. */
-  function createEditorInstance(element: HTMLElement, initialContent: Content, focus: FocusPosition): Editor {
+  function announceEditor(ed: Editor): void {
+    try {
+      deliverConstructionReports();
+      callbacksRef.current.onCreate?.(ed);
+    } catch (error) {
+      // React has no effect cleanup to run if setup never returned.
+      instanceRef.current = null;
+      try { ed.destroy(); } catch { /* Preserve the host error. */ }
+      throw error;
+    }
+  }
+
+  function createEditorInstance(element: HTMLElement, initialContent: Content, focus: FocusPosition): void {
     const ed = buildEditorInstance(element, initialContent, focus);
     setEditor(ed);
-    deliverConstructionReports();
-    callbacksRef.current.onCreate?.(ed);
-    return ed;
+    announceEditor(ed);
   }
 
   /** Destroy current editor, preserving content for recreation. */
   function destroyCurrentEditor(): void {
     const current = instanceRef.current;
-    if (current && !current.isDestroyed) {
-      pendingContentRef.current = current.getJSON();
-      callbacksRef.current.onDestroy?.();
-      current.destroy();
-    }
     instanceRef.current = null;
     setEditor(null);
+    if (!current || current.isDestroyed) return;
+    try {
+      pendingDocument.current = current.state.doc;
+      callbacksRef.current.onDestroy?.();
+    } finally {
+      current.destroy();
+    }
   }
 
-  // With immediatelyRender, the editor is constructed during the first
-  // render so consumers never see a null editor. The ref mount point is not
-  // attached yet at that moment, so the view starts in a detached element;
-  // the mount effect adopts it. Core schedules autofocus on a macrotask,
-  // which fires after that adoption, so autofocus still lands in the DOM.
-  const [editor, setEditor] = useState<Editor | null>(() => {
-    if (!immediatelyRender) return null;
-    if (typeof window === 'undefined') {
-      throw new Error(
-        '[@domternal/react] immediatelyRender: true creates the editor during render, '
-        + 'which cannot work during server-side rendering. Remove the option for SSR; '
-        + 'the editor is then created after mount.',
-      );
-    }
-    // StrictMode double-invokes this initializer on mount; the ref object is
-    // shared between the two render passes, so reuse the first instance
-    // instead of building (and leaking) a second one.
-    if (instanceRef.current && !instanceRef.current.isDestroyed) {
-      return instanceRef.current;
-    }
-    return buildEditorInstance(document.createElement('div'), content, autofocus);
-  });
+  function reject(current: Editor, candidate: Content, error: unknown): void {
+    failedRef.current = { documentKey, content, extensions: [...extensions], deps };
+    blockedRef.current = !Object.is(documentKey, syncedKeyRef.current) || content !== syncedContentRef.current;
+    if (blockedRef.current && current.isEditable) current.setEditable(false);
+    callbacksRef.current.onContentError?.({
+      editor: current, content: candidate,
+      error: error instanceof Error ? error : new Error('The editor rejected the replacement document.'),
+    });
+  }
 
-  // Create editor on mount (or adopt the render-created one)
-  useEffect(() => {
-    const existing = instanceRef.current;
-    if (existing && !existing.isDestroyed) {
-      // immediatelyRender path: the editor already exists from the first
-      // render. Adopt its DOM into the ref mount point if the consumer
-      // attached one (composable consumers adopt via Domternal.Content or
-      // EditorContent instead), then announce creation.
-      const mount = editorRef.current;
-      if (mount) existing.adoptDom(mount);
-      deliverConstructionReports();
-      callbacksRef.current.onCreate?.(existing);
-      return () => {
-        destroyCurrentEditor();
-      };
+  function recreateEditor(current: Editor): void {
+    const element = current.view.dom.parentElement ?? document.createElement('div');
+    const switched = !Object.is(documentKey, syncedKeyRef.current);
+    const candidate = switched || content !== syncedContentRef.current ? content : current.getJSON();
+    // An incompatible schema would otherwise start empty after the old
+    // editor and its undo history have already been destroyed.
+    try {
+      createDocument(candidate, createSchema(configuredExtensions()));
+    } catch (error) {
+      reject(current, candidate, error);
+      return;
     }
+    destroyCurrentEditor();
+    pendingDocument.current = null;
+    createEditorInstance(element, candidate, false);
+  }
 
-    // Use the ref element if available, otherwise create a detached div
-    // (composable pattern: Domternal.Content will adopt the DOM later)
+  const [editor, setEditor] = useState<Editor | null>(null);
+
+  if (immediatelyRender && typeof window === 'undefined') {
+    throw new Error('[@domternal/react] immediatelyRender: true requires a browser. Remove the option for SSR.');
+  }
+
+  function mount(): void {
+    if (instanceRef.current) return;
     const element = editorRef.current ?? document.createElement('div');
+    // React can replay effects for a mounted editor. Keep the immutable
+    // document until then instead of serializing on every unmount.
+    const initialContent = pendingDocument.current?.toJSON() as Content | undefined;
+    pendingDocument.current = null;
+    createEditorInstance(element, initialContent ?? content, autofocus);
+  }
 
-    const initialContent = pendingContentRef.current ?? content;
-    pendingContentRef.current = null;
+  // Never create resources during render. An abandoned Suspense subtree
+  // has no effect cleanup. Layout effects can also replay on reveal.
+  useCommitEffect(() => {
+    if (immediatelyRender) mount();
+  }, []);
 
-    createEditorInstance(element, initialContent, autofocus);
-
-    return () => {
-      destroyCurrentEditor();
-    };
-    // Mount-only effect: refs (extensionsRef, depsRef, formatRef) and props are
-    // intentionally omitted - separate effects below sync extensions, deps, content.
+  useEffect(() => {
+    if (!immediatelyRender) mount();
+    return destroyCurrentEditor;
+    // Mount only. The effects below synchronize subsequent inputs.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  // Sync editable. The editor is built with the current value, so the mount run
-  // changes nothing; setEditable would still dispatch, and plugins such as
-  // TrailingNode answer any dispatch with a change that reaches onUpdate.
-  useEffect(() => {
-    const ed = instanceRef.current;
-    if (ed && !ed.isDestroyed && ed.isEditable !== editable) {
-      ed.setEditable(editable);
-    }
-  }, [editable]);
-
-  useEffect(() => {
+  useCommitEffect(() => {
     const ed = instanceRef.current;
     if (!ed || ed.isDestroyed || syncedI18nRef.current === options.i18n) return;
     syncedI18nRef.current = options.i18n;
     ed.i18n.set(options.i18n ?? {});
   }, [options.i18n]);
 
-  // Recreate the editor when its extension list changes: an item added,
-  // removed, reordered or replaced. A new array with the same items keeps the
-  // editor, so an inline array neither loops the hook pattern (each recreation
-  // renders a new array) nor drops focus, selection and undo history whenever
-  // a parent renders.
-  useEffect(() => {
-    if (!instanceRef.current || instanceRef.current.isDestroyed) return;
-    if (sameExtensions(extensions, extensionsRef.current)) return;
-
-    const element = instanceRef.current.view.dom.parentElement ?? document.createElement('div');
-    destroyCurrentEditor();
-    const initialContent = pendingContentRef.current ?? '';
-    pendingContentRef.current = null;
-    createEditorInstance(element, initialContent, false);
-    // Runs when the array identity changes; sameExtensions then compares the
-    // items. Other refs are stable.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [extensions]);
-
-  // Recreate editor when deps change
-  useEffect(() => {
-    if (!deps || !instanceRef.current || instanceRef.current.isDestroyed) return;
-    // Skip if deps haven't actually changed (initial render)
-    if (depsRef.current === deps) return;
-    const prevDeps = depsRef.current;
-    if (prevDeps?.length === deps.length
-        && deps.every((d, i) => d === prevDeps[i])) {
-      return;
-    }
-
-    const element = instanceRef.current.view.dom.parentElement ?? document.createElement('div');
-    destroyCurrentEditor();
-    const initialContent = pendingContentRef.current ?? '';
-    pendingContentRef.current = null;
-    createEditorInstance(element, initialContent, false);
-    // Effect tracks the user-provided `deps` array directly; identity comparison
-    // and shallow equality are handled above to avoid spurious recreations.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, deps ?? []);
-
-  // Sync content from outside. Reacts only to a `content` value the current
-  // editor does not already carry (see `syncedContentRef`); the value
-  // comparison below still guards against a re-render handing us a NEW
-  // string with identical content.
-  useEffect(() => {
+  // Evaluate the document and its schema together, including a retry when
+  // corrected content arrives after a failed schema change.
+  useCommitEffect(() => {
     const ed = instanceRef.current;
     if (!ed || ed.isDestroyed) return;
-    if (syncedContentRef.current === content) return;
-    syncedContentRef.current = content;
-
-    const format = formatRef.current;
-    if (format === 'html') {
-      if (content !== ed.getHTML()) {
-        ed.setContent(content, false);
-      }
-    } else {
-      if (!holdsJSONContent(ed, content)) {
-        ed.setContent(content, false);
-      }
+    const matches = (items: readonly AnyExtension[], previous: DependencyList | undefined): boolean =>
+      sameExtensions(extensions, items) && (deps === previous || (deps?.length === previous?.length
+        && !!deps && deps.every((item, index) => Object.is(item, previous?.[index]))));
+    const failed = failedRef.current;
+    if (failed && Object.is(failed.documentKey, documentKey) && failed.content === content && matches(failed.extensions, failed.deps)) return;
+    failedRef.current = null;
+    const switched = !Object.is(documentKey, syncedKeyRef.current);
+    // Older core peers without structural comparison also predate silent history resets.
+    if (!matches(extensionsRef.current, depsRef.current) || (switched && typeof ed.holdsJSONContent !== 'function')) {
+      recreateEditor(ed);
+      return;
     }
-  }, [content]);
+    if (switched || content !== syncedContentRef.current) {
+      const holds = !switched && (outputFormat === 'html' ? content === readUpdateHTML(ed) : holdsJSONContent(ed, content));
+      if (!holds && !ed.setContent(content, false)) {
+        reject(ed, content, null);
+        return;
+      }
+      syncedContentRef.current = content;
+      syncedKeyRef.current = documentKey;
+    }
+    blockedRef.current = false;
+    // The effect compares extension items and deps above. Remaining options
+    // are read on rebuild, without triggering one.
+  }, [extensions, deps, content, documentKey]);
+
+  useCommitEffect(() => {
+    const ed = instanceRef.current;
+    const next = editable && !blockedRef.current;
+    if (ed && !ed.isDestroyed && ed.isEditable !== next) ed.setEditable(next);
+  }, [editable, extensions, deps, content, documentKey]);
 
   return { editor, editorRef };
 }

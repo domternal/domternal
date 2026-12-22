@@ -5,8 +5,8 @@
  * a data URL when allowBase64 is false and there is no uploadHandler.
  */
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { Blockquote, BulletList, CodeBlock, Document, Editor, History, ListItem, Paragraph, Text } from '@domternal/core';
-import { NodeSelection, TextSelection } from '@domternal/pm/state';
+import { Blockquote, BulletList, CharacterCount, CodeBlock, Document, Editor, History, ListItem, Paragraph, Text } from '@domternal/core';
+import { NodeSelection, Plugin, TextSelection } from '@domternal/pm/state';
 import { Image } from './Image.js';
 import type { ImageOptions } from './Image.js';
 import { imageUploadPluginKey } from './imageUploadPlugin.js';
@@ -76,7 +76,107 @@ const flush = (): Promise<void> => new Promise(resolve => { setTimeout(resolve, 
 const placeholders = (target: Editor): number => imageUploadPluginKey.getState(target.state)?.find().length ?? 0;
 const html = (target: Editor): string => target.getHTML();
 
+describe('image files: transaction boundaries', () => {
+  it.each(['replace', 'clear'])('cancels edge placeholders when the host requests a document %s', async mode => {
+    const upload = uploads();
+    const ed = mount({ uploadHandler: upload.handler });
+    dropFiles(ed, [png('first.png')], 0);
+    dropFiles(ed, [png('last.png')], ed.state.doc.content.size);
+    expect(placeholders(ed)).toBe(2);
+    if (mode === 'replace') ed.setContent('<p>Next</p>', false);
+    else ed.clearContent(false);
+    expect(placeholders(ed)).toBe(0);
+    upload.resolve('first.png');
+    upload.resolve('last.png');
+    await flush();
+    expect(html(ed)).toBe(mode === 'replace' ? '<p>Next</p>' : '<p></p>');
+  });
+
+  it('does not upload files when the insertion of their placeholders was rejected', () => {
+    const upload = uploads();
+    const onUploadStart = vi.fn();
+    const ed = mount({ uploadHandler: upload.handler, onUploadStart });
+    ed.registerPlugin(new Plugin({ filterTransaction: tr => !tr.docChanged }));
+    ed.view.dispatch(ed.state.tr.setSelection(TextSelection.create(ed.state.doc, 2, 5)));
+    expect(pasteFiles(ed, [png('a.png')]).defaultPrevented).toBe(true);
+    expect(placeholders(ed)).toBe(0);
+    expect(onUploadStart).not.toHaveBeenCalled();
+    expect(upload.started).toEqual([]);
+    expect(html(ed)).toBe('<p>Hello</p>');
+  });
+
+  it('does not start storage if the host replaces the document from onUploadStart', () => {
+    const upload = uploads();
+    const onUploadStart = vi.fn(() => { editor?.setContent('<p>Next</p>'); });
+    const ed = mount({ uploadHandler: upload.handler, onUploadStart });
+    pasteFiles(ed, [png('a.png'), png('b.png')]);
+    expect(onUploadStart).toHaveBeenCalledOnce();
+    expect(upload.started).toEqual([]);
+    expect(placeholders(ed)).toBe(0);
+  });
+
+  it('clears rejected images after a character limit veto and lets undo recover the selection', async () => {
+    const upload = uploads();
+    const onUploadError = vi.fn();
+    const ed = editor = new Editor({
+      element: document.body.appendChild(document.createElement('div')),
+      extensions: [
+        Document, Paragraph, Text, History, CharacterCount.configure({ mode: 'nodeSize', limit: 9 }),
+        Image.configure({ uploadHandler: upload.handler, onUploadError }),
+      ],
+      content: '<p>Hello</p>',
+    });
+    ed.view.dispatch(ed.state.tr.setSelection(TextSelection.create(ed.state.doc, 3, 4)));
+    const file = png('a.png');
+    pasteFiles(ed, [file]);
+    expect(placeholders(ed)).toBe(1);
+    upload.resolve('a.png');
+    await flush();
+    expect(placeholders(ed)).toBe(0);
+    expect(onUploadError).toHaveBeenCalledWith(expect.any(Error), file);
+    expect(html(ed)).toBe('<p>Helo</p>');
+    expect(ed.commands.undo()).toBe(true);
+    expect(html(ed)).toBe('<p>Hello</p>');
+  });
+
+  it('leaves other placeholders and concurrent edits intact after a veto', async () => {
+    const upload = uploads();
+    const onUploadError = vi.fn();
+    const ed = mount({ uploadHandler: upload.handler, onUploadError });
+    ed.registerPlugin(new Plugin({ filterTransaction: tr => !tr.docChanged || !tr.getMeta(imageUploadPluginKey) }));
+    pasteFiles(ed, [png('a.png'), png('b.png')]);
+    ed.view.dispatch(ed.state.tr.insertText('New '));
+    upload.resolve('a.png');
+    await flush();
+    expect(placeholders(ed)).toBe(1);
+    expect(onUploadError).toHaveBeenCalledOnce();
+    upload.resolve('b.png');
+    await flush();
+    expect(placeholders(ed)).toBe(0);
+    expect(onUploadError).toHaveBeenCalledTimes(2);
+    expect(html(ed)).toBe('<p>New Hello</p>');
+  });
+});
+
 describe('image files: order and uploads', () => {
+  it('keeps an open alt edit on the original image when a pending upload lands directly before it', async () => {
+    const upload = uploads();
+    const ed = mount({ uploadHandler: upload.handler }, '<p>Hello</p><img src="/cat.png" alt="Cat">');
+    caret(ed, 6);
+    pasteFiles(ed, [png('new.png')]);
+    expect(placeholders(ed)).toBe(1);
+    ed.view.dispatch(ed.state.tr.setSelection(NodeSelection.create(ed.state.doc, 7)));
+    (ed as unknown as { emit: (event: string, payload: unknown) => void }).emit('editImage', {});
+    const input = document.querySelector<HTMLInputElement>('.dm-image-popover[data-show] .dm-image-popover-alt-input')!;
+    expect(input.value).toBe('Cat');
+    input.value = 'Sleeping cat';
+    upload.resolve('new.png');
+    await flush();
+    input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }));
+
+    expect(html(ed)).toBe('<p>Hello</p><img src="https://cdn.example/new.png"><img src="/cat.png" alt="Sleeping cat">');
+  });
+
   it('shows a localized status without adding content, undo steps or keyboard stops', async () => {
     const upload = uploads();
     const ed = mount({ uploadHandler: upload.handler });
@@ -302,6 +402,51 @@ describe('image files: order and uploads', () => {
     } finally {
       vi.useRealTimers();
     }
+  });
+
+  it('undoing a replacement cancels all late files of that paste and preserves redo', async () => {
+    const upload = uploads();
+    const ed = mount({ uploadHandler: upload.handler });
+    ed.view.dispatch(ed.state.tr.setSelection(TextSelection.create(ed.state.doc, 2, 5)));
+    pasteFiles(ed, [png('a.png'), png('b.png')]);
+    expect(html(ed)).toBe('<p>Ho</p>');
+    expect(ed.commands.undo()).toBe(true);
+    expect(placeholders(ed)).toBe(0);
+    upload.resolve('b.png');
+    upload.resolve('a.png');
+    await flush();
+    expect(html(ed)).toBe('<p>Hello</p>');
+    expect(ed.commands.redo()).toBe(true);
+    expect(html(ed)).toBe('<p>Ho</p>');
+  });
+
+  it('keeps another pending replacement and a concurrent edit when undo cancels only the second paste', async () => {
+    const upload = uploads();
+    const ed = mount({ uploadHandler: upload.handler }, '<p>Alpha</p><p>Bravo</p>');
+    ed.view.dispatch(ed.state.tr.setSelection(TextSelection.create(ed.state.doc, 1, 6)));
+    pasteFiles(ed, [png('first.png')]);
+    ed.view.dispatch(ed.state.tr.setSelection(TextSelection.create(ed.state.doc, 3, 8)));
+    pasteFiles(ed, [png('second.png')]);
+    ed.view.dispatch(ed.state.tr.insertText('!', 1).setMeta('addToHistory', false));
+    expect(ed.commands.undo()).toBe(true);
+    expect(placeholders(ed)).toBe(1);
+    upload.resolve('second.png');
+    upload.resolve('first.png');
+    await flush();
+    expect(html(ed)).toBe('<img src="https://cdn.example/first.png"><p>!</p><p>Bravo</p>');
+  });
+
+  it('does not cancel the pending upload on undo of an unrelated edit', async () => {
+    const upload = uploads();
+    const ed = mount({ uploadHandler: upload.handler }, '<p>Hello</p><p>World</p>');
+    ed.view.dispatch(ed.state.tr.setSelection(TextSelection.create(ed.state.doc, 2, 5)));
+    pasteFiles(ed, [png('a.png')]);
+    ed.view.dispatch(ed.state.tr.insertText('!', 10));
+    expect(ed.commands.undo()).toBe(true);
+    expect(placeholders(ed)).toBe(1);
+    upload.resolve('a.png');
+    await flush();
+    expect(html(ed)).toBe('<p>H</p><img src="https://cdn.example/a.png"><p>o</p><p>World</p>');
   });
 
   it('leaves the text a paste replaced deleted until undone when every upload fails', async () => {
@@ -638,12 +783,14 @@ describe('image files: a chosen file goes where setImage puts an image', () => {
   }
 
   /** Chooses a file through the popover's browse button; returns the file inputs it opened. */
-  function choose(target: Editor, file: File): HTMLInputElement[] {
+  function choose(target: Editor, file: File, beforeChoice?: () => void, cancel = false): HTMLInputElement[] {
     const inputs: HTMLInputElement[] = [];
     const click = vi.spyOn(HTMLInputElement.prototype, 'click').mockImplementation(function (this: HTMLInputElement) { inputs.push(this); });
     popover(target);
     document.querySelector<HTMLButtonElement>('.dm-image-popover-browse')?.click();
+    beforeChoice?.();
     for (const input of inputs) {
+      if (cancel) input.dispatchEvent(new Event('cancel'));
       Object.defineProperty(input, 'files', { value: [file] });
       input.dispatchEvent(new Event('change'));
     }
@@ -661,6 +808,51 @@ describe('image files: a chosen file goes where setImage puts an image', () => {
   }
 
   const src = 'https://cdn.example/chosen.png';
+
+  it.each(['lock', 'replace', 'cancel', 'reopen'])('ignores a late choice after %s', async action => {
+    const upload = uploads();
+    const ed = mount({ uploadHandler: upload.handler }, '<p>Text</p>');
+    caret(ed, 2);
+    const inputs = choose(ed, png('late.png'), () => {
+      if (action === 'replace') ed.setContent('<p>Other</p>', false);
+      if (action === 'lock') { ed.setEditable(false); ed.setEditable(true); }
+      if (action === 'reopen') popover(ed);
+    }, action === 'cancel');
+    expect(inputs).toHaveLength(1);
+    await flush();
+    expect(upload.started).toEqual([]);
+    expect(placeholders(ed)).toBe(0);
+    expect(html(ed)).toBe(action === 'replace' ? '<p>Other</p>' : '<p>Text</p>');
+  });
+
+  it.each(['url', 'file'])('maps the original insertion point through edits for a %s', async mode => {
+    const ed = mount({ uploadHandler: () => Promise.resolve(src) }, '<p>Hello</p><p>Other</p>');
+    caret(ed, 3);
+    const move = (): void => {
+      ed.view.dispatch(ed.state.tr.insertText('X', 1));
+      caret(ed, 10);
+    };
+    if (mode === 'file') {
+      choose(ed, png('chosen.png'), move);
+      await flush();
+    } else {
+      popover(ed);
+      move();
+      document.querySelector<HTMLInputElement>('.dm-image-popover-input')!.value = src;
+      document.querySelector<HTMLButtonElement>('.dm-image-popover-apply')!.click();
+    }
+    expect(html(ed)).toBe('<p>XHe</p><img src="https://cdn.example/chosen.png"><p>llo</p><p>Other</p>');
+  });
+
+  it('discards an insertion after switching documents', () => {
+    const ed = mount({}, '<p>Text</p>');
+    popover(ed);
+    document.querySelector<HTMLInputElement>('.dm-image-popover-input')!.value = src;
+    ed.setContent('<p>Other</p>', false);
+    expect(document.querySelector('.dm-image-popover[data-show]')).toBeNull();
+    document.querySelector<HTMLButtonElement>('.dm-image-popover-apply')!.click();
+    expect(html(ed)).toBe('<p>Other</p>');
+  });
 
   it.each([
     ['at the end of a list item\'s label', '<ul><li><p>item</p></li><li><p>two</p></li></ul>', 7,

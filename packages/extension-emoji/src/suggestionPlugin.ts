@@ -170,7 +170,8 @@ export function createSuggestionPlugin(
 
       apply(tr: Transaction, prev: SuggestionState, _oldState: EditorState, newState: EditorState): SuggestionState {
         // Dismiss via Escape key (or programmatic dismiss)
-        if (tr.getMeta(emojiSuggestionPluginKey) === 'dismiss') {
+        if (tr.getMeta(emojiSuggestionPluginKey) === 'dismiss' || tr.getMeta('domternal:editable') === false
+          || tr.getMeta('domternal:replaceDocument') === true) {
           return { ...INITIAL_STATE };
         }
 
@@ -215,13 +216,13 @@ export function createSuggestionPlugin(
         previousState = state;
         localeRevision = nextRevision;
 
-        if (state.active && state.range) {
+        if (view.editable && state.active && state.range) {
           const items = getItems
             ? getItems({ query: state.query })
             : storage.searchEmoji(state.query);
 
           const command = (item: EmojiItem): void => {
-            if (!state.range) return;
+            if (view.isDestroyed || !view.editable || !state.range || emojiSuggestionPluginKey.getState(view.state) !== state) return;
 
             const { tr } = view.state;
 
@@ -295,6 +296,9 @@ export function createSuggestionPlugin(
       // handleKeyDown and would otherwise intercept Enter/ArrowUp/ArrowDown).
       handleDOMEvents: {
         keydown(view: EditorView, event: KeyboardEvent): boolean {
+          // Safari may identify the final composition key only by its legacy code.
+          // eslint-disable-next-line @typescript-eslint/no-deprecated
+          if (!view.editable || event.isComposing || event.keyCode === 229 || view.composing) return false;
           const state = emojiSuggestionPluginKey.getState(view.state);
           if (!state?.active) return false;
 

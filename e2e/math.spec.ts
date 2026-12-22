@@ -8,7 +8,13 @@
  */
 import { test } from './fixtures.js';
 import { expect, type Page } from '@playwright/test';
+import type { Editor } from '@domternal/core';
+import type {} from '@domternal/extension-math';
 import { demoTargets, type DemoTarget } from './targets.js';
+
+interface DemoWindow {
+  __DEMO_EDITOR__: Editor;
+}
 
 async function goNotion(page: Page, target: DemoTarget): Promise<void> {
   await page.goto(target.baseURL + '/');
@@ -56,6 +62,18 @@ const wideWithDescenders = Array.from({ length: 30 }, (_, i) => `\\sum_{k=1}^{${
   ' + ',
 );
 const longInlineBreakable = Array.from({ length: 60 }, (_, i) => `\\alpha_{${String(i + 1)}}`).join(' + ');
+const adjacentEquations = '<p><span data-type="math-inline" data-latex="x"></span><span data-type="math-inline" data-latex="y"></span></p>';
+
+function equationSources(page: Page): Promise<string[]> {
+  return page.evaluate(() => {
+    const editor = (window as unknown as DemoWindow).__DEMO_EDITOR__;
+    const sources: string[] = [];
+    editor.state.doc.descendants(node => {
+      if (node.type.name === 'mathInline') sources.push(String(node.attrs['latex']));
+    });
+    return sources;
+  });
+}
 
 /** Layout metrics read off a single `.dm-math-block` and its editor clip box. */
 interface BlockLayout {
@@ -67,7 +85,7 @@ interface BlockLayout {
 }
 
 for (const target of demoTargets) {
-  test.describe(`${target.name} - long and oversized equations`, () => {
+  test.describe(`${target.name} - equation editing and layout`, () => {
     const blockSelector = `${target.editorSelector} .dm-math-block`;
     const inlineSelector = `${target.editorSelector} .dm-math-inline`;
 
@@ -102,6 +120,122 @@ for (const target of demoTargets) {
     test.beforeEach(async ({ page }) => {
       await goNotion(page, target);
       await setContent(page, '<p></p>');
+    });
+
+    test('block math refuses to split a disclosure at the summary cursor', async ({ page }) => {
+      await setContent(page, '<details><summary>Terms</summary><p>Keep this body</p></details>');
+      const attempts = await page.evaluate(() => {
+        const editor = (window as unknown as DemoWindow).__DEMO_EDITOR__;
+        editor.commands.focus(4);
+        const before = editor.state.doc;
+        const can = editor.can().insertMathBlock();
+        const empty = editor.commands.insertMathBlock();
+        const filled = editor.commands.insertMathBlock('x^2');
+        return { can, empty, filled, same: before.eq(editor.state.doc) };
+      });
+      expect(attempts).toEqual({ can: false, empty: false, filled: false, same: true });
+      const editor = page.locator(target.editorSelector);
+      await expect(editor.locator('summary')).toHaveText('Terms');
+      await expect(editor.locator('[data-details-content] p')).toHaveText('Keep this body');
+      await expect(page.locator(blockSelector)).toHaveCount(0);
+      await expect(page.locator('.dm-math-popover[data-show]')).toHaveCount(0);
+    });
+
+    test('audit: composing a formula leaves Enter and Escape to the input method', async ({ page }) => {
+      await setContent(page, adjacentEquations);
+      await page.locator(inlineSelector).first().click();
+      const input = page.locator('.dm-math-popover[data-show] textarea');
+      await input.fill('x + 1');
+      await input.dispatchEvent('keydown', { key: 'Enter', isComposing: true });
+      await input.dispatchEvent('keydown', { key: 'Escape', isComposing: true });
+      await input.evaluate(el => {
+        const event = new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true });
+        Object.defineProperty(event, 'keyCode', { value: 229 });
+        el.dispatchEvent(event);
+      });
+      await expect(input).toHaveValue('x + 1');
+      expect(await equationSources(page)).toEqual(['x', 'y']);
+      await input.press('Enter');
+      expect(await equationSources(page)).toEqual(['x + 1', 'y']);
+    });
+
+    test('integrity: read-only mode discards a pending edit and prevents later commits', async ({ page }) => {
+      await setContent(page, adjacentEquations);
+      await page.locator(inlineSelector).first().click();
+      const input = page.locator('.dm-math-popover[data-show] textarea');
+      await input.fill('draft');
+      await page.evaluate(() => (window as unknown as DemoWindow).__DEMO_EDITOR__.setEditable(false));
+      await expect(input).toHaveCount(0);
+      await page.locator(inlineSelector).nth(1).click();
+      await expect(input).toHaveCount(0);
+      expect(await equationSources(page)).toEqual(['x', 'y']);
+      await page.evaluate(() => (window as unknown as DemoWindow).__DEMO_EDITOR__.setEditable(true));
+      await page.locator(inlineSelector).first().click();
+      await expect(input).toHaveValue('x');
+      await input.press('Escape');
+      expect(await equationSources(page)).toEqual(['x', 'y']);
+    });
+
+    test('integrity: plugin reconfiguration preserves the formula draft and caret', async ({ page }) => {
+      await setContent(page, adjacentEquations);
+      await page.locator(inlineSelector).nth(1).click();
+      const input = page.locator('.dm-math-popover[data-show] textarea');
+      await input.fill('y + 3');
+      await input.press('ArrowLeft');
+      await page.evaluate(() => {
+        const editor = (window as unknown as DemoWindow).__DEMO_EDITOR__;
+        editor.view.updateState(editor.state.reconfigure({ plugins: [...editor.state.plugins] }));
+      });
+      await expect(input).toHaveValue('y + 3');
+      await expect(input).toBeFocused();
+      expect(await equationSources(page)).toEqual(['x', 'y']);
+      await page.keyboard.type('2');
+      await page.keyboard.press('Enter');
+      await expect(input).toHaveCount(0);
+      expect(await equationSources(page)).toEqual(['x', 'y + 23']);
+    });
+
+    test('integrity: a document switch cancels a draft on an identical equation', async ({ page }) => {
+      await setContent(page, adjacentEquations);
+      await page.locator(inlineSelector).first().click();
+      const input = page.locator('.dm-math-popover[data-show] textarea');
+      await input.fill('draft');
+      await page.evaluate(() => {
+        const editor = (window as unknown as DemoWindow).__DEMO_EDITOR__;
+        editor.setContent(editor.getJSON(), false);
+      });
+      await expect(input).toHaveCount(0);
+      expect(await equationSources(page)).toEqual(['x', 'y']);
+    });
+
+    test('an intervening insertion keeps the draft on the second equation', async ({ page }) => {
+      await setContent(page, adjacentEquations);
+      await page.locator(inlineSelector).nth(1).click();
+      const input = page.locator('.dm-math-popover[data-show] textarea');
+      await expect(input).toHaveValue('y');
+      await input.fill('y^3');
+      await page.evaluate(() => {
+        const editor = (window as unknown as DemoWindow).__DEMO_EDITOR__;
+        editor.view.dispatch(editor.state.tr.insertText('A', 1));
+      });
+      await expect(input).toHaveValue('y^3');
+      await input.press('Enter');
+      expect(await equationSources(page)).toEqual(['x', 'y^3']);
+    });
+
+    test('deleting the edited equation cancels its draft and keeps the neighbor', async ({ page }) => {
+      await setContent(page, adjacentEquations);
+      await page.locator(inlineSelector).first().click();
+      const input = page.locator('.dm-math-popover[data-show] textarea');
+      await expect(input).toHaveValue('x');
+      await input.fill('x^2');
+      await page.evaluate(() => {
+        const editor = (window as unknown as DemoWindow).__DEMO_EDITOR__;
+        editor.view.dispatch(editor.state.tr.delete(1, 2));
+      });
+      await expect(input).toHaveCount(0);
+      await expect(page.locator(inlineSelector)).toHaveCount(1);
+      expect(await equationSources(page)).toEqual(['y']);
     });
 
     test('long block: establishes its own horizontal scroll (overflow-x: auto)', async ({ page }) => {

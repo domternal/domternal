@@ -87,6 +87,24 @@ describe('BlockContextMenu configuration', () => {
 });
 
 describe('BlockContextMenu DOM integration', () => {
+  it('discards the open menu, its target and stale actions on a switch to read-only', () => {
+    const ed = makeEditor('<p>First</p><p>Second</p>');
+    openContextMenu(0);
+    const button = host!.querySelector<HTMLButtonElement>('.dm-block-context-menu [aria-label="Delete"]')!;
+    expect(button).not.toBeNull();
+    ed.setEditable(false);
+    button.click();
+    expect(ed.getHTML()).toBe('<p>First</p><p>Second</p>');
+    expect(host!.querySelector('.dm-block-context-active')).toBeNull();
+    expect(host!.hasAttribute('data-block-context-menu-open')).toBe(false);
+    openContextMenu(0);
+    expect(host!.querySelector('.dm-block-context-menu[data-show]')).toBeNull();
+    ed.setEditable(true);
+    expect(host!.querySelector('.dm-block-context-active')).toBeNull();
+    button.click();
+    expect(ed.getText()).toContain('First');
+  });
+
   it('mounts a .dm-block-context-menu element inside .dm-editor', () => {
     makeEditor();
     const menu = host?.querySelector('.dm-block-context-menu');
@@ -192,6 +210,30 @@ describe('BlockContextMenu click execution', () => {
     const texts: string[] = [];
     editor?.state.doc.forEach((n) => { texts.push(n.textContent); });
     expect(texts).toEqual(['First', 'Third']);
+  });
+
+  it.each([
+    ['Delete', '<p>C</p>'],
+    ['Duplicate', '<p>B</p><p>B</p><p>C</p>'],
+    ['Heading 1', '<h1>B</h1><p>C</p>'],
+  ])('%s follows the highlight when another block disappears', (label, expected) => {
+    const ed = makeEditor('<p>A</p><p>B</p><p>C</p>');
+    openContextMenu(3);
+    ed.view.dispatch(ed.state.tr.delete(0, 3));
+    expect(host?.querySelector('.dm-block-context-active')?.textContent).toBe('B');
+    findItemByLabel(label)?.click();
+    expect(ed.getHTML()).toBe(expected);
+  });
+
+  it('closes the menu and ignores an outstanding click when the target is removed', () => {
+    const ed = makeEditor('<p>A</p><p>B</p><p>C</p>');
+    openContextMenu(3);
+    const button = findItemByLabel('Delete');
+    ed.view.dispatch(ed.state.tr.delete(3, 6));
+    expect(host?.querySelector('.dm-block-context-menu[data-show]')).toBeNull();
+    expect(host?.hasAttribute('data-block-context-menu-open')).toBe(false);
+    button?.click();
+    expect(ed.getHTML()).toBe('<p>A</p><p>C</p>');
   });
 
   it('Delete on the only remaining block replaces with empty paragraph', () => {
@@ -1481,6 +1523,18 @@ describe('BlockContextMenu addBlockMenuItems hook', () => {
     // UniqueID is not loaded in this setup, so the id resolves to null rather
     // than throwing or inventing one.
     expect(seen[0]?.blockId).toBeNull();
+  });
+
+  it('refreshes contributed actions when an insertion shifts the target', () => {
+    const run = vi.fn<BlockMenuItem['run']>();
+    const menu = openWith([{ ...base, run }]);
+    const ed = editor!;
+    const preceding = ed.schema.nodes['paragraph']!.create(null, ed.schema.text('New'));
+    ed.view.dispatch(ed.state.tr.insert(0, preceding));
+    menu?.querySelector<HTMLButtonElement>('[data-block-menu-item="comment"]')?.click();
+    expect(run).toHaveBeenCalledOnce();
+    expect(run.mock.calls[0]?.[0].blockPos).toBe(preceding.nodeSize);
+    expect(run.mock.calls[0]?.[0].node.textContent).toBe('Target');
   });
 
   it('the collaboration group renders last, after Turn into', () => {

@@ -8,8 +8,8 @@
  * `setImage` command and the input rule (defense in depth).
  */
 
-import { Node, PluginKey, checkUrl, positionFloating, defaultIcons, splitListForInsert, copyThemeClass, localizedLabel, localizeMessage, coreMessages } from '@domternal/core';
-import { dropClipboardImageFiles, getClipboardPasteBehavior, pasteClipboardImageFiles, registerClipboardImageDestination } from '@domternal/core/clipboard';
+import { Node, PluginKey, checkUrl, splitListForInsert, localizedLabel, localizeMessage, coreMessages } from '@domternal/core';
+import { registerClipboardImageDestination } from '@domternal/core/clipboard';
 import type { Editor, CommandSpec, ToolbarItem, FloatingMenuItem, I18nService } from '@domternal/core';
 import { Plugin, NodeSelection } from '@domternal/pm/state';
 import type { EditorState, Transaction } from '@domternal/pm/state';
@@ -18,6 +18,8 @@ import type { Node as PmNode } from '@domternal/pm/model';
 import type { EditorView } from '@domternal/pm/view';
 import { imageMessages } from './messages.js';
 import { imageFileInsertion } from './imageUploadPlugin.js';
+import { createImagePopover } from './imagePopover.js';
+import { addImageHandles } from './imageResize.js';
 import { imageTransformBox, imageTransformStyles, normalizeImageTransform, parseImageTransform } from './imageTransform.js';
 import type { ImageTransform } from './imageTransform.js';
 
@@ -159,28 +161,6 @@ function applyWidth(img: HTMLElement, value: unknown): void {
         ? Number.parseFloat(/^\s*(\d+(?:\.\d+)?)(?:px)?\s*$/.exec(value)?.[1] ?? '')
         : Number.NaN;
   img.style.width = Number.isFinite(px) && px > 0 ? `${String(px)}px` : '';
-}
-
-/** The image files of a clipboard or drop in their order: file items whose type is an image type. */
-function clipboardImageFiles(data: DataTransfer | null): File[] {
-  const found: File[] = [];
-  if (!data) return found;
-  const add = (file: File | null): void => {
-    if (file?.type.startsWith('image/') === true && !found.includes(file)) found.push(file);
-  };
-  // A synthetic or older transfer may list its files only.
-  const items = data.items as DataTransferItemList | null | undefined;
-  if (items) {
-    for (const item of Array.from(items)) if (item.kind === 'file') add(item.getAsFile());
-  } else {
-    for (const file of Array.from(data.files)) add(file);
-  }
-  return found;
-}
-
-/** Whether a clipboard or drop carries files and no text of either kind. */
-function holdsOnlyFiles(data: DataTransfer | null): boolean {
-  return data !== null && data.getData('text/html') === '' && data.getData('text/plain') === '';
 }
 
 /**
@@ -690,54 +670,11 @@ export const Image = Node.create<ImageOptions>({
         view.focus();
       });
 
-      // Resize handles (4 corners)
-      for (const corner of ['nw', 'ne', 'sw', 'se']) {
-        const handle = document.createElement('div');
-        handle.className = `dm-image-handle dm-image-handle-${corner}`;
-        handle.addEventListener('mousedown', (e) => {
-          // Read-only allows no resize (the drag dispatches a setNodeMarkup).
-          if (!view.editable) return;
-          e.preventDefault();
-          e.stopPropagation();
-
-          const startX = e.clientX;
-          const resizeTarget = viewport ?? img;
-          const startWidth = resizeTarget.offsetWidth;
-          const isLeft = corner.includes('w');
-
-          const onMouseMove = (ev: MouseEvent): void => {
-            const dx = isLeft ? startX - ev.clientX : ev.clientX - startX;
-            const newWidth = Math.max(50, startWidth + dx);
-            resizeTarget.style.width = `${String(newWidth)}px`;
-          };
-
-          const onMouseUp = (): void => {
-            document.removeEventListener('mousemove', onMouseMove);
-            document.removeEventListener('mouseup', onMouseUp);
-            document.body.style.cursor = '';
-            document.body.style.userSelect = '';
-
-            const pos = getPos();
-            if (pos === undefined) return;
-            const currentNode = view.state.doc.nodeAt(pos);
-            if (!currentNode) return;
-            const tr = view.state.tr.setNodeMarkup(pos, undefined, {
-              ...currentNode.attrs,
-              width: resizeTarget.offsetWidth,
-            });
-            view.dispatch(tr);
-          };
-
-          document.addEventListener('mousemove', onMouseMove);
-          document.addEventListener('mouseup', onMouseUp);
-          document.body.style.cursor = isLeft ? 'nw-resize' : 'ne-resize';
-          document.body.style.userSelect = 'none';
-        });
-        dom.appendChild(handle);
-      }
+      const handles = addImageHandles(this.editor as unknown as Editor, view, dom, () => viewport ?? img, getPos);
 
       return {
         dom,
+        destroy: handles.destroy,
         // Our mousedown selects the image. Do not start ProseMirror's
         // coordinate-based click handling on the transformed crop wrapper.
         // Native dragstart still reaches ProseMirror with that NodeSelection.
@@ -746,6 +683,7 @@ export const Image = Node.create<ImageOptions>({
         },
         update(updatedNode: PmNode) {
           if (updatedNode.type.name !== 'image') return false;
+          if (updatedNode !== node) handles.cancel();
           applySource(img, updatedNode.attrs, allowBase64());
           applyAlt(img, updatedNode.attrs['alt']);
           // A null title would be written as the literal string "null".
@@ -753,13 +691,16 @@ export const Image = Node.create<ImageOptions>({
           applyGeometry(updatedNode.attrs);
           applyPlacement(updatedNode.attrs['float'], updatedNode.attrs['align']);
           node = updatedNode;
+          handles.update();
           return true;
         },
         selectNode() {
           dom.classList.add('ProseMirror-selectednode');
+          handles.select();
         },
         deselectNode() {
           dom.classList.remove('ProseMirror-selectednode');
+          handles.deselect();
         },
       };
     };
@@ -822,6 +763,7 @@ export const Image = Node.create<ImageOptions>({
       deleteImage:
         () =>
         ({ tr, dispatch }) => {
+          if (!(tr.selection instanceof NodeSelection) || tr.selection.node.type !== this.nodeType) return false;
           if (dispatch) {
             tr.deleteSelection();
             dispatch(tr);
@@ -927,344 +869,8 @@ export const Image = Node.create<ImageOptions>({
         }),
       }));
 
-      // --- Build popover DOM ---
-      const el = document.createElement('div');
-      el.className = 'dm-image-popover';
-      el.setAttribute('data-dm-editor-ui', '');
-
-      const urlInput = document.createElement('input');
-      urlInput.type = 'url';
-      urlInput.className = 'dm-image-popover-input';
-
-      const altInput = document.createElement('input');
-      altInput.type = 'text';
-      // Own class (shares styling with the URL input via the theme) so selectors
-      // targeting `.dm-image-popover-input` stay unambiguous to the URL field.
-      altInput.className = 'dm-image-popover-alt-input';
-      // Shown only in the edit menu (clicking an existing image), not on insert.
-      altInput.hidden = true;
-
-      const applyBtn = document.createElement('button');
-      applyBtn.type = 'button';
-      applyBtn.className = 'dm-image-popover-btn dm-image-popover-apply';
-      applyBtn.innerHTML = defaultIcons['check'] ?? '';
-
-      const browseBtn = document.createElement('button');
-      browseBtn.type = 'button';
-      browseBtn.className = 'dm-image-popover-btn dm-image-popover-browse';
-      browseBtn.innerHTML = defaultIcons['image'] ?? '';
-
-      const fields = document.createElement('div');
-      fields.className = 'dm-image-popover-fields';
-      fields.appendChild(urlInput);
-      fields.appendChild(altInput);
-      el.appendChild(fields);
-      el.appendChild(applyBtn);
-      el.appendChild(browseBtn);
-
-      let isOpen = false;
-      let cleanupFloating: (() => void) | null = null;
-      let toggleAnchor: HTMLElement | null = null;
-      // When set, the popover edits the image at this position in place
-      // (e.g. its alt text) instead of inserting a new image.
-      let editingPos: number | null = null;
-      // The alt field as the edit menu filled it, so applying it unchanged changes nothing.
-      let prefilledAlt = '';
-
-      let refreshingLabels = false;
-      const refreshLabels = (): void => {
-        if (refreshingLabels) return;
-        refreshingLabels = true;
-        try {
-          let revision: number;
-          do {
-            revision = editor.i18n.getSnapshot().revision;
-            const url = editor.i18n.resolve(imageMessages.urlLabel);
-            const alt = editor.i18n.resolve(imageMessages.altLabel);
-            const apply = editingPos !== null
-              ? editor.i18n.resolve(imageMessages.applyAlt)
-              : editor.i18n.resolve(imageMessages.applyInsert);
-            const browse = editor.i18n.resolve(imageMessages.browse);
-            urlInput.placeholder = editor.i18n.t(imageMessages.urlPlaceholder);
-            urlInput.setAttribute('aria-label', url.text);
-            urlInput.lang = url.language;
-            altInput.placeholder = editor.i18n.t(imageMessages.altPlaceholder);
-            altInput.setAttribute('aria-label', alt.text);
-            altInput.lang = alt.language;
-            applyBtn.title = apply.text;
-            applyBtn.setAttribute('aria-label', apply.text);
-            applyBtn.lang = apply.language;
-            browseBtn.title = browse.text;
-            browseBtn.setAttribute('aria-label', browse.text);
-            browseBtn.lang = browse.language;
-          } while (revision !== editor.i18n.getSnapshot().revision);
-        } finally {
-          refreshingLabels = false;
-        }
-      };
-
-      const showPopover = (anchorElement?: HTMLElement, prefill?: { alt: string }): void => {
-        toggleAnchor = anchorElement ?? null;
-        const editing = prefill !== undefined;
-        // Insert mode shows only the URL field (+ browse); the edit menu shows
-        // only the alt field.
-        urlInput.value = '';
-        altInput.value = prefill?.alt ?? '';
-        prefilledAlt = altInput.value;
-        urlInput.hidden = editing;
-        // Without an uploadHandler or allowBase64 a chosen file could not be stored.
-        browseBtn.hidden = editing || !files.canStore();
-        altInput.hidden = !editing;
-        refreshLabels();
-        el.setAttribute('data-show', '');
-        isOpen = true;
-        storage['isOpen'] = true;
-        // The popover is appended to document.body. Refresh the theme
-        // cascade on every show so runtime toggles propagate.
-        copyThemeClass(editor.view, el);
-        // Dispatch to trigger toolbar expanded state refresh
-        editor.view.dispatch(editor.view.state.tr);
-
-        const reference: Element | { getBoundingClientRect: () => DOMRect } = anchorElement ?? {
-          getBoundingClientRect: () => {
-            const coords = editor.view.coordsAtPos(editor.view.state.selection.from);
-            return new DOMRect(coords.left, coords.top, 0, coords.bottom - coords.top);
-          },
-        };
-
-        cleanupFloating?.();
-        cleanupFloating = positionFloating(reference, el, {
-          placement: 'bottom',
-          offsetValue: 4,
-        });
-
-        // In edit mode the alt field is the point, so focus it directly.
-        (prefill ? altInput : urlInput).focus();
-      };
-
-      const hidePopover = (): void => {
-        if (!isOpen) return;
-        toggleAnchor = null;
-        cleanupFloating?.();
-        cleanupFloating = null;
-        el.removeAttribute('data-show');
-        isOpen = false;
-        editingPos = null;
-        storage['isOpen'] = false;
-        // Dispatch to trigger toolbar expanded state refresh
-        editor.view.dispatch(editor.view.state.tr);
-      };
-
-      const closePopover = (): void => {
-        hidePopover();
-        editor.view.focus();
-      };
-
-      // A chosen file goes where the URL field's setImage puts an image, and not into a code block.
-      const canInsertAtSelection = (): boolean => editor.view.state.selection.$from.parent.type.spec.code !== true;
-      const insertFromFile = (file: File): void => {
-        if (canInsertAtSelection()) files.insert(editor.view, [file], { at: 'command' });
-      };
-
-      const applyUrl = (): void => {
-        if (editingPos !== null) {
-          // Edit menu: only the alt text changes; the existing src is kept. A field applied as
-          // it was filled changes nothing, so a decorative image (alt "") stays decorative; a
-          // changed field stores the trimmed text, or null (no description) when it is empty.
-          const { state } = editor.view;
-          const node = state.doc.nodeAt(editingPos);
-          if (altInput.value !== prefilledAlt && node?.type === nodeType) {
-            const alt = altInput.value.trim() || null;
-            const tr = state.tr.setNodeMarkup(editingPos, undefined, { ...node.attrs, alt });
-            editor.view.dispatch(tr);
-          }
-        } else {
-          const src = urlInput.value.trim();
-          if (src && isValidImageSrc(src, options.allowBase64)) {
-            editor.commands.setImage({ src });
-          }
-        }
-        closePopover();
-      };
-
-      const openFileBrowser = (): void => {
-        hidePopover();
-        if (!canInsertAtSelection()) return;
-        const input = document.createElement('input');
-        input.type = 'file';
-        input.accept = options.allowedMimeTypes.join(',');
-        input.addEventListener('change', () => {
-          const file = input.files?.[0];
-          if (file) insertFromFile(file);
-          editor.view.focus();
-        });
-        input.click();
-      };
-
-      // Event: toolbar button or Ctrl+Shift+I
-      const onInsertImage = (data: { anchorElement?: HTMLElement }): void => {
-        if (isOpen) {
-          closePopover();
-        } else {
-          editingPos = null;
-          showPopover(data.anchorElement);
-        }
-      };
-
-      // Event: 'Edit alt text' bubble action. Open an alt-only menu pre-filled
-      // with the selected image's current alt text. Anchor to the image element
-      // (stable), not the bubble button, which is detached when the popover
-      // opens - floating-ui would then hide the popover via referenceHidden.
-      const onEditImage = (): void => {
-        if (isOpen) { closePopover(); return; }
-        const { selection } = editor.view.state;
-        if (!(selection instanceof NodeSelection) || selection.node.type !== nodeType) return;
-        editingPos = selection.from;
-        const dom = editor.view.nodeDOM(editingPos);
-        const anchor = dom instanceof HTMLElement ? dom : undefined;
-        const attrs = selection.node.attrs as { alt?: string | null };
-        showPopover(anchor, { alt: attrs.alt ?? '' });
-      };
-
-      // Popover event listeners. The focusable order depends on the mode:
-      // insert shows [url, apply, browse], the edit menu shows [alt, apply].
-      const focusables = (): HTMLElement[] =>
-        editingPos !== null ? [altInput, applyBtn] : [urlInput, applyBtn, browseBtn].filter(element => !element.hidden);
-      const moveFocus = (current: HTMLElement, dir: 1 | -1): void => {
-        const list = focusables();
-        const i = list.indexOf(current);
-        if (i === -1) { list[0]?.focus(); return; }
-        list[(i + dir + list.length) % list.length]?.focus();
-      };
-
-      const onInputKeydown = (e: KeyboardEvent): void => {
-        if (e.key === 'Enter') { e.preventDefault(); applyUrl(); }
-        else if (e.key === 'Escape') { e.preventDefault(); closePopover(); }
-        else if (e.key === 'Tab') { e.preventDefault(); moveFocus(e.target as HTMLElement, e.shiftKey ? -1 : 1); }
-      };
-
-      const onButtonKeydown = (e: KeyboardEvent): void => {
-        if (e.key === 'Escape') { e.preventDefault(); closePopover(); }
-        else if (e.key === 'Enter') { e.preventDefault(); (e.target as HTMLElement).click(); }
-        else if (e.key === 'Tab') { e.preventDefault(); moveFocus(e.target as HTMLElement, e.shiftKey ? -1 : 1); }
-      };
-
-      const onClickOutside = (e: MouseEvent): void => {
-        if (!isOpen || el.contains(e.target as globalThis.Node)) return;
-        if (toggleAnchor && (toggleAnchor === e.target || toggleAnchor.contains(e.target as globalThis.Node))) return;
-        hidePopover();
-      };
-
-      const onPreventBlur = (e: MouseEvent): void => { e.preventDefault(); };
-
-      // --- Drag overlay helpers ---
-      let dragCounter = 0;
-
-      const hasImageItems = (dt: DataTransfer | null): boolean => {
-        if (!dt?.items) return false;
-        for (const item of Array.from(dt.items)) {
-          if (item.kind === 'file' && item.type.startsWith('image/')) return true;
-        }
-        return false;
-      };
-
-      plugins.push(new Plugin({
-        key: new PluginKey('imageFileBrowser'),
-        props: {
-          handleDOMEvents: {
-            dragenter(view, event) {
-              if (!hasImageItems(event.dataTransfer)) return false;
-              dragCounter++;
-              view.dom.closest('.dm-editor')?.classList.add('dm-dragover');
-              return false;
-            },
-            dragleave(view) {
-              dragCounter--;
-              if (dragCounter <= 0) {
-                dragCounter = 0;
-                view.dom.closest('.dm-editor')?.classList.remove('dm-dragover');
-              }
-              return false;
-            },
-            drop(view) {
-              dragCounter = 0;
-              view.dom.closest('.dm-editor')?.classList.remove('dm-dragover');
-              return false;
-            },
-          },
-          handlePaste(view, event, slice) {
-            if (getClipboardPasteBehavior(view, event)?.assetsAlreadyHandled === true) return false;
-            // Core decides whether the files are the paste: the pasted content has no text of its
-            // own. It hands them to this node's insertFiles, with the one copied image's alt text.
-            if (pasteClipboardImageFiles(view, event, slice)) return true;
-            // Files alone that Image cannot store insert nothing, not a rendering of them.
-            if (!files.canStore() && clipboardImageFiles(event.clipboardData).length > 0 && holdsOnlyFiles(event.clipboardData)) {
-              event.preventDefault();
-              return true;
-            }
-            return false;
-          },
-          handleDrop(view, event, slice, moved) {
-            // A drag inside the editor moves its own content.
-            if (moved) return false;
-            // A drop's files win; Core hands them to this node's insertFiles at the drop position,
-            // with the alt text of the one image the drop held for one file.
-            if (dropClipboardImageFiles(view, event, slice)) {
-              event.preventDefault();
-              return true;
-            }
-            if (clipboardImageFiles(event.dataTransfer).length === 0) return false;
-            // Image files alone that nothing inserts: the browser must not open them instead.
-            if (holdsOnlyFiles(event.dataTransfer)) {
-              event.preventDefault();
-              return true;
-            }
-            return false;
-          },
-        },
-        view() {
-          refreshLabels();
-          const unsubscribeI18n = editor.i18n.subscribe(refreshLabels);
-          // Append popover to body (escape overflow:hidden on .dm-editor)
-          document.body.appendChild(el);
-
-          // Register popover event listeners
-          urlInput.addEventListener('keydown', onInputKeydown);
-          altInput.addEventListener('keydown', onInputKeydown);
-          applyBtn.addEventListener('mousedown', onPreventBlur);
-          applyBtn.addEventListener('click', applyUrl);
-          applyBtn.addEventListener('keydown', onButtonKeydown);
-          browseBtn.addEventListener('mousedown', onPreventBlur);
-          browseBtn.addEventListener('click', openFileBrowser);
-          browseBtn.addEventListener('keydown', onButtonKeydown);
-          document.addEventListener('mousedown', onClickOutside);
-
-          // 'insertImage'/'editImage' are dynamic events not in EditorEvents - cast once
-          interface DynEvents { on(e: string, fn: typeof onInsertImage): void; off(e: string, fn: typeof onInsertImage): void }
-          const dynEditor = editor as unknown as DynEvents;
-          dynEditor.on('insertImage', onInsertImage);
-          dynEditor.on('editImage', onEditImage);
-
-          return {
-            destroy() {
-              unsubscribeI18n();
-              hidePopover();
-              urlInput.removeEventListener('keydown', onInputKeydown);
-              altInput.removeEventListener('keydown', onInputKeydown);
-              applyBtn.removeEventListener('mousedown', onPreventBlur);
-              applyBtn.removeEventListener('click', applyUrl);
-              applyBtn.removeEventListener('keydown', onButtonKeydown);
-              browseBtn.removeEventListener('mousedown', onPreventBlur);
-              browseBtn.removeEventListener('click', openFileBrowser);
-              browseBtn.removeEventListener('keydown', onButtonKeydown);
-              document.removeEventListener('mousedown', onClickOutside);
-              dynEditor.off('insertImage', onInsertImage);
-              dynEditor.off('editImage', onEditImage);
-              el.remove();
-            },
-          };
-        },
-      }));
+      plugins.push(createImagePopover(editor, nodeType, files, options, storage,
+        src => isValidImageSrc(src, live().allowBase64)));
     }
 
     // Placeholders of pasted, dropped and chosen files.

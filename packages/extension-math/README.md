@@ -80,6 +80,11 @@ without source opens an empty block equation, replacing an empty line when possi
 Click an equation, or press `Enter` while it is selected, to edit it. In the popover,
 `Enter` applies, `Shift-Enter` inserts a newline, and `Escape` cancels. Clicking or
 tabbing away applies changes. Applying an empty source deletes the equation.
+During IME composition, the input method handles `Enter` and `Escape` so the
+draft stays open.
+
+Reconfiguring plugins while editing keeps the draft open. Switching to read-only
+mode or replacing the document discards the draft without changing the equation.
 
 ## Rendering and stored content
 

@@ -5,7 +5,6 @@
  */
 import { Extension } from '@domternal/core';
 import type { Editor } from '@domternal/core';
-import { TextSelection } from '@domternal/pm/state';
 import { findTopLevelBlock } from './helpers/findTopLevelBlock.js';
 import { moveBlock } from './helpers/moveBlock.js';
 
@@ -54,18 +53,7 @@ function moveCurrentBlock(editor: Editor | null, direction: 'up' | 'down'): bool
   }
 
   const tr = state.tr;
-  moveBlock(tr, topLevel.pos, targetPos);
-
-  // Restore selection inside the moved block. `moveBlock` deletes then inserts,
-  // so the new start is `targetPos` moving up, `targetPos - source.nodeSize` down.
-  const newBlockPos = direction === 'up'
-    ? targetPos
-    : targetPos - topLevel.node.nodeSize;
-  const selectionPos = Math.min(
-    newBlockPos + selectionOffsetInBlock,
-    Math.max(0, tr.doc.content.size - 1),
-  );
-  tr.setSelection(TextSelection.near(tr.doc.resolve(selectionPos)));
+  moveBlock(tr, topLevel.pos, targetPos, selectionOffsetInBlock);
 
   view.dispatch(tr.scrollIntoView());
   return true;

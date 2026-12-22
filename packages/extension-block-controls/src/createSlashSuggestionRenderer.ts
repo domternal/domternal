@@ -8,6 +8,7 @@
  * icon + label + shortcut layout. The `dm-slash-command-menu` root scopes SCSS.
  */
 import {
+  FloatingMenuController,
   defaultIcons,
   coreMessages,
   groupFloatingMenuItems,
@@ -27,6 +28,7 @@ let idCounter = 0;
 const MIN_MENU_HEIGHT = 160;
 
 export function createSlashSuggestionRenderer(icons?: IconSet): SlashCommandRenderer {
+  let popup: ReturnType<typeof FloatingMenuController.connectPopup> | undefined;
   let root: HTMLDivElement | null = null;
   let cleanupFloating: (() => void) | null = null;
   // Flat list of rendered menuitem buttons, parallel to filtered item list.
@@ -252,6 +254,7 @@ export function createSlashSuggestionRenderer(icons?: IconSet): SlashCommandRend
       }
     }
     const selected = itemButtons[index];
+    popup?.select(selected, index);
     // Scroll within the popup only, never via `scrollIntoView`: that walks
     // ancestors and would yank the page during `renderPopup`, which runs before
     // `positionFloatingOnce` while the popup is still at its natural flow
@@ -305,6 +308,11 @@ export function createSlashSuggestionRenderer(icons?: IconSet): SlashCommandRend
       root = document.createElement('div');
       root.className = 'dm-slash-command-menu';
       root.setAttribute('role', 'menu');
+      root.id = rendererId;
+      // Earlier core peers render the menu without the editor binding.
+      if (typeof FloatingMenuController.connectPopup === 'function') {
+        popup = FloatingMenuController.connectPopup(props.element, root);
+      }
       root.setAttribute('data-dm-editor-ui', '');
 
       const editorEl = props.element.closest('.dm-editor');
@@ -326,6 +334,8 @@ export function createSlashSuggestionRenderer(icons?: IconSet): SlashCommandRend
       destroyed = true;
       cleanupFloating?.();
       cleanupFloating = null;
+      popup?.destroy();
+      popup = undefined;
       root?.remove();
       root = null;
       itemButtons = [];

@@ -8,6 +8,7 @@
  *
  * Note: SSR environment requires 'linkedom' package (optional peer dependency).
  */
+import { plainTextLeaf } from './plainText.js';
 import {
   Node as PMNode,
   DOMSerializer,
@@ -218,5 +219,5 @@ export function generateText(
   const schema = createSchema(extensions);
   const doc = PMNode.fromJSON(schema, normalizeContent(content, schema, options));
 
-  return doc.textBetween(0, doc.content.size, blockSeparator);
+  return doc.textBetween(0, doc.content.size, blockSeparator, plainTextLeaf);
 }

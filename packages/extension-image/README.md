@@ -54,6 +54,19 @@ Call `editor.destroy()` when removing the editor. The extension contributes imag
 controls to Domternal's toolbar and bubble menu when those UI components are
 mounted; a bare Core editor does not create those components.
 
+The image dialog tracks the original insertion point through edits. Replacing
+the document or making the editor read-only dismisses the dialog and invalidates
+any pending file choice. Pressing Enter during text composition leaves the URL
+and alt text fields open.
+
+## Resize a selected image
+
+Drag a corner with a mouse, pen or touch. Cancelling the gesture restores the
+previous width. For keyboard control, focus the bottom-right handle and use
+the arrow keys in 10 px steps, or hold Shift for 1 px steps. Home sets the
+minimum width, End expands to the available width and Escape returns focus
+to the editor. Resizing keeps the image selected.
+
 ## Upload files to your application
 
 Without an upload handler, accepted files are embedded in the document as data

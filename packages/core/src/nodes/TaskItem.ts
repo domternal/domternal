@@ -18,7 +18,7 @@
 import { Node } from '../Node.js';
 import { listItemContent } from '../utils/listItemContent.js';
 import { splitListItem, liftListItem, sinkListItem } from '@domternal/pm/schema-list';
-import { Selection } from '@domternal/pm/state';
+import { Plugin, Selection } from '@domternal/pm/state';
 import { splitBlock } from '@domternal/pm/commands';
 import { canSplit } from '@domternal/pm/transform';
 import type { CommandSpec } from '../types/Commands.js';
@@ -118,6 +118,25 @@ export const TaskItem = Node.create<TaskItemOptions>({
       ],
       ['div', 0],
     ];
+  },
+
+  addProseMirrorPlugins() {
+    // Changing editability alone does not call NodeView.update.
+    return [new Plugin({
+      view(view) {
+        let editable = view.editable;
+        return {
+          update(current) {
+            if (current.editable === editable) return;
+            editable = current.editable;
+            const selector = 'li[data-type="taskItem"] > label > input[type="checkbox"]';
+            current.dom.querySelectorAll<HTMLInputElement>(selector).forEach(input => {
+              if (input.closest('.ProseMirror') === current.dom) input.disabled = !editable;
+            });
+          },
+        };
+      },
+    })];
   },
 
   addNodeView() {

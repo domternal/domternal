@@ -18,12 +18,11 @@ Install the editor in an existing Angular application.
 pnpm add @domternal/angular @domternal/core @domternal/theme
 ```
 
-The current build is compiled with Angular 21.2.20. We recommend matching
-`@angular/core`, `@angular/forms`, and `@angular/platform-browser` packages at that
-version or later. Applications should use the same or a newer compiler, as described
-in [Angular library compatibility](https://angular.dev/tools/libraries/creating-libraries#ensuring-library-version-compatibility).
-The manifest declares a broader `>=17.1.0` peer range. Compatibility with older
-Angular releases is not guaranteed.
+Use matching versions of `@angular/core`, `@angular/forms`, and
+`@angular/platform-browser`. The minimum peer version is 17.3.0 because the
+editor uses [Angular's output() API](https://angular.dev/reference/migrations/outputs).
+We recommend Angular 21.2.20 or later for this build. Angular officially supports
+applications built with the [same or a newer compiler than the library](https://angular.dev/tools/libraries/creating-libraries#ensuring-library-version-compatibility).
 
 The wrapper requires `@domternal/core >=1.8.0 <2.0.0`. Use version 1.8.3 for all installed
 Domternal Free packages. Use Node.js 22 or later for tooling and check your Angular
@@ -77,13 +76,19 @@ contribute. Subscribe to the form control's `valueChanges` to save content.
 ## Forms and configuration
 
 - Form values are HTML by default. Use `outputFormat="json"` with a JSON content
-  value for structured documents. Writing back the same JSON with reordered
+  value for structured documents. Changing the format keeps the document and
+  selection. The next edit sends the new format to the form control.
+  Writing back the same JSON with reordered
   object keys preserves the selection. Calling `disable()` or `enable()` on the form
   control updates editability, and a control created disabled starts the editor
   read-only. The `editable` input and the control decide in the order they change.
 - Without a form, pass HTML or JSON through `[content]`, handle `(contentUpdated)`,
   and read `event.editor.getHTML()` or `getJSON()`. The component also exposes
   `htmlContent`, `jsonContent`, `isEmpty`, `isFocused`, and `isEditable` signals.
+- A rejected form value or content input emits `contentError`. The previous
+  draft remains visible and read-only until a valid replacement arrives.
+  When the extensions and content change together, the new schema reads the
+  new document. An incompatible extension change alone keeps the editor and draft.
 - The wrapper includes `Document`, `Paragraph`, `Text`, `BaseKeymap`, and `History`.
   For another undo manager, set `[history]="false"` and omit History from your
   extensions, including [StarterKit's history](https://domternal.dev/v1/extensions/history/#disabling-the-built-in-history).

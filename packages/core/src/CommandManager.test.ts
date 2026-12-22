@@ -10,7 +10,7 @@ import { Schema } from '@domternal/pm/model';
 import { EditorState, TextSelection } from '@domternal/pm/state';
 import { EditorView } from '@domternal/pm/view';
 import { CommandManager } from './CommandManager.js';
-import type { CommandMap } from './types/Commands.js';
+import type { CommandMap, CommandProps } from './types/Commands.js';
 
 // Mock getClientRects for JSDOM (ProseMirror uses it for scrolling)
 Range.prototype.getClientRects = vi.fn(() => ({
@@ -473,6 +473,50 @@ describe('CommandManager', () => {
       can.clearContent();
 
       expect(mockEditor.view.state.doc.textContent).toBe(initialContent);
+    });
+
+    it('previews selection changes without dispatching, focusing or changing history', () => {
+      const before = mockEditor.view.state;
+      const focus = vi.spyOn(mockEditor.view, 'focus');
+      const dispatch = vi.spyOn(mockEditor.view, 'dispatch');
+      const can = manager.can();
+      expect(can.chain().selectAll().deleteSelection().run()).toBe(true);
+      expect(can.chain().focus('all').deleteSelection().run()).toBe(true);
+      expect(can.chain().selectAll().focus('start').deleteSelection().run()).toBe(false);
+      expect(can.chain().selectAll().setContent('<p>New</p>').deleteSelection().run()).toBe(false);
+      expect(can.deleteSelection()).toBe(false);
+      expect(mockEditor.view.state).toBe(before);
+      expect(dispatch).not.toHaveBeenCalled();
+      expect(focus).not.toHaveBeenCalled();
+      expect(manager.chain().selectAll().deleteSelection().run()).toBe(true);
+      expect(mockEditor.view.state.doc.textContent).toBe('');
+    });
+
+    it('isolates nested checks and exposes the pending document to subsequent commands', () => {
+      const old = mockEditor.view.state.doc.textContent;
+      const chain = manager.chain() as any;
+      chain.insertText('New ').command(({ state, tr, can }: CommandProps) => {
+        expect(state.doc).toBe(tr.doc);
+        expect(state.selection).toBe(tr.selection);
+        expect(can().chain().selectAll().deleteSelection().run()).toBe(true);
+        expect(tr.doc.textContent).toBe('New ' + old);
+        expect(tr.selection.empty).toBe(true);
+        return true;
+      });
+      expect(chain.run()).toBe(true);
+      expect(mockEditor.view.state.doc.textContent).toBe('New ' + old);
+    });
+
+    it('keeps commands invoked by an extension in dry-run mode', () => {
+      const before = mockEditor.view.state;
+      const inspect = vi.fn();
+      manager.rawCommands['preview'] = () => ({ dispatch, chain, state, commands }) => {
+        inspect(dispatch, state.doc.textContent);
+        return chain().selectAll().deleteSelection().run() && commands.insertText('discarded');
+      };
+      expect((manager.can().chain() as any).insertText('New ').preview().run()).toBe(true);
+      expect(inspect).toHaveBeenCalledWith(undefined, 'New ' + before.doc.textContent);
+      expect(mockEditor.view.state).toBe(before);
     });
 
     it('supports chained can() checks', () => {

@@ -17,7 +17,7 @@ import { Markdown } from './Markdown.js';
 const editors: Editor[] = [];
 afterEach(() => { for (const editor of editors.splice(0)) editor.destroy(); });
 
-function pasteIntoSummary(text: string, extra: AnyExtension[] = [], selection: readonly [number, number] = [7, 7]): string {
+function inSummary(extra: AnyExtension[] = [], selection: readonly [number, number] = [7, 7]): Editor {
   const editor = new Editor({
     element: document.body.appendChild(document.createElement('div')),
     content: '<details><summary>Title</summary><div data-details-content><p>body</p></div></details>',
@@ -25,11 +25,40 @@ function pasteIntoSummary(text: string, extra: AnyExtension[] = [], selection: r
   });
   editors.push(editor);
   editor.view.dispatch(editor.state.tr.setSelection(TextSelection.create(editor.state.doc, selection[0], selection[1])));
+  return editor;
+}
+
+function pasteIntoSummary(text: string, extra: AnyExtension[] = [], selection: readonly [number, number] = [7, 7]): string {
+  const editor = inSummary(extra, selection);
   pasteClipboard(editor.view, { text });
   return editor.state.doc.toString();
 }
 
 const summary = (text: string): string => `doc(details(detailsSummary(${text}), detailsContent(paragraph("body"))))`;
+
+describe('insertMarkdown in a details summary', () => {
+  it.each(['# Head', '- Item', 'First\n\nSecond', '> Quote'])('refuses %s without splitting a summary', text => {
+    const ed = inSummary([], [4, 6]);
+    const before = ed.state;
+    expect(ed.can().insertMarkdown(text)).toBe(false);
+    expect(ed.commands.insertMarkdown(text)).toBe(false);
+    expect(ed.state).toBe(before);
+  });
+
+  it('refuses to fit inline content across the summary and body', () => {
+    const ed = inSummary([], [4, 12]);
+    const before = ed.state;
+    expect(ed.commands.insertMarkdown('**Update**')).toBe(false);
+    expect(ed.state).toBe(before);
+  });
+
+  it('still inserts formatted inline content within a summary', () => {
+    const ed = inSummary([], [4, 4]);
+    expect(ed.can().insertMarkdown('**X**')).toBe(true);
+    expect(ed.commands.insertMarkdown('**X**')).toBe(true);
+    expect(ed.state.doc.toString()).toBe(summary('"Ti", bold("X"), "tle"'));
+  });
+});
 
 describe('Markdown pasted into a details summary', () => {
   it('joins the text of one heading to the summary, as the text of one paragraph', () => {

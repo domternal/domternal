@@ -110,6 +110,8 @@ export type ChainedCommands = {
     ? (...args: Args) => ChainedCommands
     : never;
 } & {
+  /** Apply a custom command to the shared transaction. */
+  command: (fn: Command) => ChainedCommands;
   /** Execute the command chain */
   run: () => boolean;
   /** Get information about the first command failure (if any) */

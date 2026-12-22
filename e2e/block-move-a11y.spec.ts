@@ -210,6 +210,18 @@ for (const target of demoTargets) {
   const paragraphs = (page: Page): ReturnType<Page['locator']> =>
     page.locator(`${target.editorSelector} > p`);
 
+  test(`${target.name} keeps typing in a paragraph moved down between two lists`, async ({ page }) => {
+    await goNotion(page, target);
+    await setContent(page, '<ul><li>alpha</li></ul><p>x</p><ul><li>beta</li></ul><p>tail</p>');
+    await paragraphs(page).first().click();
+    await page.keyboard.press('End');
+    await page.keyboard.press('ControlOrMeta+Shift+ArrowDown');
+    await expect(page.locator(`${target.editorSelector} > ul > li`)).toHaveCount(2);
+    await expect(page.locator(`${target.editorSelector} > ul + p`)).toHaveText('x');
+    await page.keyboard.insertText('!');
+    await expect(paragraphs(page)).toHaveText(['x!', 'tail']);
+  });
+
   test.describe(`${target.name} - aria-live announce region`, () => {
     test.beforeEach(async ({ page }) => {
       await goNotion(page, target);

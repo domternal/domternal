@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { Extension, type Editor } from '@domternal/core';
+import { CharacterCount, Extension, type Editor } from '@domternal/core';
 import { Plugin, TextSelection } from '@domternal/pm/state';
 import { DomternalEditor } from './DomternalEditor.js';
 
@@ -36,6 +36,49 @@ afterEach(() => {
 });
 
 describe('DomternalEditor transaction callbacks', () => {
+  it('releases the mounted view if the constructor callback throws', () => {
+    expect(() => new DomternalEditor(host, {
+      onCreate: () => { throw new Error('Creation failed'); },
+    })).toThrow('Creation failed');
+    expect(host.children).toHaveLength(0);
+    wrapper = new DomternalEditor(host);
+    expect(host.children).toHaveLength(1);
+  });
+
+  it('runs cleanup exactly once even if the destroy callback throws', () => {
+    let destroyed = 0;
+    wrapper = new DomternalEditor(host, {
+      onDestroy: () => { throw new Error('Cleanup failed'); },
+    });
+    wrapper.addEventListener('destroy', () => { destroyed++; });
+    expect(() => { wrapper?.destroy(); }).toThrow('Cleanup failed');
+    wrapper.destroy();
+    expect(destroyed).toBe(1);
+    expect(wrapper.editor.view.isDestroyed).toBe(true);
+    expect(host.children).toHaveLength(0);
+  });
+
+  it('reports a rejected replacement and returns whether the document changed', () => {
+    const errors: unknown[] = [];
+    const events: unknown[] = [];
+    wrapper = new DomternalEditor(host, {
+      extensions: [CharacterCount.configure({ limit: 5 })],
+      content: '<p>Draft</p>',
+      onContentError: ({ content }) => { errors.push(content); },
+    });
+    wrapper.addEventListener('contenterror', event => { events.push((event as CustomEvent<{ content: unknown }>).detail.content); });
+    const before = wrapper.editor.state;
+    expect(wrapper.setContent('<p>Too long</p>')).toBe(false);
+    expect(wrapper.setContent({ type: 'text', text: 'Invalid' })).toBe(false);
+    expect(wrapper.editor.state).toBe(before);
+    expect(wrapper.setContent('<p>Next</p>')).toBe(true);
+    expect(wrapper.htmlContent).toBe('<p>Next</p>');
+    wrapper.destroy();
+    expect(wrapper.setContent('<p>Gone</p>')).toBe(false);
+    expect(errors).toEqual(['<p>Too long</p>', { type: 'text', text: 'Invalid' }]);
+    expect(events).toEqual(errors);
+  });
+
   it('reports a selection move that a plugin answers with a change as selectionchange, then update, to the callback and the event', () => {
     const calls: string[] = [];
     wrapper = new DomternalEditor(host, {

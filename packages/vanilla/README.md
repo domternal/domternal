@@ -85,6 +85,11 @@ Use the `onUpdate` option or `dm.addEventListener('update', handler)` to subscri
 to document changes. The [Vanilla guide](https://domternal.dev/v1/guides/vanilla/)
 documents getters, methods, options, and each component's events.
 
+`dm.setContent(value)` returns whether the editor accepted the replacement.
+If the schema or a plugin rejects it, the draft stays intact and both
+`onContentError` and `contenterror` report the rejected input. Switch your
+save destination only after a successful load.
+
 `dm.setContent(value)` skips the `update` event by default. Pass `true`
 to notify update listeners. The underlying `dm.editor.setContent(value)`
 emits updates by default.

@@ -1,7 +1,7 @@
 import { defineComponent, h, ref, watch } from 'vue';
 import type { Component, PropType } from 'vue';
 import type { AnyExtension, Content, FocusPosition, EditorPreset, I18nOptions } from '@domternal/core';
-import { useEditor, type UseEditorOptions } from './useEditor.js';
+import { useEditorBinding, type UseEditorOptions } from './useEditor.js';
 import { provideEditor, useCurrentEditor } from './EditorContext.js';
 import { DomternalToolbar } from './toolbar/DomternalToolbar.js';
 import { DomternalBubbleMenu } from './bubble-menu/DomternalBubbleMenu.js';
@@ -37,6 +37,7 @@ export const Domternal = defineComponent({
   name: 'Domternal',
   props: {
     extensions: { type: Array as PropType<AnyExtension[]>, default: undefined },
+    documentKey: { type: [String, Number], default: undefined },
     content: { type: [String, Object] as PropType<Content>, default: '' },
     editable: { type: Boolean, default: true },
     i18n: { type: Object as PropType<I18nOptions>, default: undefined },
@@ -54,34 +55,9 @@ export const Domternal = defineComponent({
     onContentDiagnostic: { type: Function as PropType<UseEditorOptions['onContentDiagnostic']>, default: undefined },
   },
   setup(props, { slots }) {
-    const { editor } = useEditor({
-      ...(props.extensions && { extensions: props.extensions }),
-      content: props.content,
-      editable: props.editable,
-      get i18n() { return props.i18n; },
-      ...(props.preset && { preset: props.preset }),
-      autofocus: props.autofocus,
-      outputFormat: props.outputFormat,
-      immediatelyRender: props.immediatelyRender,
-      ...(props.onCreate && { onCreate: props.onCreate }),
-      ...(props.onUpdate && { onUpdate: props.onUpdate }),
-      ...(props.onSelectionChange && { onSelectionChange: props.onSelectionChange }),
-      ...(props.onFocus && { onFocus: props.onFocus }),
-      ...(props.onBlur && { onBlur: props.onBlur }),
-      ...(props.onDestroy && { onDestroy: props.onDestroy }),
-      ...(props.onContentError && { onContentError: props.onContentError }),
-      ...(props.onContentDiagnostic && { onContentDiagnostic: props.onContentDiagnostic }),
-    });
+    const { editor } = useEditorBinding(props);
 
     provideEditor(editor);
-
-    watch(
-      () => props.editable,
-      (newEditable) => {
-        const ed = editor.value;
-        if (ed && !ed.isDestroyed) ed.setEditable(newEditable);
-      },
-    );
 
     return () => slots['default']?.();
   },

@@ -24,7 +24,6 @@ export class App {
   // so the existing component stays unchanged.
   useLayout = computed(() => this.mode() === 'custom');
   isNotion = computed(() => this.mode() === 'notion' || this.mode() === 'notion-scrollable');
-  isScrollable = computed(() => this.mode() === 'notion-scrollable');
 
   setLanguage(value: string): void {
     if (value === 'en' || value === 'de') this.language.set(value);

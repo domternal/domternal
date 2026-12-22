@@ -1,9 +1,10 @@
 import { describe, it, expect, afterEach, beforeAll } from 'vitest';
+import { Plugin } from '@domternal/pm/state';
 import { Table } from './Table.js';
 import { TableRow } from './TableRow.js';
 import { TableCell } from './TableCell.js';
 import { TableHeader } from './TableHeader.js';
-import { Document, Text, Paragraph, Editor, type AnyExtension } from '@domternal/core';
+import { Document, Text, Paragraph, Editor, History, type AnyExtension } from '@domternal/core';
 import { columnResizingPluginKey, TableMap } from '@domternal/pm/tables';
 
 
@@ -63,6 +64,10 @@ function getFirstRowColwidths(editor: InstanceType<typeof Editor>): (number[] | 
     colwidths.push(firstRow.child(i).attrs['colwidth'] as number[] | null);
   }
   return colwidths;
+}
+
+function previewWidths(editor: Editor): number[] {
+  return Array.from(editor.view.dom.querySelectorAll('col'), col => Number.parseFloat(col.style.width));
 }
 
 /** Get all colwidth attrs from cells in the second row. */
@@ -225,6 +230,69 @@ describe('dm-mouse-drag class', () => {
   });
 });
 
+describe.each([
+  ['neighbor', 0], ['neighbor', 1], ['independent', 0], ['redistribute', 0],
+] as const)('resize lifecycle in %s mode on column %i', (resizeBehavior, col) => {
+  let editor: Editor;
+
+  function drag(): void {
+    editor = new Editor({
+      extensions: [Document, Text, Paragraph, History, Table.configure({ resizeBehavior, constrainToContainer: false }),
+        TableRow, TableCell, TableHeader],
+      content: tableHTML([200, 200]),
+    });
+    const table = editor.state.doc.firstChild!;
+    editor.setContent('<p>After</p>', false);
+    editor.view.dispatch(editor.state.tr.insert(0, table));
+    setActiveHandle(editor, 1 + TableMap.get(table).map[col]!);
+    editor.view.dom.dispatchEvent(new MouseEvent('mousedown', { button: 0, bubbles: true, clientX: 100 }));
+    expect(getResizeState(editor)?.dragging).toBeTruthy();
+    window.dispatchEvent(new MouseEvent('mousemove', { buttons: 1, clientX: 120 }));
+  }
+
+  afterEach(() => { editor.destroy(); });
+
+  it('ends a drag when Undo removes the table', () => {
+    drag();
+    expect(editor.commands.undo()).toBe(true);
+    window.dispatchEvent(new MouseEvent('mouseup', { clientX: 150 }));
+    expect(getResizeState(editor)?.dragging).toBeFalsy();
+    expect(editor.getHTML()).toBe('<p>After</p>');
+  });
+
+  it.each(['lock', 'blur'])('restores the preview on %s', reason => {
+    drag();
+    if (reason === 'lock') {
+      editor.setEditable(false);
+      editor.setEditable(true);
+    } else window.dispatchEvent(new Event('blur'));
+    expect(getResizeState(editor)?.dragging).toBeFalsy();
+    window.dispatchEvent(new MouseEvent('mouseup', { clientX: 150 }));
+    expect(getResizeState(editor)?.dragging).toBeFalsy();
+    expect(getFirstRowColwidths(editor)).toEqual([[200], [200]]);
+    expect(Array.from(editor.view.dom.querySelectorAll('col'), item => item.style.width)).toEqual(['200px', '200px']);
+  });
+
+  it('restores the preview and releases the drag when a filter rejects the width change', () => {
+    drag();
+    const before = editor.state.doc;
+    editor.registerPlugin(new Plugin({ filterTransaction: tr => !tr.docChanged }));
+    window.dispatchEvent(new MouseEvent('mouseup', { clientX: 150 }));
+    expect(editor.state.doc).toBe(before);
+    expect(getResizeState(editor)?.activeHandle).toBe(-1);
+    expect(getResizeState(editor)?.dragging).toBeFalsy();
+    expect(Array.from(editor.view.dom.querySelectorAll('col'), item => item.style.width)).toEqual(['200px', '200px']);
+  });
+
+  it('commits a drag and removes the handle outside the editor', () => {
+    drag();
+    window.dispatchEvent(new MouseEvent('mouseup', { clientX: 150 }));
+    expect(getResizeState(editor)?.activeHandle).toBe(-1);
+    expect(getFirstRowColwidths(editor)[col]).toEqual([250]);
+    expect(getFirstRowColwidths(editor)[1 - col]).toEqual([resizeBehavior === 'neighbor' && col === 0 ? 150 : 200]);
+  });
+});
+
 // ─── Redistribute mode ───────────────────────────────────────────────────────
 
 describe('redistribute mode', () => {
@@ -252,7 +320,19 @@ describe('redistribute mode', () => {
     expect(getFirstRowColwidths(editor)).toEqual([null, null, null]);
   });
 
-  it('passes through to columnResizing plugin (returns false)', () => {
+  it('measures a flexible column and leaves the other flexible columns unset', () => {
+    editor = new Editor({ extensions: extensionsWithBehavior('redistribute'), content: tableHTML() });
+    const column = editor.view.dom.querySelector('col')!;
+    Object.defineProperty(column, 'getBoundingClientRect', { value: () => ({ width: 175 }) });
+    setActiveHandle(editor, firstCellPos(editor));
+    editor.view.dom.dispatchEvent(new MouseEvent('mousedown', { button: 0, bubbles: true, clientX: 100 }));
+    window.dispatchEvent(new MouseEvent('mousemove', { buttons: 1, clientX: 120 }));
+    expect(column.style.width).toBe('195px');
+    window.dispatchEvent(new MouseEvent('mouseup', { clientX: 120 }));
+    expect(getFirstRowColwidths(editor)).toEqual([[195], null, null]);
+  });
+
+  it('owns the active drag and prevents native text selection', () => {
     editor = new Editor({
       extensions: extensionsWithBehavior('redistribute'),
       content: tableHTML([200, 200, 200]),
@@ -260,18 +340,14 @@ describe('redistribute mode', () => {
     const cellPos = firstCellPos(editor);
     setActiveHandle(editor, cellPos);
 
-    // Mousedown should not set dragging on our behalf (columnResizing handles it)
-    const event = new MouseEvent('mousedown', { button: 0, bubbles: true, clientX: 100 });
+    const event = new MouseEvent('mousedown', { button: 0, bubbles: true, cancelable: true, clientX: 100 });
     editor.view.dom.dispatchEvent(event);
-
-    // columnResizing's handleMouseDown may or may not set dragging depending on JSDOM,
-    // but our plugin should NOT have intercepted
-    // The key thing: we did NOT prevent default or return true
-    expect(event.defaultPrevented).toBe(false);
+    expect(event.defaultPrevented).toBe(true);
+    expect(getResizeState(editor)?.dragging).toBeTruthy();
   });
 });
 
-// ─── Independent mode (freezeColumnWidths) ───────────────────────────────────
+// ─── Independent mode ───────────────────────────────────
 
 describe('independent mode', () => {
   let editor: InstanceType<typeof Editor> | undefined;
@@ -280,7 +356,7 @@ describe('independent mode', () => {
     editor?.destroy();
   });
 
-  it('freezes column widths on resize mousedown', () => {
+  it('freezes only the preview on resize mousedown', () => {
     editor = new Editor({
       extensions: extensionsWithBehavior('independent'),
       content: tableHTML(),
@@ -294,11 +370,8 @@ describe('independent mode', () => {
     const event = new MouseEvent('mousedown', { button: 0, bubbles: true, clientX: 100 });
     editor.view.dom.dispatchEvent(event);
 
-    // After freeze, all cells should have colwidth arrays
-    // In JSDOM, offsetWidth = 0, so measured width = max(cellMinWidth, 0) = 25
-    const firstRow = getFirstRowColwidths(editor);
-    expect(firstRow.every((cw) => cw !== null)).toBe(true);
-    expect(firstRow.every((cw) => Array.isArray(cw) && cw.length === 1)).toBe(true);
+    expect(previewWidths(editor)).toEqual([25, 25, 25]);
+    expect(getFirstRowColwidths(editor)).toEqual([null, null, null]);
   });
 
   it('freezes with cellMinWidth as floor (JSDOM has no layout)', () => {
@@ -313,10 +386,7 @@ describe('independent mode', () => {
     editor.view.dom.dispatchEvent(event);
 
     // In JSDOM, cells measure as 0px → clamped to cellMinWidth (25)
-    const firstRow = getFirstRowColwidths(editor);
-    firstRow.forEach((cw) => {
-      expect(cw![0]).toBe(25);
-    });
+    expect(previewWidths(editor)).toEqual([25, 25, 25]);
   });
 
   it('preserves existing colwidths during freeze', () => {
@@ -333,16 +403,13 @@ describe('independent mode', () => {
     const event = new MouseEvent('mousedown', { button: 0, bubbles: true, clientX: 100 });
     editor.view.dom.dispatchEvent(event);
 
-    const firstRow = getFirstRowColwidths(editor);
-    // Existing widths preserved, null column gets measured (25 in JSDOM)
-    expect(firstRow[0]).toEqual([200]);
-    expect(firstRow[1]![0]).toBe(25); // was null, now measured
-    expect(firstRow[2]).toEqual([300]);
+    expect(previewWidths(editor)).toEqual([200, 25, 300]);
+    expect(getFirstRowColwidths(editor)).toEqual([[200], null, [300]]);
   });
 
-  it('freezes all rows, not just the first', () => {
+  it('commits all rows in a single undoable edit on mouseup', () => {
     editor = new Editor({
-      extensions: extensionsWithBehavior('independent'),
+      extensions: [...extensionsWithBehavior('independent'), History],
       content: tableHTML(),
     });
     const cellPos = firstCellPos(editor);
@@ -351,11 +418,13 @@ describe('independent mode', () => {
     const event = new MouseEvent('mousedown', { button: 0, bubbles: true, clientX: 100 });
     editor.view.dom.dispatchEvent(event);
 
-    // Both rows should have colwidths
-    const firstRow = getFirstRowColwidths(editor);
-    const secondRow = getSecondRowColwidths(editor);
-    expect(firstRow.every((cw) => cw !== null)).toBe(true);
-    expect(secondRow.every((cw) => cw !== null)).toBe(true);
+    window.dispatchEvent(new MouseEvent('mouseup', { clientX: 125 }));
+    expect(getFirstRowColwidths(editor)).toEqual([[50], [25], [25]]);
+    expect(getSecondRowColwidths(editor)).toEqual([[50], [25], [25]]);
+    expect(editor.commands.undo()).toBe(true);
+    expect(getFirstRowColwidths(editor)).toEqual([null, null, null]);
+    expect(getSecondRowColwidths(editor)).toEqual([null, null, null]);
+    expect(editor.commands.undo()).toBe(false);
   });
 
   it('skips freeze if all columns already have widths', () => {
@@ -378,7 +447,7 @@ describe('independent mode', () => {
     expect(after).toEqual([[200], [200], [200]]);
   });
 
-  it('does not intercept mousedown (returns false)', () => {
+  it('owns the active drag and prevents native text selection', () => {
     editor = new Editor({
       extensions: extensionsWithBehavior('independent'),
       content: tableHTML([200, 200, 200]),
@@ -386,11 +455,10 @@ describe('independent mode', () => {
     const cellPos = firstCellPos(editor);
     setActiveHandle(editor, cellPos);
 
-    const event = new MouseEvent('mousedown', { button: 0, bubbles: true, clientX: 100 });
+    const event = new MouseEvent('mousedown', { button: 0, bubbles: true, cancelable: true, clientX: 100 });
     editor.view.dom.dispatchEvent(event);
-
-    // Independent mode does NOT prevent default (lets columnResizing handle drag)
-    expect(event.defaultPrevented).toBe(false);
+    expect(event.defaultPrevented).toBe(true);
+    expect(getResizeState(editor)?.dragging).toBeTruthy();
   });
 });
 
@@ -416,9 +484,62 @@ describe('neighbor mode', () => {
     const event = new MouseEvent('mousedown', { button: 0, bubbles: true, clientX: 100 });
     editor.view.dom.dispatchEvent(event);
 
-    // Freeze should have run (all columns get colwidth)
-    const firstRow = getFirstRowColwidths(editor);
-    expect(firstRow.every((cw) => cw !== null)).toBe(true);
+    expect(previewWidths(editor)).toEqual([25, 25, 25]);
+    window.dispatchEvent(new Event('blur'));
+    expect(getFirstRowColwidths(editor)).toEqual([null, null, null]);
+  });
+
+  it.each([0, 2])('cancels a drag on column %i if undo removes its table', column => {
+    editor = new Editor({ extensions: [...baseExtensions, History], content: tableHTML([200, 200, 200]) });
+    const table = editor.state.doc.firstChild!;
+    editor.setContent('<p>Keep this</p>', false);
+    editor.view.dispatch(editor.state.tr.insert(0, table));
+    setActiveHandle(editor, 1 + TableMap.get(table).map[column]!);
+    editor.view.dom.dispatchEvent(new MouseEvent('mousedown', { button: 0, bubbles: true, clientX: 100 }));
+    expect(getResizeState(editor)?.dragging).toBeTruthy();
+    expect(editor.commands.undo()).toBe(true);
+    window.dispatchEvent(new MouseEvent('mouseup', { clientX: 80 }));
+
+    expect(getResizeState(editor)?.dragging).toBeFalsy();
+    expect(editor.getHTML()).toBe('<p>Keep this</p>');
+    expect(editor.commands.redo()).toBe(true);
+    expect(editor.state.doc.firstChild?.eq(table)).toBe(true);
+  });
+
+  it('finishes a live resize after a plugin is registered', async () => {
+    editor = new Editor({ extensions: baseExtensions, content: tableHTML([200, 200]) });
+    setActiveHandle(editor, firstCellPos(editor));
+    editor.view.dom.dispatchEvent(new MouseEvent('mousedown', { button: 0, bubbles: true, clientX: 100 }));
+    expect(getResizeState(editor)?.dragging).toBeTruthy();
+    editor.registerPlugin(new Plugin({}));
+    await Promise.resolve();
+    window.dispatchEvent(new MouseEvent('mouseup', { clientX: 125 }));
+    expect(getResizeState(editor)?.dragging).toBeFalsy();
+    expect(getFirstRowColwidths(editor)).toEqual([[225], [175]]);
+  });
+
+  it('cancels a drag when its neighboring column is removed', () => {
+    editor = new Editor({ extensions: baseExtensions, content: tableHTML([200, 200]) });
+    setActiveHandle(editor, firstCellPos(editor));
+    editor.view.dom.dispatchEvent(new MouseEvent('mousedown', { button: 0, bubbles: true, clientX: 100 }));
+    expect(editor.commands.deleteColumn()).toBe(true);
+    const afterRemoval = editor.state.doc;
+    window.dispatchEvent(new MouseEvent('mousemove', { buttons: 1, clientX: 130 }));
+    window.dispatchEvent(new MouseEvent('mouseup', { clientX: 150 }));
+    expect(editor.state.doc).toBe(afterRemoval);
+    expect(getResizeState(editor)?.dragging).toBeFalsy();
+  });
+
+  it('restores the preview when the editor becomes read-only during a drag', () => {
+    editor = new Editor({ extensions: baseExtensions, content: tableHTML([200, 200]) });
+    setActiveHandle(editor, firstCellPos(editor));
+    editor.view.dom.dispatchEvent(new MouseEvent('mousedown', { button: 0, bubbles: true, clientX: 100 }));
+    window.dispatchEvent(new MouseEvent('mousemove', { buttons: 1, clientX: 140 }));
+    editor.setEditable(false);
+    window.dispatchEvent(new MouseEvent('mouseup', { clientX: 140 }));
+    expect(getFirstRowColwidths(editor)).toEqual([[200], [200]]);
+    expect(Array.from(editor.view.dom.querySelectorAll('col'), col => col.style.width)).toEqual(['200px', '200px']);
+    expect(getResizeState(editor)?.dragging).toBeFalsy();
   });
 
   it('intercepts mousedown and prevents default', () => {
@@ -585,6 +706,29 @@ describe('neighbor mode', () => {
     expect(firstRow[1]![0]).toBe(170); // 200 - 30
   });
 
+  it.each([1, 2])('keeps both widths in each of %i merged rows across resize, undo and redo', (count) => {
+    const merged = '<tr><td colspan="2" data-colwidth="200,200"><p>Total</p></td></tr>';
+    editor = new Editor({
+      extensions: [...baseExtensions, History],
+      content: '<table><tr><td data-colwidth="200"><p>A</p></td><td data-colwidth="200"><p>B</p></td></tr>'
+        + merged.repeat(count) + '</table>',
+    });
+    const before = editor.state.doc;
+    setActiveHandle(editor, firstCellPos(editor));
+    editor.view.dom.dispatchEvent(new MouseEvent('mousedown', { button: 0, bubbles: true, clientX: 100 }));
+    window.dispatchEvent(new MouseEvent('mouseup', { bubbles: true, clientX: 150 }));
+
+    const after = editor.state.doc;
+    expect(getFirstRowColwidths(editor)).toEqual([[250], [150]]);
+    for (let row = 1; row <= count; row++) {
+      expect(after.firstChild!.child(row).firstChild!.attrs['colwidth']).toEqual([250, 150]);
+    }
+    expect(editor.commands.undo()).toBe(true);
+    expect(editor.state.doc.eq(before)).toBe(true);
+    expect(editor.commands.redo()).toBe(true);
+    expect(editor.state.doc.eq(after)).toBe(true);
+  });
+
   it('handles zero drag (no movement)', () => {
     editor = new Editor({
       extensions: extensionsWithBehavior('neighbor'),
@@ -700,10 +844,8 @@ describe('neighbor mode - last column fallback', () => {
     });
     editor.view.dom.dispatchEvent(event);
 
-    // Last column: handleNeighborResize returns false (no neighbor)
-    // → columnResizing handles it. Our plugin did NOT intercept.
-    // defaultPrevented should be false from our plugin
-    // (columnResizing may set it to true since it handles the drag)
+    expect(event.defaultPrevented).toBe(true);
+    expect(getResizeState(editor)?.dragging).toBeTruthy();
   });
 });
 
@@ -832,14 +974,14 @@ describe('freeze width normalization', () => {
     editor.view.dom.dispatchEvent(event);
 
     // Verify: colwidths should sum to 399 (target = floor(400) - 1 for collapsed border)
-    const firstRow = getFirstRowColwidths(editor);
-    const sum = firstRow.reduce((s, cw) => s + (cw?.[0] ?? 0), 0);
+    const firstRow = previewWidths(editor);
+    const sum = firstRow.reduce((s, cw) => s + cw, 0);
     expect(sum).toBe(399);
 
     // Last column absorbs the 3px difference: 134 - 3 = 131
-    expect(firstRow[0]![0]).toBe(134);
-    expect(firstRow[1]![0]).toBe(134);
-    expect(firstRow[2]![0]).toBe(131);
+    expect(firstRow[0]).toBe(134);
+    expect(firstRow[1]).toBe(134);
+    expect(firstRow[2]).toBe(131);
   });
 
   it('does not adjust when sum matches table offsetWidth', () => {
@@ -869,10 +1011,10 @@ describe('freeze width normalization', () => {
     editor.view.dom.dispatchEvent(event);
 
     // sum(133, 133, 133) = 399 ≤ 399 → no shrinkage applied
-    const firstRow = getFirstRowColwidths(editor);
-    expect(firstRow[0]![0]).toBe(133);
-    expect(firstRow[1]![0]).toBe(133);
-    expect(firstRow[2]![0]).toBe(133);
+    const firstRow = previewWidths(editor);
+    expect(firstRow[0]).toBe(133);
+    expect(firstRow[1]).toBe(133);
+    expect(firstRow[2]).toBe(133);
   });
 
   it('applies normalization in neighbor mode too', () => {
@@ -903,8 +1045,8 @@ describe('freeze width normalization', () => {
     editor.view.dom.dispatchEvent(event);
 
     // sum(201, 201, 201) = 603 > 599 (floor(600) - 1) → last col adjusted to 201 - 4 = 197
-    const firstRow = getFirstRowColwidths(editor);
-    const sum = firstRow.reduce((s, cw) => s + (cw?.[0] ?? 0), 0);
+    const firstRow = previewWidths(editor);
+    const sum = firstRow.reduce((s, cw) => s + cw, 0);
     expect(sum).toBe(599);
 
     // Clean up the drag

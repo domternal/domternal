@@ -5,7 +5,7 @@ import { FormControl, FormsModule, ReactiveFormsModule } from '@angular/forms';
 import { By } from '@angular/platform-browser';
 import { BrowserTestingModule, platformBrowserTesting } from '@angular/platform-browser/testing';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { Editor, Link, ListItem, OrderedList, type AnyExtension, type Content, type ContentDiagnosticProps, type JSONContent } from '@domternal/core';
+import { Bold, CharacterCount, Editor, Link, ListItem, OrderedList, type AnyExtension, type Content, type ContentDiagnosticProps, type JSONContent } from '@domternal/core';
 import { DEFAULT_EXTENSIONS, DomternalEditorComponent } from './editor.component.js';
 
 TestBed.initTestEnvironment(BrowserTestingModule, platformBrowserTesting());
@@ -154,6 +154,135 @@ const modelPaths = [
 ];
 
 describe('DomternalEditorComponent content reports', () => {
+  it('parses a form write with the extensions bound during the same change detection cycle', async () => {
+    const fixture = TestBed.createComponent(EditableFormHost);
+    await fixture.whenStable();
+    const host = fixture.componentInstance;
+    host.editorExtensions.set([Bold]);
+    host.control.setValue('<p><strong>A</strong></p>');
+    await fixture.whenStable();
+    expect(host.editor.getHTML()).toBe(host.control.value);
+    expect(host.control.pristine).toBe(true);
+    host.editor.view.dispatch(host.editor.state.tr.insertText('!', 2));
+    expect(host.control.value).toBe('<p><strong>A!</strong></p>');
+  });
+
+  it('preserves local edits made after a form write while waiting for the new extensions', async () => {
+    const fixture = TestBed.createComponent(EditableFormHost);
+    await fixture.whenStable();
+    const host = fixture.componentInstance;
+    host.editorExtensions.set([Bold]);
+    host.control.setValue('<p>A</p>');
+    host.editor.view.dispatch(host.editor.state.tr.insertText('!', 2));
+    await fixture.whenStable();
+    expect(host.editor.getHTML()).toBe('<p>A!</p>');
+  });
+
+  it('does not reapply a past form write on a later extension change', async () => {
+    const fixture = TestBed.createComponent(EditableFormHost);
+    await fixture.whenStable();
+    const host = fixture.componentInstance;
+    host.control.setValue('<p><strong>A</strong></p>');
+    await fixture.whenStable();
+    expect(host.editor.getHTML()).toBe('<p>A</p>');
+    host.editorExtensions.set([Bold]);
+    await fixture.whenStable();
+    expect(host.editor.getHTML()).toBe('<p>A</p>');
+  });
+
+  it('reports an invalid write once even if another form write preceded it in the same tick', async () => {
+    const fixture = TestBed.createComponent(EditableFormHost);
+    await fixture.whenStable();
+    const host = fixture.componentInstance;
+    host.control.setValue('<p>A</p>');
+    host.control.setValue({ type: 'text', text: 'Invalid' });
+    await fixture.whenStable();
+    expect(host.errors).toHaveLength(1);
+    expect(host.editor.isEditable).toBe(false);
+  });
+
+  it('clears the old focus signal when recreating the editor', async () => {
+    const fixture = TestBed.createComponent(EditableFormHost);
+    await fixture.whenStable();
+    const host = fixture.componentInstance;
+    const component = editorComponent(fixture);
+    host.editor.commands.focus('end');
+    expect(component.isFocused()).toBe(true);
+    host.editorExtensions.set([Bold]);
+    await fixture.whenStable();
+    expect(host.editor.isFocused).toBe(false);
+    expect(component.isFocused()).toBe(false);
+  });
+
+  it('retries a rejected document when the original extension list returns', async () => {
+    const fixture = TestBed.createComponent(DomternalEditorComponent);
+    const extensions = [Bold];
+    const ref = fixture.componentRef;
+    ref.setInput('extensions', extensions);
+    ref.setInput('content', '<p>A</p>');
+    await fixture.whenStable();
+    const editor = fixture.componentInstance.editor;
+    if (!editor) throw new Error('Expected a live editor.');
+    ref.setInput('extensions', []);
+    ref.setInput('content', { type: 'doc', content: [
+      { type: 'paragraph', content: [{ type: 'text', text: 'B', marks: [{ type: 'bold' }] }] },
+    ] });
+    await fixture.whenStable();
+    expect(editor.getText()).toBe('A');
+    expect(editor.isEditable).toBe(false);
+    ref.setInput('extensions', extensions);
+    await fixture.whenStable();
+    expect(fixture.componentInstance.editor).toBe(editor);
+    expect(editor.getHTML()).toBe('<p><strong>B</strong></p>');
+    expect(editor.isEditable).toBe(true);
+  });
+
+  it('uses the new schema for simultaneous inputs and retains the draft on incompatible changes', async () => {
+    const fixture = TestBed.createComponent(DomternalEditorComponent);
+    const component = fixture.componentInstance;
+    const errors: unknown[] = [];
+    component.contentError.subscribe(({ content }) => { errors.push(content); });
+    fixture.componentRef.setInput('content', '<p>First</p>');
+    await fixture.whenStable();
+    fixture.componentRef.setInput('extensions', [Bold]);
+    fixture.componentRef.setInput('content', { type: 'doc', content: [
+      { type: 'paragraph', content: [{ type: 'text', text: 'B', marks: [{ type: 'bold' }] }] },
+    ] });
+    fixture.componentRef.setInput('outputFormat', 'json');
+    await fixture.whenStable();
+    const editor = component.editor;
+    if (!editor) throw new Error('Expected a live editor.');
+    expect(editor.getHTML()).toBe('<p><strong>B</strong></p>');
+    editor.view.dispatch(editor.state.tr.insertText('!', 2));
+    const before = editor.state;
+    fixture.componentRef.setInput('extensions', []);
+    await fixture.whenStable();
+    expect(component.editor).toBe(editor);
+    expect(editor.state).toBe(before);
+    expect(errors).toEqual([editor.getJSON()]);
+    fixture.componentRef.setInput('content', '<p>Next</p>');
+    await fixture.whenStable();
+    expect(editor.isDestroyed).toBe(true);
+    expect(component.htmlContent()).toBe('<p>Next</p>');
+  });
+
+  it('blocks stale form edits after a veto and recovers when the replacement is accepted', async () => {
+    const fixture = TestBed.createComponent(EditableFormHost);
+    const host = fixture.componentInstance;
+    host.editorExtensions.set([CharacterCount.configure({ limit: 5 })]);
+    await fixture.whenStable();
+    host.control.setValue('<p>Too long</p>');
+    expect(host.errors).toHaveLength(1);
+    expect(host.editor.isEditable).toBe(false);
+    expect(host.editor.getText()).toBe('text');
+    host.editor.view.dispatch(host.editor.state.tr.insertText('!', 5));
+    expect(host.control.value).toBe('<p>Too long</p>');
+    host.control.setValue('<p>B</p>');
+    expect(host.editor.isEditable).toBe(true);
+    host.editor.view.dispatch(host.editor.state.tr.insertText('!', 2));
+    expect(host.control.value).toBe('<p>B!</p>');
+  });
+
   it('emits the initial report once the editor is ready, before editorCreated, then later reports', async () => {
     const fixture = TestBed.createComponent(ContentHost);
     await fixture.whenStable();
@@ -179,11 +308,12 @@ describe('DomternalEditorComponent content reports', () => {
     expect(fixture.componentInstance.errors).toEqual([{ rejected: content, isError: true, empty: true, created: 0 }]);
   });
 
-  it.each(modelPaths)('keeps the document and selection when $path passes an equal JSON value with an unknown marker again', async ({ host: type, send }) => {
+  it.each([...modelPaths, { ...modelPaths[1]!, path: 'legacy writeValue' }])('keeps the document and selection when $path passes an equal JSON value with an unknown marker again', async ({ host: type, send, path }) => {
     const fixture = TestBed.createComponent<Recorder>(type);
     await fixture.whenStable();
     const host = fixture.componentInstance;
     const editor = host.editor;
+    if (path === 'legacy writeValue') Object.defineProperty(editor, 'holdsJSONContent', { value: undefined });
     const doc = editor.state.doc;
     const selection = editor.state.selection;
     // Replacing the document would move the selection to its end.

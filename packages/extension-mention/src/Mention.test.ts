@@ -2,7 +2,7 @@ import { describe, it, expect, afterEach, vi } from 'vitest';
 import { Mention } from './Mention.js';
 import type { MentionStorage } from './Mention.js';
 import type { MentionTrigger } from './mentionSuggestionPlugin.js';
-import { Document, Text, Paragraph, Editor } from '@domternal/core';
+import { Document, Text, Paragraph, Editor, History } from '@domternal/core';
 import { TextSelection } from '@domternal/pm/state';
 import type { DecorationSet } from '@domternal/pm/view';
 
@@ -1672,18 +1672,49 @@ describe('Mention', () => {
       expect(mentions.map(m => m.label)).toContain('Charlie');
     });
 
-    it('chain deleteMention by id with other commands', () => {
+    it('deletes the mention at its shifted position after inserting text in the same chain', () => {
+      editor = new Editor({
+        extensions: [...allExtensions, History],
+        content: '<p><span data-type="mention" data-id="bob" data-label="Bob">@Bob</span>team</p>',
+      });
+      const before = editor.state.doc;
+
+      expect(editor.chain().insertText('Dear ').deleteMention('bob').run()).toBe(true);
+      expect(editor.getHTML()).toBe('<p>Dear team</p>');
+      expect(getStorage(editor).findMentions()).toHaveLength(0);
+      expect(editor.commands.undo()).toBe(true);
+      expect(editor.state.doc.eq(before)).toBe(true);
+      expect(editor.commands.redo()).toBe(true);
+      expect(editor.getHTML()).toBe('<p>Dear team</p>');
+    });
+
+    it('deletes only the mention before the caret moved by an earlier command', () => {
+      const element = document.body.appendChild(document.createElement('div'));
+      editor = new Editor({
+        element,
+        extensions: allExtensions,
+        content: '<p><span data-type="mention" data-id="alice" data-label="Alice">@Alice</span> and ' +
+          '<span data-type="mention" data-id="bob" data-label="Bob">@Bob</span></p>',
+      });
+      try {
+        editor.view.dispatch(editor.state.tr.setSelection(TextSelection.create(editor.state.doc, 2)));
+        expect(editor.chain().focus('end').deleteMention().run()).toBe(true);
+        expect(getStorage(editor).findMentions().map(m => m.id)).toEqual(['alice']);
+        expect(editor.state.doc.textContent).toBe('@Alice and ');
+      } finally {
+        element.remove();
+      }
+    });
+
+    it('does not delete at the previous caret after a chain selects the document', () => {
       editor = new Editor({
         extensions: allExtensions,
-        content: '<p><span data-type="mention" data-id="1" data-label="Alice" data-mention-type="mention">@Alice</span></p>',
+        content: '<p><span data-type="mention" data-id="bob" data-label="Bob">@Bob</span> team</p>',
       });
-
-      const result = editor.chain()
-        .deleteMention('1')
-        .run();
-
-      expect(result).toBe(true);
-      expect(getStorage(editor).findMentions()).toHaveLength(0);
+      const before = editor.state.doc;
+      editor.view.dispatch(editor.state.tr.setSelection(TextSelection.create(before, 2)));
+      expect(editor.chain().selectAll().deleteMention().run()).toBe(false);
+      expect(editor.state.doc).toBe(before);
     });
 
     it('can() for deleteMention with id returns true when mention exists', () => {

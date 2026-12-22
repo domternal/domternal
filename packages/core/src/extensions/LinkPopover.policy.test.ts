@@ -288,15 +288,15 @@ describe('LinkPopover options', () => {
       extensions: [Document, Text, Paragraph, Extended.configure({ protocols: ['https:'], allowRelative: false }), LinkPopover],
       content: '<p>Hello world</p>',
     });
+    select(1, 6);
+    openPopover();
     for (const address of ['ftp://files.example/f', 'javascript:alert(1)', 'https://google.com@evil.example/', '#intro']) {
-      select(1, 6);
-      openPopover();
+      expect(isOpen()).toBe(true);
       apply(address);
       expect(hrefs(), address).toEqual([]);
       expect(input().getAttribute('aria-invalid'), address).toBe('true');
     }
-    select(1, 6);
-    openPopover();
+    expect(isOpen()).toBe(true);
     apply('https://ok.example/');
     expect(hrefs()).toEqual(['https://ok.example/']);
   });

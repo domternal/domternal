@@ -23,7 +23,7 @@
  * ```
  */
 import type { MentionSuggestionProps, MentionSuggestionRenderer, MentionItem } from './mentionSuggestionPlugin.js';
-import { positionFloatingOnce, localizeMessage } from '@domternal/core';
+import { FloatingMenuController, positionFloatingOnce, localizeMessage } from '@domternal/core';
 import { mentionMessages } from './messages.js';
 
 const MAX_ITEMS = 8;
@@ -41,6 +41,7 @@ export function createMentionSuggestionRenderer(): () => MentionSuggestionRender
     let container: HTMLDivElement | null = null;
     let currentProps: MentionSuggestionProps | null = null;
     let selectedIndex = 0;
+    let popup: ReturnType<typeof FloatingMenuController.connectPopup> | undefined;
     let cleanupFloating: (() => void) | null = null;
     let renderedRows: string | null = null;
     let renderedLocaleRevision: number | undefined;
@@ -88,6 +89,7 @@ export function createMentionSuggestionRenderer(): () => MentionSuggestionRender
           btn.type = 'button';
           btn.className = 'dm-mention-suggestion-item';
           btn.setAttribute('role', 'option');
+          btn.tabIndex = -1;
           // Names belong to the data source, so they do not inherit UI language.
           btn.lang = item.labelLanguage ?? '';
           const labelSpan = document.createElement('span');
@@ -130,6 +132,7 @@ export function createMentionSuggestionRenderer(): () => MentionSuggestionRender
       const selected = container.querySelector<HTMLButtonElement>(
         '.dm-mention-suggestion-item--selected',
       );
+      popup?.select(selected, selectedIndex);
       if (selected) {
         const btnTop = selected.offsetTop;
         const btnBottom = btnTop + selected.offsetHeight;
@@ -173,6 +176,10 @@ export function createMentionSuggestionRenderer(): () => MentionSuggestionRender
         const editorEl = props.element.closest('.dm-editor');
         const appendTarget = editorEl ?? document.body;
         appendTarget.appendChild(container);
+        // Earlier core peers render the menu without the editor binding.
+        if (typeof FloatingMenuController.connectPopup === 'function') {
+          popup = FloatingMenuController.connectPopup(props.element, container);
+        }
 
         render();
         updatePosition();
@@ -190,6 +197,8 @@ export function createMentionSuggestionRenderer(): () => MentionSuggestionRender
       onExit(): void {
         cleanupFloating?.();
         cleanupFloating = null;
+        popup?.destroy();
+        popup = undefined;
         container?.remove();
         container = null;
         currentProps = null;

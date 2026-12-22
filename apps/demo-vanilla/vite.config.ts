@@ -1,6 +1,10 @@
 import { defineConfig } from 'vite';
+import { demoChunks } from '../demo-chunks.mjs';
 
 export default defineConfig({
+  build: {
+    rollupOptions: { output: { manualChunks: demoChunks } },
+  },
   resolve: {
     conditions: ['@domternal/source'],
   },

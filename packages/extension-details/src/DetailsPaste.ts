@@ -14,6 +14,7 @@
  * inside a code block, and text copied from inside a list item, quote, table cell or another
  * summary still join the summary's text.
  */
+import { setDetailsVisible } from './helpers/setDetailsVisible.js';
 import { Extension, defaultBlockAt } from '@domternal/core';
 import { registerClipboardPastePlacement } from '@domternal/core/clipboard';
 import { NodeSelection, Plugin, PluginKey, Selection, TextSelection } from '@domternal/pm/state';
@@ -166,10 +167,7 @@ function draggedSelection(view: EditorView): Selection | undefined {
 /** Opens the details whose node view is at `pos`, as its toggle button does. */
 function openDetails(view: EditorView, pos: number, openClassName: string): void {
   const dom = view.nodeDOM(pos);
-  if (!(dom instanceof HTMLElement) || dom.classList.contains(openClassName)) return;
-  dom.classList.add(openClassName);
-  dom.querySelector(':scope > button')?.setAttribute('aria-expanded', 'true');
-  dom.querySelector('[data-details-content]')?.dispatchEvent(new Event('toggleDetailsContent'));
+  if (dom instanceof HTMLElement) setDetailsVisible(dom, openClassName, true);
 }
 
 export const DetailsPaste = Extension.create<DetailsPasteOptions>({

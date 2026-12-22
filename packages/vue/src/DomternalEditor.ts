@@ -1,13 +1,14 @@
-import { defineComponent, h, ref, watch } from 'vue';
+import { defineComponent, getCurrentInstance, h } from 'vue';
 import type { PropType } from 'vue';
 import type { Content, AnyExtension, FocusPosition, EditorPreset, JSONContent, Editor, I18nOptions } from '@domternal/core';
-import { holdsJSONContent, useEditor, type UseEditorOptions } from './useEditor.js';
+import { useEditorBinding, type UseEditorOptions } from './useEditor.js';
 import { useEditorState } from './useEditorState.js';
 import { provideEditor } from './EditorContext.js';
 
 export interface DomternalEditorProps {
   extensions?: AnyExtension[];
   content?: Content;
+  documentKey?: string | number;
   editable?: boolean;
   /** UI translations and formatting settings. Replacements update the existing editor. */
   i18n?: I18nOptions;
@@ -59,6 +60,7 @@ export const DomternalEditor = defineComponent({
   name: 'DomternalEditor',
   props: {
     extensions: { type: Array as PropType<AnyExtension[]>, default: undefined },
+    documentKey: { type: [String, Number], default: undefined },
     content: { type: [String, Object] as PropType<Content>, default: undefined },
     editable: { type: Boolean, default: true },
     i18n: { type: Object as PropType<I18nOptions>, default: undefined },
@@ -81,24 +83,15 @@ export const DomternalEditor = defineComponent({
     'update:modelValue': (_value: Content | JSONContent) => true,
   },
   setup(props, { slots, emit, expose }) {
-    const { editor, editorRef } = useEditor({
-      ...(props.extensions && { extensions: props.extensions }),
-      content: props.modelValue ?? props.content ?? '',
-      editable: props.editable,
-      get i18n() { return props.i18n; },
-      ...(props.preset && { preset: props.preset }),
-      autofocus: props.autofocus,
-      immediatelyRender: props.immediatelyRender,
-      outputFormat: props.outputFormat,
-      ...(props.onCreate && { onCreate: props.onCreate }),
-      ...(props.onUpdate && { onUpdate: props.onUpdate }),
-      ...(props.onSelectionChange && { onSelectionChange: props.onSelectionChange }),
-      ...(props.onFocus && { onFocus: props.onFocus }),
-      ...(props.onBlur && { onBlur: props.onBlur }),
-      ...(props.onDestroy && { onDestroy: props.onDestroy }),
-      ...(props.onContentError && { onContentError: props.onContentError }),
-      ...(props.onContentDiagnostic && { onContentDiagnostic: props.onContentDiagnostic }),
-    });
+    const owner = getCurrentInstance();
+    const hasModelListener = (): boolean => {
+      // Vue removes declared event listeners from attrs. Check the current
+      // vnode so a parent can add or remove a listener after mount.
+      const listeners = owner?.vnode.props;
+      return !!(listeners?.['onUpdate:modelValue'] ?? listeners?.['onUpdate:model-value']
+        ?? listeners?.['onUpdate:modelValueOnce'] ?? listeners?.['onUpdate:model-valueOnce']);
+    };
+    const { editor, editorRef } = useEditorBinding(props, value => { emit('update:modelValue', value); }, hasModelListener);
 
     const state = useEditorState(editor);
 
@@ -113,56 +106,6 @@ export const DomternalEditor = defineComponent({
 
     // Provide editor to descendant components
     provideEditor(editor);
-
-    // Sync editable prop to editor (useEditor's internal watcher can't track
-    // props because the options object is a plain non-reactive snapshot)
-    watch(
-      () => props.editable,
-      (newEditable) => {
-        const ed = editor.value;
-        if (ed && !ed.isDestroyed) ed.setEditable(newEditable);
-      },
-    );
-
-    // v-model: sync modelValue prop to editor
-    const prevModelValue = ref(props.modelValue);
-    watch(
-      () => props.modelValue,
-      (newValue) => {
-        if (newValue === undefined) return;
-        const ed = editor.value;
-        if (!ed || ed.isDestroyed) return;
-        if (newValue === prevModelValue.value) return;
-        prevModelValue.value = newValue;
-
-        if (props.outputFormat === 'html') {
-          if (newValue !== ed.getHTML()) {
-            ed.setContent(newValue, false);
-          }
-        } else {
-          if (!holdsJSONContent(ed, newValue)) {
-            ed.setContent(newValue, false);
-          }
-        }
-      },
-      { flush: 'post' },
-    );
-
-    // v-model: emit update:modelValue on content changes
-    watch(editor, (ed, _oldEd, onCleanup) => {
-      if (!ed || ed.isDestroyed) return;
-
-      const handler = (): void => {
-        const val: string | JSONContent = props.outputFormat === 'html'
-          ? ed.getHTML()
-          : ed.getJSON();
-        prevModelValue.value = val;
-        emit('update:modelValue', val);
-      };
-
-      ed.on('update', handler);
-      onCleanup(() => { ed.off('update', handler); });
-    }, { immediate: true });
 
     return () => {
       const classes = props.class ? `dm-editor ${props.class}` : 'dm-editor';

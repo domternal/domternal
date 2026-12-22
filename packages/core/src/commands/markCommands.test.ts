@@ -29,6 +29,19 @@ describe('markCommands', () => {
     }
   });
 
+  it.each([false, true])('previews mutually exclusive marks without changing the document, range: %s', range => {
+    editor = new Editor({ extensions, content: '<p>Hello</p>' });
+    setSelection(editor, 1, range ? 6 : 1);
+    const before = editor.state;
+    expect(editor.can().chain().toggleCode().toggleBold().run()).toBe(false);
+    expect(editor.can().chain().setMark('code').setMark('bold').run()).toBe(false);
+    expect(editor.can().chain().setMark('code').unsetMark('code').toggleBold().run()).toBe(true);
+    if (range) expect(editor.can().chain().setMark('code').unsetAllMarks().toggleBold().run()).toBe(true);
+    expect(editor.chain().toggleCode().toggleBold().run()).toBe(false);
+    expect(editor.state).toBe(before);
+    expect(editor.chain().toggleCode().toggleCode().toggleBold().run()).toBe(true);
+  });
+
   describe('toggleMark', () => {
     it('applies bold to selected text', () => {
       editor = new Editor({ extensions, content: '<p>Hello World</p>' });

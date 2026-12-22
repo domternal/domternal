@@ -1,4 +1,4 @@
-import type { OnDestroy, ElementRef } from '@angular/core';
+import type { OnDestroy, ElementRef, InputSignal } from '@angular/core';
 import { escapePresentationText } from './presentation.js';
 import {
   Component,
@@ -138,7 +138,7 @@ import type {
 })
 export class DomternalBubbleMenuComponent implements OnDestroy {
   readonly editor = input.required<Editor>();
-  readonly shouldShow = input<BubbleMenuOptions['shouldShow']>();
+  readonly shouldShow: InputSignal<BubbleMenuOptions['shouldShow'] | undefined> = input<BubbleMenuOptions['shouldShow']>();
   readonly placement = input<'top' | 'bottom'>('top');
   readonly offset = input<number>(8);
   readonly updateDelay = input(0);

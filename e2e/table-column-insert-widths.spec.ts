@@ -159,8 +159,8 @@ async function insertFromMenu(page: Page, column: number, side: Side): Promise<v
 }
 
 /** Use the real resize plugin, including its initial DOM measurement and freeze. */
-async function dragBorder(page: Page, column: number, delta: number): Promise<void> {
-  const cell = page.locator(`${EDITOR} tr`).nth(1).locator('th, td').nth(column);
+async function dragBorder(page: Page, column: number, delta: number, row = 1): Promise<void> {
+  const cell = page.locator(`${EDITOR} tr`).nth(row).locator('th, td').nth(column);
   await cell.scrollIntoViewIfNeeded();
   const box = await cell.boundingBox();
   if (!box) throw new Error('Resize cell is not visible');
@@ -171,7 +171,7 @@ async function dragBorder(page: Page, column: number, delta: number): Promise<vo
   await page.mouse.down();
   await page.mouse.move(start + delta, y, { steps: 8 });
   await page.mouse.up();
-  await expect.poll(async () => (await snapshot(page)).cells.find(item => item.row === 1 && item.column === column)?.widths).not.toBeNull();
+  await expect.poll(async () => (await snapshot(page)).cells.find(item => item.row === row && item.column === column)?.widths).not.toBeNull();
 }
 
 /** These cases deliberately provide enough space in the selected donor alone. */
@@ -188,6 +188,19 @@ function singleDonorExpectation(before: TableSnapshot, column: number, side: Sid
 for (const target of demoTargets) {
   test.describe(`${target.name}: inserted columns preserve resized widths`, () => {
     test.use({ viewport: { width: 1440, height: 1000 } });
+
+    test('resizing above a merged row transfers width without shrinking the table', async ({ page }) => {
+      await openDemo(page, target);
+      await seed(page,
+        '<table><tr><td data-colwidth="200"><p>A</p></td><td data-colwidth="200"><p>B</p></td></tr>' +
+        '<tr><td colspan="2" data-colwidth="200,200"><p>Total</p></td></tr></table>', 400,
+      );
+      const before = await expectWidths(page, [200, 200]);
+      await dragBorder(page, 0, 50, 0);
+      const after = await expectWidths(page, [250, 150]);
+      expect(after.cells.find(cell => cell.text === 'Total')?.colspan).toBe(2);
+      expect(Math.abs(after.tableWidth - before.tableWidth)).toBeLessThanOrEqual(1);
+    });
 
     for (const side of ['before', 'after'] as const) {
       test(`pointer resize then API insert ${side} preserves unrelated columns in every row`, async ({ page }) => {

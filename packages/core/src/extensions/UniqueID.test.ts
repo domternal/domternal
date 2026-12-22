@@ -747,16 +747,18 @@ describe('UniqueID', () => {
     });
 
     it('skips nodes inside content no fill can repair instead of throwing', async () => {
-      editor = new Editor({
-        extensions: [StarterKit, UniqueID],
-        content: { type: 'doc', content: [
-          { type: 'paragraph', content: [{ type: 'text', text: 'valid' }] },
-          { type: 'bulletList', content: [{ type: 'listItem', content: [
-            { type: 'paragraph', content: [{ type: 'text', text: 'label' }] },
-            { type: 'text', text: 'stray' },
-          ] }] },
-        ] },
-      });
+      editor = new Editor({ extensions: [StarterKit, UniqueID] });
+      // Simulate a plugin inserting a malformed subtree directly. The public
+      // JSON loader now rejects this document before UniqueID can observe it.
+      const doc = editor.schema.nodeFromJSON({ type: 'doc', content: [
+        { type: 'paragraph', content: [{ type: 'text', text: 'valid' }] },
+        { type: 'bulletList', content: [{ type: 'listItem', content: [
+          { type: 'paragraph', content: [{ type: 'text', text: 'label' }] },
+          { type: 'text', text: 'stray' },
+        ] }] },
+      ] });
+      editor.view.dispatch(editor.state.tr.replaceWith(0, editor.state.doc.content.size, doc.content));
+      expect(() => editor?.state.doc.check()).toThrow();
       await new Promise((resolve) => setTimeout(resolve, 0));
 
       expect(typeof editor.state.doc.child(0).attrs['id']).toBe('string');

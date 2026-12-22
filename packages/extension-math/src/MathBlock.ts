@@ -87,32 +87,26 @@ export const MathBlock = Node.create<MathOptions>({
     return {
       insertMathBlock:
         (latex = '') =>
-        ({ state, tr, dispatch }) => {
+        ({ tr, dispatch }) => {
           const type = this.nodeType;
           if (!type) return false;
-          const { $from } = state.selection;
+          const { $from, $to } = tr.selection;
           if ($from.parent.type.spec.code) return false;
+          // Prefer replacing an empty line, but keep the required first paragraph
+          // of a list item. Only allow an exact fit so the editor opens on the
+          // equation and never splits a fixed structure such as a disclosure.
+          const depth = $from.depth;
+          const container = depth > 0 ? $from.node(depth - 1) : $to.parent;
+          const index = depth > 0 ? $from.index(depth - 1) : $to.index();
+          const replaceLine = depth > 0 && $from.parent.isTextblock &&
+            $from.parent.content.size === 0 && container.canReplaceWith(index, index + 1, type);
+          const after = depth > 0 ? index + 1 : index;
+          if (!replaceLine && !container.canReplaceWith(after, after, type)) return false;
           if (dispatch) {
             const node = type.create({ latex });
-            // On an empty line, replace it with the equation (Notion parity) so no
-            // empty paragraph is left behind. Skip the replace when the container
-            // requires a leading textblock (a list item is `paragraph block*`): the
-            // schema would refit the paragraph back, so insert after it instead.
-            const depth = $from.depth;
-            const idx = depth > 0 ? $from.index(depth - 1) : 0;
-            const onEmptyLine =
-              depth > 0 &&
-              $from.parent.isTextblock &&
-              $from.parent.content.size === 0 &&
-              $from.node(depth - 1).canReplaceWith(idx, idx + 1, type);
-            let pos: number;
-            if (onEmptyLine) {
-              pos = $from.before(depth);
-              tr.replaceWith(pos, $from.after(depth), node);
-            } else {
-              pos = depth > 0 ? $from.after(depth) : state.selection.to;
-              tr.insert(pos, node);
-            }
+            const end = depth > 0 ? $from.after(depth) : $to.pos;
+            const pos = replaceLine ? $from.before(depth) : end;
+            tr.replaceWith(pos, end, node);
             if (!latex) {
               tr.setMeta(mathEditPluginKey, { pos, latex: '', displayMode: true });
             }
@@ -130,7 +124,7 @@ export const MathBlock = Node.create<MathOptions>({
       Enter: () => {
         const editor = this.editor;
         const type = this.nodeType;
-        if (!editor || !type) return false;
+        if (!editor?.view.editable || !type) return false;
         const { selection } = editor.state;
         if (!(selection instanceof NodeSelection) || selection.node.type !== type) return false;
         const latex = selection.node.attrs['latex'] as string;

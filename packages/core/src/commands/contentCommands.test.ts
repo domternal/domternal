@@ -28,6 +28,59 @@ describe('contentCommands', () => {
     }
   });
 
+  describe('JSON validation', () => {
+    const text = { type: 'text', text: 'Misplaced' };
+    const nested = { type: 'paragraph', content: [{ type: 'paragraph', content: [text] }] };
+    const invalid = { type: 'doc', content: [nested] };
+
+    it.each([text, { type: 'paragraph', content: [text] }, invalid])('rejects invalid documents without changing the selection: %j', content => {
+      editor = new Editor({ extensions, content: '<p>Keep this</p>' });
+      setSelection(editor, 1, 5);
+      const before = editor.state;
+      expect(editor.can().setContent(content)).toBe(false);
+      expect(editor.setContent(content)).toBe(false);
+      expect(editor.state).toBe(before);
+    });
+
+    it('reports invalid initial documents and recovers with an editable document', () => {
+      const errors: Error[] = [];
+      editor = new Editor({ extensions, content: invalid, onContentError: ({ error }) => errors.push(error) });
+      expect(errors).toHaveLength(1);
+      expect(editor.getHTML()).toBe('<p></p>');
+      expect(editor.commands.insertText('New')).toBe(true);
+      expect(editor.getText()).toBe('New');
+    });
+
+    it('checks raw JSON before conversion can discard misplaced text or nested content', () => {
+      editor = new Editor({ extensions, content: '<p>Keep this</p>' });
+      setSelection(editor, 1, 5);
+      const before = editor.state;
+      for (const node of [{ type: 'paragraph', text: 'Lost' }, { ...text, content: [text] }, { type: 'paragraph', content: false }]) {
+        const bad = { type: 'doc', content: [node] } as Content;
+        expect(editor.setContent(bad)).toBe(false);
+        expect(editor.commands.insertContent(node as Content)).toBe(false);
+      }
+      for (const bad of [[{ type: 'doc', content: [] }], [text, { type: 'doc' }], '']) {
+        expect(editor.can().insertContent(bad)).toBe(false);
+        expect(editor.commands.insertContent(bad)).toBe(false);
+      }
+      expect(editor.state).toBe(before);
+    });
+
+    it('does not replace a selection with an invalid fragment or an empty document', () => {
+      editor = new Editor({ extensions, content: '<p>Keep this</p>' });
+      setSelection(editor, 1, 5);
+      const before = editor.state;
+      for (const fragment of [invalid, nested, [text, nested], { type: 'doc', content: [] }, { type: 'doc' }]) {
+        expect(editor.can().insertContent(fragment)).toBe(false);
+        expect(editor.commands.insertContent(fragment)).toBe(false);
+        expect(editor.state).toBe(before);
+      }
+      expect(editor.commands.insertContent(text)).toBe(true);
+      expect(editor.getText()).toBe('Misplaced this');
+    });
+  });
+
   describe('setContent', () => {
     it('replaces document with HTML string', () => {
       editor = new Editor({ extensions, content: '<p>Old</p>' });
@@ -119,6 +172,35 @@ describe('contentCommands', () => {
       editor.commands.insertContent(content);
       expect(editor.getHTML()).toBe(html);
     });
+
+    it.each<[string, Content]>([
+      ['text', { type: 'text', text: 'Hi' }],
+      ['html', '<strong>Hi</strong>'],
+      ['blocks', [{ type: 'paragraph', content: [{ type: 'text', text: 'Hi' }] }]],
+    ])('places the caret after replacing a selection with %s', (_kind, content) => {
+      editor = new Editor({ extensions, content: '<p>abcDEFghi</p>' });
+      setSelection(editor, 4, 7);
+      expect(editor.commands.insertContent(content)).toBe(true);
+      expect(editor.state.selection.empty).toBe(true);
+      editor.commands.insertText('!');
+      expect(editor.state.doc.textContent).toBe('abcHi!ghi');
+      expect(editor.chain().selectAll().insertContent(content).insertText('!').run()).toBe(true);
+      expect(editor.state.doc.textContent).toBe('Hi!');
+    });
+
+    it.each(['<!-- empty -->', '<img src="unsupported.png">', '<style>p { color: red }</style>'])(
+      'keeps the selection if HTML has no insertable content: %s', html => {
+        editor = new Editor({ extensions, content: '<p>Keep this draft</p>' });
+        setSelection(editor, 1, 5);
+        const before = editor.state;
+        expect(editor.can().insertContent(html)).toBe(false);
+        expect(editor.commands.insertContent(html)).toBe(false);
+        expect(editor.chain().insertContent(html).run()).toBe(false);
+        expect(editor.state).toBe(before);
+        expect(editor.commands.insertContent('<p></p>')).toBe(true);
+        expect(editor.getText()).not.toContain('Keep');
+      },
+    );
 
     it('inserts HTML content', () => {
       editor = new Editor({ extensions, content: '<p>Before</p>' });

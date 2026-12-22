@@ -131,7 +131,7 @@ function linkHref(link: Mark): string | null {
 }
 
 /** Autolink form is only valid for a bare, title-less URL that is its own text. */
-function isPlainUrl(link: Mark, parent: PMNode, index: number): boolean {
+function isPlainUrl(state: MarkdownSerializerState, link: Mark, parent: PMNode, index: number): boolean {
   const href = linkHref(link);
   if (href === null || attrTitle(link) !== null || !AUTOLINK_SCHEMES.test(href) || /[\s<>&\\]/.test(href)) return false;
   const content = parent.child(index);
@@ -142,7 +142,11 @@ function isPlainUrl(link: Mark, parent: PMNode, index: number): boolean {
   ) {
     return false;
   }
-  return index === parent.childCount - 1 || !link.isInSet(parent.child(index + 1).marks);
+  // Backslashes inside an autolink become part of the address. If the label
+  // needs escapes, keep it separate from the destination in a regular link.
+  return state.esc(href) === href &&
+    (index === 0 || !link.isInSet(parent.child(index - 1).marks)) &&
+    (index === parent.childCount - 1 || !link.isInSet(parent.child(index + 1).marks));
 }
 
 function attrTitle(mark: Mark): string | null {
@@ -162,7 +166,8 @@ function leafText(node: PMNode): string | null {
 function serializeCell(state: MarkdownSerializerState, cell: PMNode): string {
   const sub = new MarkdownSerializerState(
     { nodes: state.nodes, marks: state.marks },
-    { tightLists: state.tightLists }
+    { tightLists: state.tightLists },
+    true,
   );
   sub.renderContent(cell);
   for (const warning of sub.warnings) state.warn(warning.code, warning.message, warning.nodeType);
@@ -179,12 +184,14 @@ function serializeCell(state: MarkdownSerializerState, cell: PMNode): string {
       .replace(/\\\n/g, ' ')
       .replace(/\n+/g, ' ')
       .trim()
-      // Pipes inside code spans bypass esc(); unescaped they split the cell.
-      .replace(/(?<!\\)\|/g, '\\|')
+      // The table parser consumes one backslash before every pipe, including
+      // a pipe preceded by literal backslashes in code or LaTeX.
+      .replace(/\|/g, '\\|')
   );
 }
 
 function separatorFor(alignment: string | null): string {
+  if (alignment === 'left') return ':---';
   if (alignment === 'center') return ':---:';
   if (alignment === 'right') return '---:';
   return '---';
@@ -208,6 +215,9 @@ const table: MarkdownNodeSerializer = (state, node) => {
       }
       if (attrString(cell, 'verticalAlign') !== null) {
         state.warn('lossy-attribute', 'Table cell vertical alignment is not representable in Markdown', cell.type.name);
+      }
+      if ((rowIndex === 0) !== (cell.type.name === 'tableHeader')) {
+        state.warn('lossy-structure', 'Markdown tables use only the first row as the header', node.type.name);
       }
       if (rowIndex === 0) {
         alignments.push(attrString(cell, 'textAlign'));
@@ -244,12 +254,22 @@ const table: MarkdownNodeSerializer = (state, node) => {
 };
 
 export const defaultNodeSerializers: Record<string, MarkdownNodeSerializer> = {
-  text: (state, node) => {
-    state.text(node.text ?? '');
+  text: (state, node, parent, index) => {
+    const text = node.text ?? '';
+    // A closing ATX marker would consume the final run of literal hashes.
+    if (parent.type.name === 'heading' && index === parent.childCount - 1 && /(?:^|[ \t])#+$/.test(text)) {
+      state.text(text.slice(0, -1));
+      state.write('\\#');
+    } else {
+      state.text(text);
+    }
   },
 
-  paragraph: (state, node) => {
+  paragraph: (state, node, parent, index) => {
     warnLossyBlockAttrs(state, node);
+    // Schema fill adds an empty label before a leading quote, fence or image.
+    // A blank line after the bare marker would end the item in CommonMark.
+    if (parent.type.name === 'listItem' && index === 0 && !node.childCount && parent.childCount > 1) return;
     state.renderInline(node);
     state.closeBlock(node);
   },
@@ -276,29 +296,37 @@ export const defaultNodeSerializers: Record<string, MarkdownNodeSerializer> = {
     // The info string ends at whitespace and must not contain backticks.
     const language = (attrString(node, 'language') ?? '').split(/\s+/)[0]?.replace(/`/g, '') ?? '';
     state.write(fence + language + '\n');
-    state.text(node.textContent, false);
-    state.ensureNewLine();
+    // The parser consumes the newline immediately before the closing
+    // fence. Keep it separate from authored trailing blank lines.
+    if (node.textContent) state.text(node.textContent + '\n', false);
     state.write(fence);
     state.closeBlock(node);
   },
 
-  horizontalRule: (state, node) => {
-    state.write('---');
+  horizontalRule: (state, node, parent) => {
+    // At the start of a bullet item "- ---" would be one rule outside the list.
+    state.write(parent.type.name === 'listItem' ? '___' : '---');
     state.closeBlock(node);
   },
 
   hardBreak: (state, node, parent, index) => {
+    if (parent.type.name === 'heading') {
+      state.warn('lossy-structure', 'Heading line breaks flattened to a single line', parent.type.name);
+      if (index + 1 < parent.childCount) state.write(' ');
+      return;
+    }
     for (let i = index + 1; i < parent.childCount; i++) {
       if (parent.child(i).type !== node.type) {
         state.write('\\\n');
         return;
       }
     }
+    state.warn('lossy-structure', 'Trailing hard breaks omitted', node.type.name);
   },
 
   bulletList: (state, node) => {
     warnListMarker(state, node);
-    state.renderList(node, '  ', () => '- ');
+    state.renderList(node, '  ', (_index, alternate) => alternate ? '* ' : '- ');
   },
 
   orderedList: (state, node) => {
@@ -306,9 +334,9 @@ export const defaultNodeSerializers: Record<string, MarkdownNodeSerializer> = {
     const start = attrNumber(node, 'start') ?? 1;
     const maxWidth = String(start + node.childCount - 1).length;
     const indent = ' '.repeat(maxWidth + 2);
-    state.renderList(node, indent, (index) => {
+    state.renderList(node, indent, (index, alternate) => {
       const marker = String(start + index);
-      return ' '.repeat(maxWidth - marker.length) + marker + '. ';
+      return ' '.repeat(maxWidth - marker.length) + marker + (alternate ? ') ' : '. ');
     });
   },
 
@@ -317,7 +345,7 @@ export const defaultNodeSerializers: Record<string, MarkdownNodeSerializer> = {
   },
 
   taskList: (state, node) => {
-    state.renderList(node, '  ', () => '- ');
+    state.renderList(node, '  ', (_index, alternate) => alternate ? '* ' : '- ');
   },
 
   taskItem: (state, node) => {
@@ -435,12 +463,12 @@ export const defaultMarkSpecs: Record<string, MarkdownMarkSpec> = {
         state.warn('lossy-attribute', 'Link with an address the editor does not render written as text', mark.type.name);
         return '';
       }
-      return isPlainUrl(mark, parent, index) ? '<' : '[';
+      return isPlainUrl(state, mark, parent, index) ? '<' : '[';
     },
-    close: (_state, mark, parent, index) => {
+    close: (state, mark, parent, index) => {
       const href = linkHref(mark);
       if (href === null) return '';
-      if (isPlainUrl(mark, parent, index - 1)) return '>';
+      if (isPlainUrl(state, mark, parent, index - 1)) return '>';
       const title = attrTitle(mark);
       return `](${escapeLinkDestination(href)}${title !== null ? ` "${escapeLinkTitle(title)}"` : ''})`;
     },

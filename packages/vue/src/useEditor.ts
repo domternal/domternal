@@ -1,6 +1,7 @@
-import stringify from 'fast-json-stable-stringify';
 import { markRaw, onMounted, onScopeDispose, ref, shallowRef, watch } from 'vue';
 import type { Ref, ShallowRef } from 'vue';
+import { captureEditorContext } from './EditorContext.js';
+import { readUpdateHTML } from './useEditorState.js';
 import {
   Editor,
   Document,
@@ -9,9 +10,12 @@ import {
   BaseKeymap,
   History,
   normalizeContent,
+  createSchema,
+  createDocument,
 } from '@domternal/core';
 import type {
   Content,
+  JSONContent,
   AnyExtension,
   FocusPosition,
   EditorPreset,
@@ -34,6 +38,8 @@ export interface UseEditorOptions {
   history?: boolean;
   /** Initial editor content (HTML string or JSON). */
   content?: Content;
+  /** Change this key on document switches, even when both documents have identical content. */
+  documentKey?: string | number;
   /** Whether the editor is editable. @default true */
   editable?: boolean;
   /** UI translations and formatting settings. Replacements update the existing editor. */
@@ -68,7 +74,7 @@ export interface UseEditorOptions {
   onDestroy?: () => void;
   /**
    * Called when the initial content does not match the schema, so the editor
-   * starts empty. Delivered once the editor is ready, before `onCreate`.
+   * starts empty. Also reports rejected external writes and schema changes.
    */
   onContentError?: (props: Omit<ContentErrorProps, 'editor'> & { editor: Editor }) => void;
   /**
@@ -82,23 +88,19 @@ export interface UseEditorOptions {
   onContentDiagnostic?: (props: Omit<ContentDiagnosticProps, 'editor'> & { editor: Editor }) => void;
 }
 
-/**
- * Whether the editor already holds `content`, compared as JSON. Loading
- * replaces an unknown list marker with the default marker and a heading level
- * the configuration lacks with the nearest configured level, so `content`
- * also counts as held once the same replacement makes it equal: a new but
- * equal value that still carries one must not replace the document and move
- * the selection. The plain comparison comes first, because the document
- * itself can hold such a value (a bound collaborative document before
- * normalizeContentAttributes runs), and its own JSON echoed back must not
- * replace it.
- */
-export function holdsJSONContent(editor: Editor, content: Content): boolean {
-  const current = stringify(editor.getJSON());
-  if (stringify(content) === current) return true;
-  if (content === null || typeof content !== 'object') return false;
+function holdsJSONContent(editor: Editor & { holdsJSONContent?(value: Content): boolean }, content: Content): boolean {
+  if (typeof editor.holdsJSONContent === 'function') return editor.holdsJSONContent(content);
+  // Compatibility with earlier supported 1.8.x peers without this method.
+  if (!content || typeof content !== 'object' || Array.isArray(content)) return false;
+  const sorted = (value: Content): string => JSON.stringify(value, (_key, item: unknown) => {
+    if (!item || typeof item !== 'object' || Array.isArray(item)) return item;
+    const record = item as Record<string, unknown>;
+    return Object.fromEntries(Object.keys(record).sort().map(key => [key, record[key]]));
+  });
+  const current = sorted(editor.getJSON());
+  if (sorted(content) === current) return true;
   const loaded = normalizeContent(content, editor.schema);
-  return loaded !== content && stringify(loaded) === current;
+  return loaded !== content && sorted(loaded) === current;
 }
 
 /**
@@ -119,15 +121,40 @@ export function useEditor(options: UseEditorOptions = {}): {
   editor: ShallowRef<Editor | null>;
   editorRef: Ref<HTMLDivElement | undefined>;
 } {
+  return useEditorBinding(options);
+}
+
+// Vue supplies absent optional props as undefined. Keep the reactive props
+// object intact so event handlers and watchers read the latest values.
+type EditorBinding = { readonly [K in keyof UseEditorOptions]?: UseEditorOptions[K] | undefined } & {
+  readonly modelValue?: Content | undefined;
+};
+
+export function useEditorBinding(
+  options: EditorBinding,
+  emitModelValue?: (value: string | JSONContent) => void,
+  hasModelListener?: () => boolean,
+): ReturnType<typeof useEditor> {
+  const bindContext = captureEditorContext();
   const editor = shallowRef<Editor | null>(null);
   const editorRef = ref<HTMLDivElement>();
-  let pendingContent: Content | null = null;
+  const readContent = (): Content | undefined => options.modelValue !== undefined ? options.modelValue : options.content;
+  let syncedContent: Content | undefined;
+  let syncedKey = options.documentKey;
+  let emitted: { value: Content; doc: Editor['state']['doc'] } | undefined;
+  let builtExtensions: readonly AnyExtension[] = [];
+  let blocked = false;
 
   function wireEvents(ed: Editor): void {
     // Follow core's events, which count changes that appended transactions make
     // and skip programmatic writes (setContent(content, false)) that set skipUpdate.
     ed.on('update', () => {
+      if (blocked) return;
       options.onUpdate?.({ editor: ed });
+      if (!emitModelValue || ed.isDestroyed || hasModelListener?.() === false) return;
+      const value = options.outputFormat === 'json' ? ed.getJSON() : readUpdateHTML(ed);
+      if (options.modelValue !== undefined) emitted = { value, doc: ed.state.doc };
+      emitModelValue(value);
     });
     ed.on('selectionUpdate', () => {
       options.onSelectionChange?.({ editor: ed });
@@ -142,13 +169,15 @@ export function useEditor(options: UseEditorOptions = {}): {
     });
   }
 
-  function createEditorInstance(element: HTMLElement, initialContent: Content, focus: FocusPosition): Editor {
-    const extensions = options.extensions ?? [];
-    const editable = options.editable ?? true;
+  function configuredExtensions(): AnyExtension[] {
     const defaults = (options.history ?? true)
       ? DEFAULT_EXTENSIONS
       : DEFAULT_EXTENSIONS.filter((extension) => extension.name !== 'history');
 
+    return [...defaults, ...(options.extensions ?? [])];
+  }
+
+  function createEditorInstance(element: HTMLElement, initialContent: Content, focus: FocusPosition): Editor {
     // Reports the editor makes while it is constructed wait until it is
     // announced, just before onCreate: its view does not exist yet.
     let constructionReports: (() => void)[] | null = [];
@@ -159,9 +188,11 @@ export function useEditor(options: UseEditorOptions = {}): {
 
     const ed: Editor = new Editor({
       element,
-      extensions: [...defaults, ...extensions],
+      // Initial node views are constructed before the editor ref is assigned.
+      onBeforeCreate: ({ editor }) => { bindContext(editor as Editor); },
+      extensions: configuredExtensions(),
       content: initialContent,
-      editable,
+      editable: options.editable ?? true,
       autofocus: focus,
       ...(options.preset ? { preset: options.preset } : {}),
       ...(options.i18n !== undefined ? { i18n: options.i18n } : {}),
@@ -180,18 +211,32 @@ export function useEditor(options: UseEditorOptions = {}): {
 
     markRaw(ed);
     wireEvents(ed);
+    emitted = undefined;
+    syncedContent = readContent();
+    syncedKey = options.documentKey;
+    builtExtensions = [...(options.extensions ?? [])];
+    blocked = false;
     editor.value = ed;
     const reports = constructionReports;
     constructionReports = null;
-    reports.forEach((deliver) => { deliver(); });
-    options.onCreate?.(ed);
+    try {
+      reports.forEach((deliver) => { deliver(); });
+      options.onCreate?.(ed);
+    } catch (error) {
+      editor.value = null;
+      try { ed.destroy(); } catch { /* Preserve the host error. */ }
+      throw error;
+    }
     return ed;
   }
 
   function destroyCurrentEditor(insertClone = true): void {
     const current = editor.value;
-    if (current && !current.isDestroyed) {
-      pendingContent = current.getJSON();
+    if (!current || current.isDestroyed) {
+      editor.value = null;
+      return;
+    }
+    try {
       options.onDestroy?.();
 
       // Clone editor DOM before destroy to prevent content flash during unmount
@@ -208,14 +253,15 @@ export function useEditor(options: UseEditorOptions = {}): {
         }
       }
 
+    } finally {
+      editor.value = null;
       current.destroy();
     }
-    editor.value = null;
   }
 
   if (options.immediatelyRender) {
     const element = document.createElement('div');
-    createEditorInstance(element, options.content ?? '', options.autofocus ?? false);
+    createEditorInstance(element, readContent() ?? '', options.autofocus ?? false);
   }
 
   onMounted(() => {
@@ -229,9 +275,7 @@ export function useEditor(options: UseEditorOptions = {}): {
     }
 
     const element = editorRef.value ?? document.createElement('div');
-    const initialContent = pendingContent ?? options.content ?? '';
-    pendingContent = null;
-    createEditorInstance(element, initialContent, options.autofocus ?? false);
+    createEditorInstance(element, readContent() ?? '', options.autofocus ?? false);
   });
 
   onScopeDispose(() => {
@@ -244,7 +288,7 @@ export function useEditor(options: UseEditorOptions = {}): {
     (newEditable) => {
       const ed = editor.value;
       if (ed && !ed.isDestroyed) {
-        ed.setEditable(newEditable);
+        if (!blocked) ed.setEditable(newEditable);
       }
     },
   );
@@ -258,38 +302,59 @@ export function useEditor(options: UseEditorOptions = {}): {
     },
   );
 
-  // Recreate editor when extensions array reference changes
-  watch(
-    () => options.extensions,
-    (newExtensions, oldExtensions) => {
-      if (!editor.value || editor.value.isDestroyed) return;
-      if (newExtensions === oldExtensions) return;
+  function reject(ed: Editor, candidate: Content, error: unknown): void {
+    blocked = !Object.is(options.documentKey, syncedKey) || readContent() !== syncedContent;
+    const editable = !blocked && (options.editable ?? true);
+    if (ed.isEditable !== editable) ed.setEditable(editable);
+    options.onContentError?.({
+      editor: ed, content: candidate,
+      error: error instanceof Error ? error : new Error('The editor rejected the replacement document.'),
+    });
+  }
 
-      const element = editor.value.view.dom.parentElement ?? document.createElement('div');
-      destroyCurrentEditor(false);
-      const initialContent = pendingContent ?? '';
-      pendingContent = null;
-      createEditorInstance(element, initialContent, false);
-    },
-  );
-
-  // Sync content from outside
+  // Read both inputs in one pass so a document for a new schema never goes
+  // through the previous schema. Compare inline extension arrays by item.
   watch(
-    () => options.content,
-    (newContent) => {
+    [readContent, () => [...(options.extensions ?? [])], () => options.documentKey],
+    ([content, next, key], [oldContent, oldList, oldKey]) => {
       const ed = editor.value;
-      if (!ed || ed.isDestroyed || newContent === undefined) return;
-
-      const outputFormat = options.outputFormat ?? 'html';
-      if (outputFormat === 'html') {
-        if (newContent !== ed.getHTML()) {
-          ed.setContent(newContent, false);
+      if (!ed || ed.isDestroyed) return;
+      const matches = (items: readonly AnyExtension[]): boolean =>
+        next.length === items.length && next.every((item, index) => item === items[index]);
+      if (Object.is(key, oldKey) && content === oldContent && matches(oldList)) return;
+      const switched = !Object.is(key, syncedKey);
+      const changed = content !== undefined && content !== syncedContent;
+      // Older core peers without structural comparison also predate silent history resets.
+      if (!matches(builtExtensions) || (switched && typeof ed.holdsJSONContent !== 'function')) {
+        const candidate = changed || switched ? content ?? '' : ed.getJSON();
+        try {
+          createDocument(candidate, createSchema(configuredExtensions()));
+        } catch (error) {
+          reject(ed, candidate, error);
+          return;
         }
-      } else {
-        if (!holdsJSONContent(ed, newContent)) {
-          ed.setContent(newContent, false);
+        const element = ed.view.dom.parentElement ?? document.createElement('div');
+        destroyCurrentEditor(false);
+        createEditorInstance(element, candidate, false);
+        return;
+      }
+
+      // Avoid serializing the document again when v-model echoes this edit.
+      const echo = emitted?.doc === ed.state.doc && emitted.value === content;
+      emitted = undefined;
+      if (switched || (changed && !echo)) {
+        const candidate = content ?? '';
+        const holds = !switched && (options.outputFormat === 'json'
+          ? holdsJSONContent(ed, candidate) : candidate === ed.getHTML());
+        if (!holds && !ed.setContent(candidate, false)) {
+          reject(ed, candidate, null);
+          return;
         }
       }
+      syncedContent = content;
+      syncedKey = key;
+      if (blocked && (options.editable ?? true)) ed.setEditable(true);
+      blocked = false;
     },
     { flush: 'post' },
   );

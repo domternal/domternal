@@ -77,6 +77,19 @@ const LISTS = {
 };
 
 describe('SmartPaste split guard', () => {
+  it.each(['start', 'end', 'range'])('keeps pasted lists inside a nested quote at the %s', position => {
+    const ed = mount('<ul><li><p>Label</p><blockquote><p>Body</p></blockquote></li></ul>', 'Body');
+    const end = ed.state.selection.to;
+    const from = position === 'end' ? end : end - 4;
+    ed.view.dispatch(ed.state.tr.setSelection(TextSelection.create(ed.state.doc, from, position === 'range' ? end : from)));
+    paste(ed, LISTS['a bullet']);
+    const list = ed.state.doc.firstChild!;
+    expect(list.childCount).toBe(1);
+    expect(list.firstChild!.child(1).textContent).toBe(
+      position === 'range' ? 'Item' : position === 'start' ? 'ItemBody' : 'BodyItem',
+    );
+  });
+
   describe('a list pasted in the middle of a later block of a list item', () => {
     it.each(Object.entries(LISTS))('lands %s list between the halves of a heading, which cannot start an item', (_kind, list) => {
       const editor = mount('<ul><li><p>Label</p><h4>Hello world</h4></li></ul>', 'Hello ');

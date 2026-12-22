@@ -558,3 +558,30 @@ describe('FloatingMenuController', () => {
     });
   });
 });
+
+describe('FloatingMenuController.connectPopup', () => {
+  it('scopes options per popup and restores the application attributes in either close order', () => {
+    const editor = document.createElement('div');
+    editor.setAttribute('aria-controls', 'app');
+    editor.setAttribute('aria-activedescendant', 'original');
+    const first = document.createElement('div');
+    const second = document.createElement('div');
+    const one = FloatingMenuController.connectPopup(editor, first);
+    const two = FloatingMenuController.connectPopup(editor, second);
+    const a = document.createElement('button');
+    const b = document.createElement('button');
+    one.select(a, 0);
+    two.select(b, 0);
+    expect(a.id).not.toBe(b.id);
+    expect(editor.getAttribute('aria-activedescendant')).toBe(b.id);
+    one.destroy();
+    expect(editor.getAttribute('aria-controls')).toBe(`app ${second.id}`);
+    expect(editor.getAttribute('aria-activedescendant')).toBe(b.id);
+    two.select(null, 0);
+    expect(editor.hasAttribute('aria-activedescendant')).toBe(false);
+    two.destroy();
+    one.select(a, 1);
+    expect(editor.getAttribute('aria-controls')).toBe('app');
+    expect(editor.getAttribute('aria-activedescendant')).toBe('original');
+  });
+});

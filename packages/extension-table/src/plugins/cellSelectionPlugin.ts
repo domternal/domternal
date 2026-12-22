@@ -77,12 +77,15 @@ export function createCellSelectionPlugin(): Plugin {
             const el = domElementAt(view, anchorPos + 1);
             const container = el?.closest<HTMLElement>('.dm-table-container');
             const tv = container ? tableViewMap.get(container) : undefined;
+            // A row or column handle can select a second table directly,
+            // without a text selection between the two cell selections.
+            if (lastToolbarView && lastToolbarView !== tv) lastToolbarView.updateCellHandle(false);
+            lastToolbarView = tv ?? null;
             if (tv) {
               if (!tv.suppressCellToolbar) {
                 tv.updateCellHandle(true);
               }
               tv.hideCellHandle();
-              lastToolbarView = tv;
             }
             if (lastHandleView && lastHandleView !== tv) {
               lastHandleView.hideCellHandle();
@@ -127,6 +130,11 @@ export function createCellSelectionPlugin(): Plugin {
               }
             }
           }
+        },
+        destroy() {
+          lastToolbarView?.updateCellHandle(false);
+          lastHandleView?.hideCellHandle();
+          resizingView?.showAfterResize();
         },
       };
     },

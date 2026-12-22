@@ -11,6 +11,8 @@
  *   .toggleBold()
  *   .run();
  */
+import { mixesHistoryWithEdits } from './helpers/chainPreview.js';
+import { previewCommands } from './CanChecker.js';
 import type { EditorState, Transaction } from '@domternal/pm/state';
 import type { EditorView } from '@domternal/pm/view';
 import type {
@@ -129,84 +131,8 @@ export class ChainBuilder {
    * Gets cached CanCommands proxy or builds new one
    */
   private buildCanCommands(): CanCommands {
-    if (this._cachedCanCommands) {
-      return this._cachedCanCommands;
-    }
-
-    const { editor, rawCommands, tr } = this;
-
-    this._cachedCanCommands = new Proxy({} as CanCommands, {
-      get: (_, name: string) => {
-        if (name === 'chain') {
-          // Return a function that creates a CanChainBuilder
-          return () => this.buildCanChainCommands();
-        }
-
-        const rawCommand = rawCommands[name];
-        if (!rawCommand) {
-          return () => false;
-        }
-        return (...args: unknown[]) => {
-          // Dry run - dispatch is undefined
-          const props: CommandProps = {
-            editor: editor,
-            state: editor.view.state,
-            tr,
-            dispatch: undefined,
-            chain: () => this.proxy(),
-            can: () => this.buildCanCommands(),
-            commands: this.buildSingleCommands(),
-          };
-          return (rawCommand as (...a: unknown[]) => Command)(...args)(props);
-        };
-      },
-    });
-
+    this._cachedCanCommands ??= previewCommands(this.editor, this.rawCommands, this.tr);
     return this._cachedCanCommands;
-  }
-
-  /**
-   * Builds CanChainedCommands for chained dry-run checks
-   */
-  private buildCanChainCommands(): ChainedCommands {
-    const { editor, rawCommands, tr } = this;
-    let allSucceeded = true;
-
-    const canChainProxy = new Proxy({} as ChainedCommands, {
-      get: (_, name: string) => {
-        if (name === 'run') {
-          return () => allSucceeded;
-        }
-
-        const rawCommand = rawCommands[name];
-        if (!rawCommand) {
-          return () => {
-            allSucceeded = false;
-            return canChainProxy;
-          };
-        }
-
-        return (...args: unknown[]) => {
-          // Dry run - dispatch is undefined
-          const props: CommandProps = {
-            editor: editor,
-            state: editor.view.state,
-            tr,
-            dispatch: undefined,
-            chain: () => this.proxy(),
-            can: () => this.buildCanCommands(),
-            commands: this.buildSingleCommands(),
-          };
-          const result = (rawCommand as (...a: unknown[]) => Command)(...args)(props);
-          if (!result) {
-            allSucceeded = false;
-          }
-          return canChainProxy;
-        };
-      },
-    });
-
-    return canChainProxy;
   }
 
   /**
@@ -225,7 +151,7 @@ export class ChainBuilder {
     const commandIndex = this._commandIndex++;
     const props = this.buildCommandProps();
     const result = fn(props);
-    if (!result && !this._failure) {
+    if ((!result || mixesHistoryWithEdits(this.tr)) && !this._failure) {
       this.shouldDispatch = false;
       this._failure = { command: 'command', args: [fn], index: commandIndex };
     }
@@ -256,11 +182,9 @@ export class ChainBuilder {
   run(): boolean {
     const { editor, tr, shouldDispatch } = this;
 
-    if (editor.isDestroyed) {
-      return false;
-    }
-
-    if (!shouldDispatch) {
+    // A chain belongs to the document it started on and may run only once.
+    this.shouldDispatch = false;
+    if (editor.isDestroyed || tr.before !== editor.view.state.doc || !shouldDispatch || mixesHistoryWithEdits(tr)) {
       return false;
     }
 
@@ -323,7 +247,7 @@ export class ChainBuilder {
           const commandIndex = this._commandIndex++;
           const props = this.buildCommandProps();
           const result = (rawCommand as (...a: unknown[]) => Command)(...args)(props);
-          if (!result && !this._failure) {
+          if ((!result || mixesHistoryWithEdits(this.tr)) && !this._failure) {
             this.shouldDispatch = false;
             this._failure = { command: name, args, index: commandIndex };
           }

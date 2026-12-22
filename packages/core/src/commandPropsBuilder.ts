@@ -4,7 +4,6 @@
  * Provides a factory for creating CommandProps objects with configurable
  * dispatch behavior, used by both ChainBuilder and CanChecker.
  */
-import { TextSelection } from '@domternal/pm/state';
 import type { EditorState, Transaction } from '@domternal/pm/state';
 import type { EditorView } from '@domternal/pm/view';
 import type {
@@ -79,13 +78,26 @@ export function buildCommandProps(options: BuildCommandPropsOptions): CommandPro
   return {
     // CommandPropsEditor is intentionally the minimal shape CommandProps consumes here.
     editor: editor,
-    state: editor.view.state,
+    get state() { return pendingState(editor.view.state, tr); },
     tr,
     dispatch,
     chain,
     can,
     commands: commands(),
   };
+}
+
+// Preserve plugin state without running applyTransaction or plugin hooks.
+// Commands that build a fresh state.tr need the current chain's positions.
+export function pendingState(state: EditorState, tr: Transaction): EditorState {
+  if (state.doc === tr.doc && state.selection === tr.selection && state.storedMarks === tr.storedMarks) {
+    return state;
+  }
+  return Object.create(state, {
+    doc: { value: tr.doc },
+    selection: { value: tr.selection },
+    storedMarks: { value: tr.storedMarks },
+  }) as EditorState;
 }
 
 /**
@@ -123,9 +135,8 @@ export function createAccumulatingDispatch(sharedTr: Transaction): (tr: Transact
       // We must re-create the selection against sharedTr.doc because
       // ResolvedPos objects are bound to their document instance.
       if (transaction.selectionSet) {
-        const { from, to } = transaction.selection;
         try {
-          sharedTr.setSelection(TextSelection.create(sharedTr.doc, from, to));
+          sharedTr.setSelection(transaction.selection.getBookmark().resolve(sharedTr.doc));
         } catch {
           // Positions may be invalid if documents diverged - skip
         }

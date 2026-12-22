@@ -307,6 +307,20 @@ describe('ChainBuilder', () => {
     });
   });
 
+  it('refuses stale and already dispatched chains without mutating the live document', () => {
+    const editor = createMockEditor();
+    const make = () => createChainBuilder({ editor, rawCommands: testCommands });
+    const stale = make().insertText('old');
+    const current = make().insertText('new');
+    expect(current.run()).toBe(true);
+    const state = editor.view.state;
+    expect(current.run()).toBe(false);
+    expect(stale.run()).toBe(false);
+    expect(editor.view.state).toBe(state);
+    expect(editor.view.state.doc.textContent).toBe('new');
+    editor.view.destroy();
+  });
+
   describe('getFailure()', () => {
     it('returns null when no failure', () => {
       const editor = createMockEditor();

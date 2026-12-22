@@ -211,9 +211,47 @@ SVG for custom `IconSet` values. See the [security guide](https://domternal.dev/
 `onUpdate` runs for accepted document changes, including changes appended by
 plugins, unless the original transaction sets `skipUpdate`. For example,
 `editor.setContent(content)` emits an update by default, while
-`editor.setContent(content, false)` suppresses it. A plugin veto prevents the update. See the
+`editor.setContent(content, false)` suppresses it. A plugin veto prevents the update and
+makes `editor.setContent()` and `editor.clearContent()` return false. The lower-level
+`editor.commands.*` and `chain().run()` still report command execution. See the
 [transaction contract](https://domternal.dev/v1/guides/editor-api/#transaction-flow)
 when connecting autosave or external state.
+
+The editor copies nested JSON attributes on input. Changing the object you
+passed in later does not change the document or its history. Calling
+`editor.clearContent()` resets document attributes to their schema defaults.
+
+When switching documents, use `editor.setContent(next, false)`. Silent writes and
+silent clears reset the built-in undo and redo stacks after acceptance. For a
+switch that should emit an update, pass `{ resetHistory: true }`. For an echo
+of the same document, `{ emitUpdate: false, resetHistory: false }` retains
+local history and avoids replacing identical content. Ordinary edits are
+undoable as before. Collaboration bindings manage their own history.
+
+Use `editor.can().chain()` to check a sequence without dispatching it. Built-in
+content, mark and selection operations such as `selectAll().deleteSelection()` preview
+their changes on a separate transaction. Extension commands receive an undefined
+`dispatch` and may only check availability. A successful check does not guarantee
+that plugins will accept the final transaction.
+
+Use undo or redo as a separate history action. You can combine it with focus
+and selection changes. A chain that mixes a history action with a document
+edit or another history action returns `false` without applying its changes.
+
+### Character and word limits
+
+Character limits default to UTF-16 code units. Use
+`CharacterCount.configure({ mode: 'grapheme', limit: 280 })` to count combined
+characters and emoji sequences as one character each. Environments without
+`Intl.Segmenter` count Unicode code points instead.
+
+`CharacterCount` counts words across paragraphs and hard breaks. Plain text from
+`getText()` and `generateText()` preserves hard breaks as newlines. If an initial
+or shared document exceeds a limit, users can shorten it in stages. The editor
+blocks local increases over the limit. Undo and redo can restore a previously
+accepted document, and changes already applied to a shared Yjs document are
+accepted too. Concurrent edits can therefore
+exceed a limit. Use `isLimitExceeded()` before publishing when the limit is strict.
 
 ## Server-side rendering
 

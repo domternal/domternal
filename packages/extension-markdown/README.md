@@ -99,6 +99,10 @@ Always inspect `warnings` when export fidelity matters. Each warning has `code`,
 | `lossy-attribute` | An attribute cannot be represented, such as alignment, explicit list markers or image dimensions. |
 | `lossy-structure` | Structure is simplified, such as merged cells, details blocks or mentions. |
 
+GitHub-flavored Markdown treats the entire first row as the table header and every subsequent row as data. Export returns a `lossy-structure` warning when this changes cell roles, including tables with no headers. Explicit left alignment uses `:---`, while an unaligned column uses `---`.
+
+Export keeps a multiline heading on one line and omits trailing hard breaks. Both changes produce a `lossy-structure` warning.
+
 Markdown cannot retain every editor feature. Colors, underline, line height, cell styling and complex tables can lose information. Generated table-of-contents blocks and images without an allowed source are omitted with warnings. Supported content round-trips through the document model; serialization may normalize the original Markdown spelling.
 
 Headings follow the destination's configured levels. Links and images follow its URL policy on import and export. Math needs the math nodes and uses guarded GitHub/GitLab forms when ordinary dollar delimiters would be ambiguous. See the [detailed guide](https://domternal.dev/v1/extensions/markdown/) for mappings, escaping, math, heading rules and [custom serializers](https://domternal.dev/v1/extensions/markdown/#custom-nodes-and-marks).
@@ -132,6 +136,8 @@ const parser = createMarkdownParser(schema);
 const serializer = createMarkdownSerializer();
 const result = serializer.serialize(parser.parse('Another paragraph.'));
 ```
+
+Pass an individual block to `serializeMarkdown` or `serializer.serialize` to export just that block, including its Markdown syntax.
 
 Use your application's schema to retain richer features. One-shot helpers rebuild their parser or serializer on each call. With the extension installed, `editor.storage.markdown.parser` and `.serializer` hold the configured instances after initialization. Custom export mappings work through `Markdown.configure({ specs })` or the `specs` option of `serializeMarkdown`.
 

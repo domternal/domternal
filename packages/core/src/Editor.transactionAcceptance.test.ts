@@ -558,6 +558,25 @@ describe('Editor commands under a plugin veto', () => {
     expect(events).toEqual([]);
   });
 
+  it('reports the actual result of direct document replacements', () => {
+    const { editor: instance, events } = mountVeto();
+    const before = instance.state;
+    expect(instance.setContent('<p>Blocked</p>')).toBe(false);
+    expect(instance.clearContent(false)).toBe(false);
+    expect(instance.state).toBe(before);
+    expect(events).toEqual([]);
+  });
+
+  it('accepts equivalent documents and refuses replacements after destruction', () => {
+    const instance = new Editor({ extensions: [Document, Paragraph, Text], content: '<p>Start</p>' });
+    editor = instance;
+    expect(instance.setContent(instance.getJSON(), false)).toBe(true);
+    expect(instance.clearContent()).toBe(true);
+    instance.destroy();
+    expect(instance.setContent('<p>After</p>')).toBe(false);
+    expect(instance.clearContent()).toBe(false);
+  });
+
   it('installs a new state object for every accepted dispatch', () => {
     const { editor: instance } = mountVeto();
     const before = instance.state;

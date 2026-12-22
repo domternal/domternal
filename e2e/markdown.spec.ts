@@ -6,6 +6,8 @@
 import { test } from './fixtures.js';
 import { test as clipboardTest } from './native-clipboard.js';
 import { expect, type Page } from '@playwright/test';
+import type { Editor } from '@domternal/core';
+import type { MarkdownStorage } from '@domternal/extension-markdown';
 import { demoTargets, type DemoTarget } from './targets.js';
 
 const README_MARKDOWN = [
@@ -164,11 +166,121 @@ function runCommand(page: Page, name: string, markdown: string): Promise<boolean
   );
 }
 
+function exportMarkdown(page: Page): Promise<string> {
+  return page.evaluate(() => {
+    const ed = (window as unknown as Record<string, unknown>)['__DEMO_EDITOR__'] as {
+      state: { doc: unknown };
+      storage: { markdown: { serializer: { serialize: (doc: unknown) => { markdown: string } } } };
+    };
+    return ed.storage.markdown.serializer.serialize(ed.state.doc).markdown;
+  });
+}
+
 for (const target of demoTargets) {
   test.describe(`${target.name} - markdown extension`, () => {
     test.beforeEach(async ({ page }) => {
       await goNotion(page, target);
       await setContent(page, '<p></p>');
+    });
+
+    test('audit: exporting one table preserves its header and explicit left alignment', async ({ page }) => {
+      const source = '| A | B |\n| :--- | --- |\n| x | y |';
+      expect(await runCommand(page, 'setMarkdownContent', source + '\n\nOutside')).toBe(true);
+      const result = await page.evaluate(() => {
+        const ed = (window as unknown as { __DEMO_EDITOR__: Editor }).__DEMO_EDITOR__;
+        const storage = ed.storage['markdown'] as MarkdownStorage;
+        return storage.serializer!.serialize(ed.state.doc.child(0));
+      });
+      expect(result.markdown).toBe(source);
+      expect(await runCommand(page, 'setMarkdownContent', result.markdown)).toBe(true);
+      const editor = page.locator(target.editorSelector);
+      await expect(editor.locator('table th')).toHaveText(['A', 'B']);
+      await expect(editor.locator('table td')).toHaveText(['x', 'y']);
+      await expect(editor).not.toContainText('Outside');
+    });
+
+    test('audit: a quote stays in the first list item across an export and import', async ({ page }) => {
+      expect(await runCommand(page, 'setMarkdownContent', '- > Quote\n- Next')).toBe(true);
+      expect(await runCommand(page, 'setMarkdownContent', await exportMarkdown(page))).toBe(true);
+      const items = page.locator(target.editorSelector).locator('ul li');
+      await expect(items).toHaveCount(2);
+      await expect(items.first().locator('blockquote')).toHaveText('Quote');
+      await expect(items.last()).toHaveText('Next');
+    });
+
+    test('audit: a multiline heading stays together and warns about its break', async ({ page }) => {
+      await setContent(page, '<h2>First<br>Second</h2>');
+      const result = await page.evaluate(() => {
+        const ed = (window as unknown as { __DEMO_EDITOR__: Editor }).__DEMO_EDITOR__;
+        const storage = ed.storage['markdown'] as MarkdownStorage;
+        return storage.serializer!.serialize(ed.state.doc);
+      });
+      expect(result.warnings).toContainEqual(expect.objectContaining({ code: 'lossy-structure', nodeType: 'heading' }));
+      expect(await runCommand(page, 'setMarkdownContent', result.markdown)).toBe(true);
+      await expect(page.locator(target.editorSelector).locator('h2')).toHaveText('First Second');
+    });
+
+    test('audit: the configured parser keeps every heading in a long document', async ({ page }) => {
+      const result = await page.evaluate(() => {
+        const ed = (window as unknown as { __DEMO_EDITOR__: Editor }).__DEMO_EDITOR__;
+        const storage = ed.storage['markdown'] as MarkdownStorage;
+        const doc = storage.parser!.parse('# Title\n\n'.repeat(5000) + '## End');
+        doc.check();
+        return { count: doc.childCount, last: doc.lastChild?.type.name, text: doc.lastChild?.textContent };
+      });
+      expect(result).toEqual({ count: 5001, last: 'heading', text: 'End' });
+    });
+
+    test('integrity: code inside emphasis preserves later marks and literal code spaces', async ({ page }) => {
+      const markdown = '**before `  npm  ` after** outside\n\n```ts\nconst x = 1;\n\n```';
+      const editor = page.locator(target.editorSelector);
+      const verify = async (): Promise<void> => {
+        await expect(editor.locator('strong')).toHaveText(['before', 'after']);
+        expect(await editor.locator('p code').textContent()).toBe(' npm ');
+        expect(await editor.locator('pre code').textContent()).toBe('const x = 1;\n');
+      };
+      expect(await runCommand(page, 'setMarkdownContent', markdown)).toBe(true);
+      await verify();
+      const exported = await exportMarkdown(page);
+      expect(await runCommand(page, 'setMarkdownContent', exported)).toBe(true);
+      await verify();
+    });
+
+    test('integrity: heading hashes and a zero-based list survive export and import', async ({ page }) => {
+      await setContent(page, '<h2>Topic ##</h2><ol start="0"><li>Zero</li><li>One</li></ol>');
+      expect(await runCommand(page, 'setMarkdownContent', await exportMarkdown(page))).toBe(true);
+      const editor = page.locator(target.editorSelector);
+      await expect(editor.locator('h2')).toHaveText('Topic ##');
+      await expect(editor.locator('ol')).toHaveAttribute('start', '0');
+      await expect(editor.locator('ol li')).toHaveText(['Zero', 'One']);
+    });
+
+    test('integrity: image alternatives keep inline code and omit formatting delimiters', async ({ page }) => {
+      const md = '![Install `npm` **here**](/image.png)';
+      await page.route('**/image.png', route => route.fulfill({
+        contentType: 'image/svg+xml', body: '<svg xmlns="http://www.w3.org/2000/svg" width="1" height="1"/>',
+      }));
+      expect(await runCommand(page, 'setMarkdownContent', md)).toBe(true);
+      const image = page.locator(target.editorSelector).locator('img[alt]');
+      await expect(image).toHaveAttribute('alt', 'Install npm here');
+      expect(await runCommand(page, 'setMarkdownContent', await exportMarkdown(page))).toBe(true);
+      await expect(image).toHaveAttribute('alt', 'Install npm here');
+    });
+
+    test('integrity: pipe table export reports the forced header and keeps all cells', async ({ page }) => {
+      await setContent(page, '<table><tr><td>A</td><td>B</td></tr><tr><td>C</td><td>D</td></tr></table>');
+      const editor = page.locator(target.editorSelector);
+      await expect(editor.locator('table td')).toHaveCount(4);
+      const result = await page.evaluate(() => {
+        const ed = (window as unknown as { __DEMO_EDITOR__: Editor }).__DEMO_EDITOR__;
+        const storage = ed.storage['markdown'] as MarkdownStorage;
+        return storage.serializer!.serialize(ed.state.doc);
+      });
+      const warnings = result.warnings.filter(item => item.code === 'lossy-structure' && item.nodeType === 'table');
+      expect(warnings).toHaveLength(1);
+      expect(await runCommand(page, 'setMarkdownContent', result.markdown)).toBe(true);
+      await expect(editor.locator('table th')).toHaveText(['A', 'B']);
+      await expect(editor.locator('table td')).toHaveText(['C', 'D']);
     });
 
     test('pasting markdown converts it to rich content', async ({ page }) => {
@@ -204,6 +316,25 @@ for (const target of demoTargets) {
       await expect(editor.locator('h2')).toHaveText('From command');
       await expect(editor.locator('table th, table td')).toHaveCount(4);
       await expect(editor.locator('ul[data-type="taskList"] li')).toHaveCount(1);
+    });
+
+    test('insertMarkdown keeps a summary intact when blocks cannot fit', async ({ page }) => {
+      await setContent(page, '<details><summary>Terms</summary><p>Keep this body</p></details>');
+      await focusEditor(page, 4);
+      const attempts = await page.evaluate(() => {
+        const editor = (window as unknown as { __DEMO_EDITOR__: Editor }).__DEMO_EDITOR__;
+        const before = editor.state.doc;
+        const can = editor.can().insertMarkdown('# Head');
+        const heading = editor.commands.insertMarkdown('# Head');
+        const blocks = editor.commands.insertMarkdown('First\n\nSecond');
+        return { can, heading, blocks, same: before.eq(editor.state.doc) };
+      });
+      expect(attempts).toEqual({ can: false, heading: false, blocks: false, same: true });
+      expect(await runCommand(page, 'insertMarkdown', '**X**')).toBe(true);
+      const editor = page.locator(target.editorSelector);
+      await expect(editor.locator('summary')).toHaveText('TeXrms');
+      await expect(editor.locator('summary strong')).toHaveText('X');
+      await expect(editor.locator('[data-details-content] p')).toHaveText('Keep this body');
     });
 
     test('setMarkdownContent replaces the document', async ({ page }) => {
@@ -315,19 +446,68 @@ for (const target of demoTargets) {
     test('the shared storage serializer round-trips the document', async ({ page }) => {
       const ok = await runCommand(page, 'setMarkdownContent', '## Title\n\n- [x] done\n- [ ] open');
       expect(ok).toBe(true);
-      const markdown = await page.evaluate(() => {
-        const ed = (window as unknown as Record<string, unknown>)['__DEMO_EDITOR__'] as
-          | {
-              state: { doc: unknown };
-              storage: Record<string, { serializer: { serialize: (doc: unknown) => { markdown: string } } }>;
-            }
-          | undefined;
-        if (!ed) throw new Error('editor missing');
-        const storage = ed.storage['markdown'];
-        if (!storage?.serializer) throw new Error('markdown storage missing');
-        return storage.serializer.serialize(ed.state.doc).markdown;
+      expect(await exportMarkdown(page)).toBe('## Title\n\n- [x] done\n- [ ] open');
+    });
+
+    test('export and reimport keep adjacent lists, checked tasks and numbering separate', async ({ page }) => {
+      const source = '- [x] Done\n- [ ] Later\n\n* Note\n\n+ [ ] Review\n\n1. First\n\n5) Fifth';
+      expect(await runCommand(page, 'setMarkdownContent', source)).toBe(true);
+      const markdown = await exportMarkdown(page);
+      await setContent(page, '<p></p>');
+      expect(await runCommand(page, 'setMarkdownContent', markdown)).toBe(true);
+      const editor = page.locator(target.editorSelector);
+      await expect(editor.locator('ul[data-type="taskList"]')).toHaveCount(2);
+      const tasks = editor.locator('li[data-type="taskItem"]');
+      await expect(tasks).toHaveText(['Done', 'Later', 'Review']);
+      await expect(tasks.first()).toHaveAttribute('data-checked', 'true');
+      await expect(tasks.last()).toHaveAttribute('data-checked', 'false');
+      await expect(editor.locator('ul:not([data-type="taskList"]) li')).toHaveText('Note');
+      await expect(editor.locator('ol')).toHaveCount(2);
+      await expect(editor.locator('ol').last()).toHaveAttribute('start', '5');
+    });
+
+    test('a pipe table preserves literal backslashes in code, text and LaTeX', async ({ page }) => {
+      const norm = '\\|x\\|';
+      await setContent(page,
+        '<table><tr><th>Text</th><th>Code</th><th>Math</th><th>Last</th></tr>' +
+        `<tr><td>${norm}</td><td><code>${norm}</code></td>` +
+        `<td><span data-type="math-inline" data-latex="${norm}"></span></td><td>end</td></tr></table>`,
+      );
+      const markdown = await exportMarkdown(page);
+      await setContent(page, '<p></p>');
+      expect(await runCommand(page, 'setMarkdownContent', markdown)).toBe(true);
+      const cells = page.locator(target.editorSelector).locator('table td');
+      await expect(cells).toHaveCount(4);
+      await expect(cells.first()).toHaveText(norm);
+      await expect(cells.nth(1).locator('code')).toHaveText(norm);
+      await expect(cells.nth(2).locator('.dm-math-inline')).toHaveCount(1);
+      await expect(cells.last()).toHaveText('end');
+      const latex = await page.evaluate(() => {
+        const editor = (window as unknown as { __DEMO_EDITOR__: Editor }).__DEMO_EDITOR__;
+        const sources: string[] = [];
+        editor.state.doc.descendants(node => {
+          if (node.type.name === 'mathInline') sources.push(String(node.attrs['latex']));
+        });
+        return sources;
       });
-      expect(markdown).toBe('## Title\n\n- [x] done\n- [ ] open');
+      expect(latex).toEqual([norm]);
+    });
+
+    test('export and reimport keep URL punctuation, signs and line breaks literal', async ({ page }) => {
+      const href = 'https://example.org/~me/_ping?x=$no';
+      await setContent(page,
+        `<p><a href="${href}">${href}</a></p>` +
+        '<p>1) Balance<br>- 250 €</p><p>Notes<br>===</p><p>Age<br>&gt; 18</p>',
+      );
+      const markdown = await exportMarkdown(page);
+      await setContent(page, '<p></p>');
+      expect(await runCommand(page, 'setMarkdownContent', markdown)).toBe(true);
+      const editor = page.locator(target.editorSelector);
+      await expect(editor.locator('a')).toHaveAttribute('href', href);
+      await expect(editor.locator('a')).toHaveText(href);
+      await expect(editor.locator('ol, ul, h1, h2, blockquote')).toHaveCount(0);
+      await expect(editor.locator('p br:not(.ProseMirror-trailingBreak)')).toHaveCount(3);
+      await expect(editor.locator('p')).toHaveText([href, '1) Balance- 250 €', 'Notes===', 'Age> 18']);
     });
   });
 }

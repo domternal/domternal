@@ -285,6 +285,28 @@ describe('MathInline input rule', () => {
   });
 });
 
+describe('insertMathBlock placement', () => {
+  it.each(['|', 'Ti|tle'])('refuses a block in summary %s without splitting the disclosure', title => {
+    const ed = mount(`<details><summary>${title}</summary><div data-type="detailsContent"><p>Body</p></div></details>`);
+    const before = ed.state;
+    expect(ed.can().insertMathBlock()).toBe(false);
+    expect(ed.commands.insertMathBlock()).toBe(false);
+    expect(ed.commands.insertMathBlock('x')).toBe(false);
+    expect(ed.state).toBe(before);
+    expect(editTarget(ed)).toBeNull();
+    expect(document.querySelector('.dm-math-popover[data-show]')).toBeNull();
+  });
+
+  it('still opens the editor after a required list paragraph', () => {
+    const ed = mount('<ul><li><p>|</p></li></ul>');
+    expect(ed.can().insertMathBlock()).toBe(true);
+    expect(ed.commands.insertMathBlock()).toBe(true);
+    expect(editTarget(ed)).toBe('mathBlock');
+    pressInPopover('Enter', 'y=2');
+    expect(blocks(ed)).toContain('listItem(paragraph, mathBlock{"y=2"})');
+  });
+});
+
 describe('MathBlock input rule', () => {
   it.each([
     ['a paragraph', '<p>First</p><p>|</p>', 'paragraph("First") | mathBlock{""} | paragraph'],

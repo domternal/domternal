@@ -5,7 +5,7 @@
  */
 import { placeClipboardPaste } from '@domternal/core/clipboard';
 import { Fragment, Slice } from '@domternal/pm/model';
-import type { Node as PMNode, NodeType } from '@domternal/pm/model';
+import type { Node as PMNode, NodeType, ResolvedPos } from '@domternal/pm/model';
 import { Plugin, PluginKey } from '@domternal/pm/state';
 import type { Transaction } from '@domternal/pm/state';
 import type { MarkdownParser } from './parser/parser.js';
@@ -150,6 +150,13 @@ function blocksAfter(doc: PMNode, type: NodeType): Fragment {
   return Fragment.fromArray(blocks);
 }
 
+/** An isolated textblock that cannot accept these blocks as siblings, such as a summary. */
+export function blocksWouldSplitParent($pos: ResolvedPos, doc: PMNode): boolean {
+  if (!$pos.parent.isTextblock || !$pos.parent.type.spec.isolating || !$pos.depth) return false;
+  const after = $pos.index(-1) + 1;
+  return !$pos.node(-1).canReplace(after, after, blocksAfter(doc, $pos.parent.type));
+}
+
 /** Whether a parsed document holds text or a leaf node, such as a rule or an image. */
 function showsSomething(doc: PMNode): boolean {
   let found = false;
@@ -207,8 +214,7 @@ export function markdownPastePlugin(getParser: () => MarkdownParser): Plugin {
         // the text it was otherwise. Several lines go where the textblock's node places pasted
         // blocks, as Details puts them in its content, or paste as the text they were.
         const { $from } = view.state.selection;
-        const textOnly = $from.parent.isTextblock && $from.parent.type.spec.isolating === true && $from.depth > 0
-          && !$from.node(-1).canReplace($from.index(-1) + 1, $from.index(-1) + 1, blocksAfter(doc, $from.parent.type));
+        const textOnly = blocksWouldSplitParent($from, doc);
         if (tr === undefined && textOnly && !paragraph) {
           if (!/[\n\r]/.test(text.trim())) {
             if (!single || !first.isTextblock || first.type.spec.code === true) return false;

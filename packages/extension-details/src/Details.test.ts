@@ -2,7 +2,7 @@ import { describe, it, expect, afterEach } from 'vitest';
 import { Details } from './Details.js';
 import { DetailsSummary } from './DetailsSummary.js';
 import { DetailsContent } from './DetailsContent.js';
-import { Document, Text, Paragraph, Editor, Bold, Italic } from '@domternal/core';
+import { Document, Text, Paragraph, Editor, Bold, HardBreak, History, Italic, UniqueID } from '@domternal/core';
 import { TextSelection } from '@domternal/pm/state';
 
 const allExtensions = [Document, Text, Paragraph, Details, DetailsSummary, DetailsContent];
@@ -1317,6 +1317,29 @@ describe('setDetailsOpen command', () => {
     expect(typeof commands?.['setDetailsOpen']).toBe('function');
   });
 
+  it('wraps and opens the selected paragraph in one undoable chain', ({ onTestFinished }) => {
+    const element = document.body.appendChild(document.createElement('div'));
+    onTestFinished(() => { element.remove(); });
+    editor = new Editor({ element, extensions: [...persistExtensions, History], content: '<p>Body</p>' });
+    editor.view.setProps({ handleScrollToSelection: () => true });
+    expect(editor.chain().focus().setDetails().openDetails().run()).toBe(true);
+    expect(editor.state.doc.firstChild?.attrs['open']).toBe(true);
+    expect(editor.state.selection.$from.parent.type.name).toBe('detailsSummary');
+    expect(editor.state.doc.textContent).toBe('Body');
+    expect(editor.commands.undo()).toBe(true);
+    expect(editor.getHTML()).toBe('<p>Body</p>');
+  });
+
+  it('reads the current selection and open state throughout a chain', () => {
+    editor = new Editor({ extensions: persistExtensions, content: '<p>Body</p>' });
+    expect(editor.chain().toggleDetails().openDetails().closeDetails().run()).toBe(true);
+    expect(editor.state.doc.firstChild?.attrs['open']).toBe(false);
+    expect(editor.chain().unsetDetails().toggleDetails().openDetails().run()).toBe(true);
+    expect(editor.state.doc.firstChild?.attrs['open']).toBe(true);
+    expect(editor.chain().toggleDetails().setDetails().toggleDetails().run()).toBe(true);
+    expect(editor.getHTML()).toBe('<p>Body</p>');
+  });
+
   it('opens a closed details with setDetailsOpen(true)', () => {
     editor = new Editor({
       extensions: persistExtensions,
@@ -1993,6 +2016,19 @@ describe('persist mode toggle via NodeView', () => {
     }
   });
 
+  it('keeps the existing disclosure anchor through both toggle directions', () => {
+    editor = new Editor({
+      extensions: [...persistExtensions, UniqueID.configure({ types: ['details'] })],
+      content: '<details id="terms"><summary>Terms</summary><p>Body</p></details>',
+    });
+    const button = editor.view.dom.querySelector<HTMLButtonElement>('[data-type="details"] > button')!;
+    for (const open of [true, false]) {
+      button.click();
+      expect(editor.state.doc.child(0).attrs).toMatchObject({ open, id: 'terms' });
+      expect(editor.getHTML()).toContain('id="terms"');
+    }
+  });
+
   it('toggle button updates open attribute in persist mode', () => {
     editor = new Editor({
       extensions: persistExtensions,
@@ -2063,6 +2099,31 @@ describe('Backspace keyboard shortcut (behavioral)', () => {
     if (editor && !editor.isDestroyed) {
       editor.destroy();
     }
+  });
+
+  it.each([
+    ['emoji', '🚀'],
+    ['regional indicator flag', '🇭🇷'],
+    ['joined emoji', '👩🏽‍💻'],
+    ['combining accent', 'c\u030c'],
+    ['accent across marks', '<strong>c</strong>\u030c'],
+    ['inline node', '<br>'],
+  ])('deletes one complete %s and supports undo', (_label, fragment) => {
+    editor = new Editor({
+      extensions: [...allExtensions, History, Bold, HardBreak],
+      content: `<details><summary>Before${fragment}After</summary><p>Body</p></details>`,
+    });
+    const before = editor.state.doc;
+    const pos = 2 + before.child(0).child(0).content.size - 'After'.length;
+    editor.view.dispatch(editor.state.tr.setSelection(TextSelection.create(before, pos)));
+    const event = new KeyboardEvent('keydown', { key: 'Backspace', keyCode: 8 });
+    const { view } = editor;
+    expect(view.someProp('handleKeyDown', handle => handle(view, event))).toBe(true);
+    expect(editor.state.doc.child(0).child(0).textContent).toBe('BeforeAfter');
+    expect(editor.state.doc.child(0).child(0).childCount).toBe(1);
+    expect(editor.state.selection.from).toBe(2 + 'Before'.length);
+    expect(editor.commands.undo()).toBe(true);
+    expect(editor.state.doc.eq(before)).toBe(true);
   });
 
   it('unsets details when cursor is at start of summary', () => {

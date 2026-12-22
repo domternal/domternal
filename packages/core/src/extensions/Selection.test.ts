@@ -6,6 +6,8 @@ import { Selection } from './Selection.js';
 import { Document } from '../nodes/Document.js';
 import { Text } from '../nodes/Text.js';
 import { Paragraph } from '../nodes/Paragraph.js';
+import { Bold } from '../marks/Bold.js';
+import { HardBreak } from '../nodes/HardBreak.js';
 import { HorizontalRule } from '../nodes/HorizontalRule.js';
 import { Editor } from '../Editor.js';
 
@@ -80,6 +82,43 @@ describe('Selection', () => {
       if (editor && !editor.isDestroyed) {
         editor.destroy();
       }
+    });
+
+    it('uses the preview document and selection in either direction without dispatching', () => {
+      editor = new Editor({ extensions: [Document, Text, Paragraph, Selection], content: '<p>xyz</p>' });
+      const before = editor.state;
+      expect(editor.can().chain().selectAll().setSelection(1).deleteSelection().run()).toBe(false);
+      expect(editor.chain().selectAll().setSelection(1).deleteSelection().run()).toBe(false);
+      expect(editor.can().chain().setContent('<p>abc</p>').setSelection(3, 1).deleteSelection().run()).toBe(true);
+      expect(editor.can().chain().extendSelection('right').deleteSelection().run()).toBe(true);
+      expect(editor.can().chain().selectParentNode().deleteSelection().run()).toBe(true);
+      expect(editor.can().chain().selectNode(0).deleteSelection().run()).toBe(true);
+      expect(editor.state).toBe(before);
+      expect(editor.chain().setContent('<p>abc</p>').setSelection(3, 1).deleteSelection().run()).toBe(true);
+      expect(editor.getText()).toBe('c');
+    });
+
+    it('previews selecting a preceding node after the document has changed', () => {
+      editor = new Editor({ extensions: [Document, Text, Paragraph, HorizontalRule, Selection], content: '<p>xyz</p>' });
+      const before = editor.state;
+      const html = '<hr><p>abc</p>';
+      expect(editor.can().chain().setContent(html).setSelection(2).selectNodeBackward().deleteSelection().run()).toBe(true);
+      expect(editor.state).toBe(before);
+      expect(editor.chain().setContent(html).setSelection(2).selectNodeBackward().deleteSelection().run()).toBe(true);
+      expect(editor.getHTML()).toBe('<p>abc</p>');
+    });
+
+    it('refuses invalid anchor and head positions without throwing or changing the selection', () => {
+      editor = new Editor({ extensions: [Document, Text, Paragraph, Selection], content: '<p>xyz</p>' });
+      const before = editor.state;
+      for (const pos of [-1, 100, NaN, 1.2, Infinity]) {
+        expect(editor.can().chain().setSelection(pos, 1).run()).toBe(false);
+        expect(editor.commands.setSelection(1, pos)).toBe(false);
+        expect(editor.commands.setSelection(pos, 1)).toBe(false);
+        expect(editor.commands.selectNode(pos)).toBe(false);
+      }
+      expect(editor.commands.selectNode(2)).toBe(false);
+      expect(editor.state).toBe(before);
     });
 
     it('works with Editor', () => {
@@ -251,6 +290,37 @@ describe('Selection', () => {
     });
 
     describe('extendSelection command', () => {
+      it.each(['😀', '👩‍💻', '🇭🇷', 'e\u0301'])('extends over a whole %s from either side', character => {
+        editor = new Editor({ extensions: [Document, Text, Paragraph, Selection], content: '<p>A' + character + 'B</p>' });
+        editor.commands.setSelection(2);
+        expect(editor.commands.extendSelection('right')).toBe(true);
+        expect(editor.state.selection.to).toBe(2 + character.length);
+        editor.commands.setSelection(2 + character.length);
+        expect(editor.commands.extendSelection('left')).toBe(true);
+        expect(editor.state.selection.from).toBe(2);
+        editor.commands.deleteSelection();
+        expect(editor.getText()).toBe('AB');
+      });
+
+      it('joins marks for segmentation, treats inline atoms as units and steps between paragraphs', () => {
+        editor = new Editor({
+          extensions: [Document, Text, Paragraph, Selection, Bold, HardBreak],
+          content: '<p>A<strong>e</strong>\u0301<br>B</p><p>C</p>',
+        });
+        expect(editor.chain().setSelection(2).extendSelection('right').run()).toBe(true);
+        expect(editor.state.selection.to).toBe(4);
+        editor.commands.extendSelection('right');
+        expect(editor.state.selection.to).toBe(5);
+        editor.commands.setSelection(6);
+        editor.commands.extendSelection('right');
+        expect(editor.state.selection.to).toBe(8);
+        expect(editor.state.selection.$to.parent.inlineContent).toBe(true);
+        editor.commands.setSelection(8);
+        editor.commands.extendSelection('left');
+        expect(editor.state.selection.from).toBe(6);
+        expect(editor.commands.setSelection(7)).toBe(false);
+      });
+
       it('extends selection left', () => {
         editor = new Editor({
           extensions: [Document, Text, Paragraph, Selection],

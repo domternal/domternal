@@ -1,4 +1,5 @@
 import { describe, it, expect, afterEach } from 'vitest';
+import { CharacterCount } from './CharacterCount.js';
 import { History } from './History.js';
 import { Document } from '../nodes/Document.js';
 import { Text } from '../nodes/Text.js';
@@ -75,6 +76,47 @@ describe('History', () => {
   });
 
   describe('integration', () => {
+    it('refuses mixed edits or repeated history actions atomically in preview and execution', () => {
+      editor = new Editor({ extensions, content: '<p>draft</p>' });
+      editor.view.dispatch(editor.state.tr.insertText(' D', 6));
+      const before = editor.state;
+      expect(editor.can().chain().insertText('123').undo().run()).toBe(false);
+      expect(editor.can().chain().undo().insertText('123').run()).toBe(false);
+      expect(editor.can().chain().undo().undo().run()).toBe(false);
+      const replace = editor.chain().setContent('<p>another file</p>').undo();
+      expect(replace.run()).toBe(false);
+      expect(replace.getFailure()?.command).toBe('undo');
+      expect(editor.chain().clearContent().undo().run()).toBe(false);
+      expect(editor.chain().undo().undo().run()).toBe(false);
+      expect(editor.chain().undo().insertText('123').run()).toBe(false);
+      expect(editor.state).toBe(before);
+      expect(editor.can().chain().selectAll().undo().run()).toBe(true);
+      expect(editor.chain().selectAll().undo().run()).toBe(true);
+      expect(editor.getText()).toBe('draft');
+      expect(editor.can().chain().redo().clearContent().run()).toBe(false);
+      expect(editor.chain().redo().clearContent().run()).toBe(false);
+      expect(editor.chain().insertText('X').redo().run()).toBe(false);
+      expect(editor.chain().redo().run()).toBe(true);
+      expect(editor.getText()).toBe('draft D');
+    });
+
+    it.each([{ limit: 3 }, { wordLimit: 1 }, { mode: 'nodeSize' as const, limit: 7 }])(
+      'undo restores an over-limit document without allowing new growth: %j', options => {
+        editor = new Editor({
+          extensions: [...extensions, CharacterCount.configure(options)],
+          content: '<p>abc def</p>',
+        });
+        editor.view.dispatch(editor.state.tr.delete(4, 8));
+        expect(editor.getText()).toBe('abc');
+        expect(editor.commands.undo()).toBe(true);
+        expect(editor.getText()).toBe('abc def');
+        editor.view.dispatch(editor.state.tr.insertText(' extra', 8));
+        expect(editor.getText()).toBe('abc def');
+        expect(editor.commands.redo()).toBe(true);
+        expect(editor.getText()).toBe('abc');
+      },
+    );
+
     it('registers history plugin', () => {
       editor = new Editor({ extensions, content: '<p>test</p>' });
       expect(editor.state.plugins.length).toBeGreaterThan(0);

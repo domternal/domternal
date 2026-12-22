@@ -46,6 +46,25 @@ describe('mentionSuggestionPlugin', () => {
     document.body.appendChild(host);
   });
 
+  it('discards suggestions when locking the editor, including captured commands', () => {
+    const { renderer, onStart, onExit, onKeyDown } = makeRenderer();
+    const extension = Mention.configure({
+      suggestion: { char: '@', name: 'user', items: () => mockItems, render: () => renderer },
+    });
+    editor = new Editor({ element: host, extensions: [Document, Text, Paragraph, extension] });
+    editor.view.dispatch(editor.state.tr.insertText('@a'));
+    expect(onStart).toHaveBeenCalledOnce();
+    const props = onStart.mock.calls[0]![0] as MentionSuggestionProps;
+    editor.view.dom.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', isComposing: true }));
+    expect(onKeyDown).not.toHaveBeenCalled();
+    const doc = editor.state.doc;
+    editor.setEditable(false);
+    expect(onExit).toHaveBeenCalledOnce();
+    editor.setEditable(true);
+    props.command(mockItems[0]!);
+    expect(editor.state.doc).toBe(doc);
+  });
+
   afterEach(() => {
     if (editor && !editor.isDestroyed) editor.destroy();
     host.remove();
@@ -297,6 +316,42 @@ describe('mentionSuggestionPlugin', () => {
   });
 
   describe('async items with debounce', () => {
+    it.each([0, 40])('invalidates old commands before the next request with debounce %i', async debounce => {
+      vi.useFakeTimers();
+      try {
+        const { renderer, onStart, onExit, onKeyDown } = makeRenderer();
+        let reject!: () => void;
+        const extension = Mention.configure({
+          suggestion: {
+            char: '@', name: 'user', debounce, render: () => renderer,
+            items: ({ query }) => query === 'a' ? mockItems : new Promise<MentionItem[]>((_, fail) => { reject = fail; }),
+          },
+        });
+        editor = new Editor({ element: host, extensions: [Document, Text, Paragraph, extension] });
+        editor.view.dispatch(editor.state.tr.insertText('@a'));
+        await vi.advanceTimersByTimeAsync(debounce);
+        const first = onStart.mock.calls[0]![0] as MentionSuggestionProps;
+        editor.view.dispatch(editor.state.tr.insertText('n'));
+        expect(onExit).toHaveBeenCalledOnce();
+        first.command(mockItems[0]!);
+        expect(editor.getText()).toBe('@an');
+        await vi.advanceTimersByTimeAsync(debounce);
+        reject();
+        await vi.advanceTimersByTimeAsync(0);
+        editor.view.dom.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown' }));
+        expect(onKeyDown).not.toHaveBeenCalled();
+        editor.view.dispatch(editor.state.tr.delete(3, 4));
+        await vi.advanceTimersByTimeAsync(debounce);
+        first.command(mockItems[0]!);
+        expect(editor.getText()).toBe('@a');
+        const latest = onStart.mock.calls.at(-1)![0] as MentionSuggestionProps;
+        latest.command(mockItems[0]!);
+        expect(editor.state.doc.firstChild?.firstChild?.type.name).toBe('mention');
+      } finally {
+        vi.useRealTimers();
+      }
+    });
+
     it('handles async items callback', async () => {
       const { renderer, onStart } = makeRenderer();
       const CustomMention = Mention.configure({

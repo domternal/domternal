@@ -394,19 +394,21 @@ export function installedVersion(directory, dependency) {
  * Peer ranges on packages outside this workspace, judged against what is
  * installed here.
  *
- * These are the ranges nothing was checking: `react >=18`, `katex ^0.16.0 ||
- * ^0.17.0`, the three `@angular/*` at `>=17.1.0`. A range is a promise about
- * versions nobody here runs, so the only thing that can honestly be asserted is
- * the half that is testable: the range must admit the version this repository
- * develops and tests against, and that version must be declared as a
- * devDependency so it is visible rather than incidental. A peer range that
- * excludes the version we test is a promise contradicted by our own CI.
+ * The range must admit the version this repository tests and respect known
+ * API requirements. Each peer must be a devDependency so the installed
+ * version is deliberate.
  */
 export function peerRangeFailures({ directory, manifest }) {
   const failures = [];
   const label = manifest.name;
   for (const [dependency, range] of Object.entries(manifest.peerDependencies ?? {})) {
     if (dependency.startsWith(SCOPE)) continue;
+    if (label === '@domternal/angular' && dependency.startsWith('@angular/') &&
+        (!semver.validRange(range) || semver.intersects(range, '<17.3.0'))) {
+      failures.push(
+        `${label}: peerDependencies.${dependency} is "${range}", but output() requires Angular 17.3.0 or later`
+      );
+    }
     const declared = manifest.devDependencies?.[dependency];
     if (declared === undefined) {
       failures.push(

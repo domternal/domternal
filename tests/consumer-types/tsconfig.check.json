@@ -11,5 +11,8 @@
     "verbatimModuleSyntax": true,
     "isolatedModules": true
   },
+  // ng-packagr can inline inferred callback types from undeclared transitive
+  // packages. Resolve its declarations with pnpm's usual dependency isolation.
+  "files": ["../../packages/angular/dist/types/domternal-angular.d.ts"],
   "include": ["consumer.ts", "german-locales.ts"]
 }

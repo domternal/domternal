@@ -6,9 +6,9 @@
  * it is created and after every update, the Markdown input rule and the Edit alt text menu.
  */
 import { describe, it, expect, afterEach } from 'vitest';
-import { Document, Text, Paragraph, History, Editor, generateHTML, generateJSON } from '@domternal/core';
+import { Document, Text, Paragraph, History, Editor, Extension, generateHTML, generateJSON } from '@domternal/core';
 import type { JSONContent } from '@domternal/core';
-import { NodeSelection, TextSelection } from '@domternal/pm/state';
+import { NodeSelection, Plugin, TextSelection } from '@domternal/pm/state';
 import type { Transaction } from '@domternal/pm/state';
 import { undoDepth } from '@domternal/pm/history';
 import type { EditorView } from '@domternal/pm/view';
@@ -180,6 +180,44 @@ describe('Image alt text: decorative and not described', () => {
   });
 
   describe('Edit alt text menu', () => {
+    it('follows the image across appended changes and ignores filtered changes', () => {
+      const edits = Extension.create({
+        name: 'testAltEdits',
+        addProseMirrorPlugins: () => [new Plugin({
+          filterTransaction: tr => tr.getMeta('rejectEdit') !== true,
+          appendTransaction: (transactions, _old, state) =>
+            transactions.some(tr => tr.getMeta('removeFirst') === true) ? state.tr.delete(0, 1) : null,
+        })],
+      });
+      editor = new Editor({
+        element: document.body.appendChild(document.createElement('div')),
+        extensions: [...extensions, edits],
+        content: imagesJSON('First', 'Cat', 'Dog'),
+      });
+      const input = openAltMenu(editor, 1);
+      input.value = 'Sleeping cat';
+      editor.view.dispatch(editor.state.tr.delete(1, 2).setMeta('rejectEdit', true));
+      editor.view.dispatch(editor.state.tr.setMeta('removeFirst', true));
+      pressEnter(input);
+
+      expect(storedAlts(editor)).toEqual(['Sleeping cat', 'Dog']);
+      expect(liveAlts(editor)).toEqual(['Sleeping cat', 'Dog']);
+    });
+
+    it.each(['delete', 'replace'])('closes on %s and never writes to the image now at that position', change => {
+      const ed = mount(imagesJSON('Cat', 'Dog'));
+      const input = openAltMenu(ed, 0);
+      input.value = 'Sleeping cat';
+      const tr = ed.state.tr;
+      if (change === 'delete') tr.delete(0, 1);
+      else tr.replaceWith(0, 1, ed.schema.nodes['image']!.create({ src: SRC, alt: 'Bird' }));
+      ed.view.dispatch(tr);
+
+      expect(document.querySelector('.dm-image-popover[data-show]')).toBeNull();
+      pressEnter(input);
+      expect(storedAlts(ed)).toEqual(change === 'delete' ? ['Dog'] : ['Bird', 'Dog']);
+    });
+
     it.each<[alt: string | null]>([[''], [null], ['A cat']])('applying the field unchanged on alt %j changes nothing', (alt) => {
       const ed = mount(imagesJSON(alt));
       const live = liveAlts(ed);

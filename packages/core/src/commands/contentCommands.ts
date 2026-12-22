@@ -1,40 +1,41 @@
 /**
  * Content commands - setContent, clearContent, insertText, insertContent
  */
-import { TextSelection } from '@domternal/pm/state';
-import { Fragment, Slice, DOMParser as ProseMirrorDOMParser, type Node as PMNode } from '@domternal/pm/model';
+import { isolateInput } from '../helpers/jsonSnapshot.js';
+import { isPreview } from '../helpers/chainPreview.js';
+import { TextSelection, type Transaction } from '@domternal/pm/state';
+import { Fragment, Slice, DOMParser as ProseMirrorDOMParser } from '@domternal/pm/model';
 import type { CommandSpec } from '../types/Commands.js';
 import type { Content } from '../types/index.js';
-import { createDocument } from '../helpers/index.js';
-import { buildDocument } from '../helpers/createDocument.js';
+import { buildDocument, checkJSONShape } from '../helpers/createDocument.js';
 import { contentReport, normalizeInto, recordContentDiagnostics } from '../helpers/normalizeContent.js';
-import { fillRequiredContent } from '../helpers/fillRequiredContent.js';
+import { checkedContent } from '../helpers/fillRequiredContent.js';
 
 /**
  * Options for setContent command
  */
-export interface SetContentOptions {
+export interface SetContentOptions extends ClearContentOptions {
+  /** Parse options for HTML content. */
+  parseOptions?: Record<string, unknown>;
+}
+
+/** Update notification and local undo settings for a full replacement. */
+export interface ClearContentOptions {
   /**
    * Emit update event after setting content
    * @default true
    */
   emitUpdate?: boolean;
 
-  /**
-   * Parse options for HTML content
-   */
-  parseOptions?: Record<string, unknown>;
+  /** Reset local undo and redo. Defaults to true for silent writes. */
+  resetHistory?: boolean;
 }
 
-/**
- * Options for clearContent command
- */
-export interface ClearContentOptions {
-  /**
-   * Emit update event after clearing content
-   * @default true
-   */
-  emitUpdate?: boolean;
+function markReplacement(tr: Transaction, { emitUpdate = true, resetHistory = !emitUpdate }: ClearContentOptions): void {
+  tr.setMeta('domternal:replaceDocument', true);
+  if (resetHistory) tr.setMeta('domternal:resetHistory', true);
+  if (resetHistory || !emitUpdate) tr.setMeta('addToHistory', false);
+  if (!emitUpdate) tr.setMeta('skipUpdate', true);
 }
 
 /**
@@ -59,14 +60,21 @@ export const setContent: CommandSpec<[content: Content, options?: SetContentOpti
       return false;
     }
 
-    // In dry-run mode, just check if content can be created
-    if (!dispatch) {
+    if (!dispatch && !isPreview(tr)) {
       return true;
     }
 
-    // Replace entire document
-    // Use tr.doc for chain compatibility - prior commands may have modified the document
+    // A same-document echo should not remap a live selection or undo steps.
+    if (!emitUpdate && options.resetHistory === false && tr.doc.eq(doc)) {
+      recordContentDiagnostics(tr, 'setContent', report);
+      dispatch?.(tr);
+      return true;
+    }
+
     tr.replaceWith(0, tr.doc.content.size, doc.content);
+    for (const [key, value] of Object.entries(doc.attrs)) {
+      if (value !== tr.doc.attrs[key]) tr.setDocAttribute(key, value);
+    }
 
     // A full-document replace otherwise leaves the selection wherever the
     // mapping strands it: with a document ENDING in an atom (e.g. block
@@ -80,14 +88,10 @@ export const setContent: CommandSpec<[content: Content, options?: SetContentOpti
     const $end = tr.doc.resolve(tr.doc.content.size);
     tr.setSelection(TextSelection.between($end, $end, -1));
 
-    // Mark transaction to potentially skip update event
-    if (!emitUpdate) {
-      tr.setMeta('addToHistory', false);
-      tr.setMeta('skipUpdate', true);
-    }
+    markReplacement(tr, options);
 
     recordContentDiagnostics(tr, 'setContent', report);
-    dispatch(tr);
+    dispatch?.(tr);
     return true;
   };
 
@@ -97,31 +101,7 @@ export const setContent: CommandSpec<[content: Content, options?: SetContentOpti
  * @param options - Options for clearing content
  */
 export const clearContent: CommandSpec<[options?: ClearContentOptions]> =
-  (options: ClearContentOptions = {}) =>
-  ({ state, tr, dispatch }) => {
-    const { emitUpdate = true } = options;
-    const { schema } = state;
-
-    // Create empty document
-    const doc = createDocument(null, schema);
-
-    // In dry-run mode, just return true
-    if (!dispatch) {
-      return true;
-    }
-
-    // Replace entire document
-    // Use tr.doc for chain compatibility - prior commands may have modified the document
-    tr.replaceWith(0, tr.doc.content.size, doc.content);
-
-    if (!emitUpdate) {
-      tr.setMeta('addToHistory', false);
-      tr.setMeta('skipUpdate', true);
-    }
-
-    dispatch(tr);
-    return true;
-  };
+  (options: ClearContentOptions = {}) => setContent(null, options);
 
 /**
  * InsertText command - inserts text at the current selection
@@ -143,12 +123,12 @@ export const insertText: CommandSpec<[text: string]> =
       }
     }
 
-    if (!dispatch) {
+    if (!dispatch && !isPreview(tr)) {
       return true;
     }
 
     tr.insertText(text, from, to);
-    dispatch(tr);
+    dispatch?.(tr);
     return true;
   };
 
@@ -161,7 +141,6 @@ export const insertContent: CommandSpec<[content: Content]> =
   (content: Content) =>
   ({ state, tr, dispatch }) => {
     const { schema } = state;
-    const { from, to } = tr.selection;
 
     // Parse content based on type
     let fragment: Fragment | undefined;
@@ -170,7 +149,7 @@ export const insertContent: CommandSpec<[content: Content]> =
     try {
       if (typeof content === 'string') {
         // HTML string - parse using DOMParser
-        if (typeof window === 'undefined') {
+        if (!content.trim() || typeof window === 'undefined') {
           return false; // Can't parse HTML in SSR without DOM
         }
 
@@ -178,6 +157,11 @@ export const insertContent: CommandSpec<[content: Content]> =
         const wrapper = document.createElement('div');
         wrapper.innerHTML = content;
         const parsed = parser.parse(wrapper);
+        // A document parser fills the required empty paragraph even when it
+        // ignored the entire input. A slice distinguishes that from an
+        // explicitly supplied empty block without parsing ordinary text twice.
+        if (parsed.childCount === 1 && parsed.firstChild?.isTextblock
+          && parsed.firstChild.content.size === 0 && !parser.parseSlice(wrapper).content.size) return false;
         fragment = parsed.content;
       } else if (content && typeof content === 'object') {
         // JSON content
@@ -185,20 +169,16 @@ export const insertContent: CommandSpec<[content: Content]> =
           // An empty array would replace the selection with nothing, silently
           // deleting it; treat it as a no-op failure instead.
           if (content.length === 0) return false;
-          const nodes = normalizeInto(content, schema, report).map(item => fillRequiredContent(schema.nodeFromJSON(item)));
+          for (const item of content) checkJSONShape(item, schema);
+          const nodes = normalizeInto(content, schema, report).map(item => checkedContent(schema.nodeFromJSON(isolateInput(item))));
           fragment = Fragment.from(nodes);
         } else if ('type' in content) {
           // Single node or document
-          const node = schema.nodeFromJSON(normalizeInto(content, schema, report));
-          // If it's a doc, use its content; otherwise wrap in fragment. Either way
-          // the blocks the schema requires inside it are filled in.
-          if (node.type.name === 'doc') {
-            const children: PMNode[] = [];
-            node.forEach(child => children.push(fillRequiredContent(child)));
-            fragment = Fragment.fromArray(children);
-          } else {
-            fragment = Fragment.from(fillRequiredContent(node));
-          }
+          checkJSONShape(content, schema, content.type === schema.topNodeType.name);
+          const node = schema.nodeFromJSON(isolateInput(normalizeInto(content, schema, report)));
+          if (node.type === schema.topNodeType && node.childCount === 0) return false;
+          const checked = checkedContent(node);
+          fragment = checked.type === schema.topNodeType ? checked.content : Fragment.from(checked);
         } else {
           return false;
         }
@@ -210,13 +190,14 @@ export const insertContent: CommandSpec<[content: Content]> =
       return false;
     }
 
-    if (!dispatch) {
+    if (!dispatch && !isPreview(tr)) {
       return true;
     }
 
-    // Insert the content
-    tr.replaceRange(from, to, new Slice(fragment, 0, 0));
+    // Let the selection place the caret after the fitted slice, including
+    // when it spans several blocks or replaces an AllSelection.
+    tr.replaceSelection(new Slice(fragment, 0, 0));
     recordContentDiagnostics(tr, 'insertContent', report);
-    dispatch(tr);
+    dispatch?.(tr);
     return true;
   };

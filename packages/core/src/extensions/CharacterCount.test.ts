@@ -11,6 +11,9 @@ import type { CharacterCountStorage } from './CharacterCount.js';
 import { Document } from '../nodes/Document.js';
 import { Text } from '../nodes/Text.js';
 import { Paragraph } from '../nodes/Paragraph.js';
+import { HardBreak } from '../nodes/HardBreak.js';
+import { generateText } from '../helpers/ssr.js';
+import { Bold } from '../marks/Bold.js';
 import { Editor } from '../Editor.js';
 
 // Create a simple schema for testing
@@ -36,6 +39,25 @@ function createState(text: string): EditorState {
 }
 
 describe('CharacterCount', () => {
+  it('counts graphemes across marks but never across separate blocks or hard breaks', () => {
+    const editor = new Editor({
+      extensions: [Document, Paragraph, Text, Bold, HardBreak, CharacterCount.configure({ mode: 'grapheme', limit: 6 })],
+      content: '<p>👩‍💻🇭🇷<strong>e</strong>\u0301</p><p>\u0301x<br>\u0301</p>',
+    });
+    try {
+      const storage = editor.storage['characterCount'] as CharacterCountStorage;
+      expect(storage.characters()).toBe(6);
+      expect(storage.remaining()).toBe(0);
+      const before = editor.state.doc;
+      editor.view.dispatch(editor.state.tr.insertText('z'));
+      expect(editor.state.doc).toBe(before);
+      expect(editor.setContent('<p>🇭🇷</p>')).toBe(true);
+      expect(storage.remaining()).toBe(5);
+    } finally {
+      editor.destroy();
+    }
+  });
+
   describe('extension creation', () => {
     it('creates extension with default options', () => {
       const ext = CharacterCount;
@@ -395,5 +417,47 @@ describe('CharacterCount integration', () => {
     editor.view.dispatch(tr);
     // Should be blocked
     expect(editor.getText()).toBe('hello world');
+  });
+});
+
+describe('CharacterCount document boundaries', () => {
+  const extensions = [Document, Text, Paragraph, HardBreak];
+  let editor: Editor;
+  afterEach(() => { editor.destroy(); });
+
+  it('keeps hard breaks in editor and headless plain text and counts words across blocks', () => {
+    editor = new Editor({
+      extensions: [...extensions, CharacterCount],
+      content: '<p>one<br>two</p><p>three</p>',
+    });
+    const storage = editor.storage['characterCount'] as CharacterCountStorage;
+    expect(editor.getText()).toBe('one\ntwo\n\nthree');
+    expect(generateText(editor.getJSON(), extensions)).toBe(editor.getText());
+    expect(editor.getText({ blockSeparator: ' | ' })).toBe('one\ntwo | three');
+    expect(storage.words()).toBe(3);
+  });
+
+  it.each(['<p>one</p><p>two</p>', '<p>one<br>two</p>'])('enforces word boundaries in %s', content => {
+    editor = new Editor({ extensions: [...extensions, CharacterCount.configure({ wordLimit: 1 })], content: '<p>one</p>' });
+    editor.setContent(content);
+    expect(editor.getText()).toBe('one');
+  });
+
+  it('allows gradual shortening but refuses growth beyond a limit', () => {
+    editor = new Editor({ extensions: [...extensions, CharacterCount.configure({ limit: 3 })], content: '<p>abcdef</p>' });
+    editor.view.dispatch(editor.state.tr.delete(6, 7));
+    expect(editor.getText()).toBe('abcde');
+    editor.commands.insertText('x');
+    expect(editor.getText()).toBe('abcde');
+  });
+
+  it('reports finite percentages at zero capacity', () => {
+    editor = new Editor({ extensions: [...extensions, CharacterCount.configure({ limit: 0, wordLimit: 0 })], content: '<p>one</p>' });
+    const storage = editor.storage['characterCount'] as CharacterCountStorage;
+    expect(storage.percentage()).toBe(100);
+    expect(storage.wordPercentage()).toBe(100);
+    editor.clearContent();
+    expect(storage.percentage()).toBe(0);
+    expect(storage.wordPercentage()).toBe(0);
   });
 });

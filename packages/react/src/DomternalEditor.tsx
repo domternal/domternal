@@ -1,7 +1,7 @@
-import { forwardRef, useEffect, useImperativeHandle, useRef } from 'react';
+import { forwardRef, useImperativeHandle } from 'react';
 import type { Content, JSONContent, Editor } from '@domternal/core';
-import { holdsJSONContent, useEditor, type UseEditorOptions } from './useEditor.js';
-import { useEditorState } from './useEditorState.js';
+import { useEditor, type UseEditorOptions } from './useEditor.js';
+import { readUpdateHTML } from './useEditorState.js';
 import { EditorProvider } from './EditorContext.js';
 
 export interface DomternalEditorProps extends Omit<UseEditorOptions, 'outputFormat'> {
@@ -64,56 +64,34 @@ export const DomternalEditor = forwardRef<DomternalEditorRef, DomternalEditorPro
 
     const { editor, editorRef } = useEditor({
       ...editorOptions,
-      content: content ?? value ?? '',
+      content: value !== undefined ? value : content ?? '',
       outputFormat,
+      onUpdate: ({ editor }) => {
+        editorOptions.onUpdate?.({ editor });
+        if (!editor.isDestroyed) onChange?.(outputFormat === 'html' ? readUpdateHTML(editor) : editor.getJSON());
+      },
     });
 
-    const state = useEditorState(editor);
-
-    // Expose editor + state via ref
-    useImperativeHandle(ref, () => ({
-      editor,
-      htmlContent: state.htmlContent,
-      jsonContent: state.jsonContent,
-      isEmpty: state.isEmpty,
-      isFocused: state.isFocused,
-      isEditable: state.isEditable,
-    }), [editor, state]);
-
-    // Controlled mode: sync value prop to editor
-    const prevValueRef = useRef(value);
-    useEffect(() => {
-      if (value === undefined || !editor || editor.isDestroyed) return;
-      if (value === prevValueRef.current) return;
-      prevValueRef.current = value;
-
-      if (outputFormat === 'html') {
-        if (value !== editor.getHTML()) {
-          editor.setContent(value, false);
-        }
-      } else {
-        if (!holdsJSONContent(editor, value)) {
-          editor.setContent(value, false);
-        }
-      }
-    }, [value, editor, outputFormat]);
-
-    // Controlled mode: call onChange on content changes
-    const onChangeRef = useRef(onChange);
-    onChangeRef.current = onChange;
-    useEffect(() => {
-      if (!editor || editor.isDestroyed || !onChangeRef.current) return;
-
-      const handler = (): void => {
-        const cb = onChangeRef.current;
-        if (!cb) return;
-        const val = outputFormat === 'html' ? editor.getHTML() : editor.getJSON();
-        cb(val);
+    // A ref is read on demand. Subscribing to the full state here would render
+    // and serialize both formats on every edit, even without a ref.
+    useImperativeHandle(ref, () => {
+      let json: { doc: Editor['state']['doc']; value: JSONContent } | undefined;
+      return {
+        editor,
+        get htmlContent() {
+          return editor && !editor.isDestroyed ? readUpdateHTML(editor) : '';
+        },
+        get jsonContent() {
+          if (!editor || editor.isDestroyed) return null;
+          const { doc } = editor.state;
+          if (json?.doc !== doc) json = { doc, value: editor.getJSON() };
+          return json.value;
+        },
+        get isEmpty() { return !editor || editor.isDestroyed || editor.isEmpty; },
+        get isFocused() { return !!editor && !editor.isDestroyed && editor.isFocused; },
+        get isEditable() { return !editor || editor.isDestroyed || editor.isEditable; },
       };
-
-      editor.on('update', handler);
-      return () => { editor.off('update', handler); };
-    }, [editor, outputFormat]);
+    }, [editor]);
 
     const classes = className ? `dm-editor ${className}` : 'dm-editor';
 

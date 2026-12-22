@@ -8,10 +8,21 @@ const workspaceRoot = fileURLToPath(new URL('../..', import.meta.url));
 const reactRequire = createRequire(join(workspaceRoot, 'apps/demo-react/package.json'));
 const wrapperRequire = createRequire(join(workspaceRoot, 'packages/react/package.json'));
 const vueRequire = createRequire(join(workspaceRoot, 'apps/demo-vue/package.json'));
+const angularRequire = createRequire(join(workspaceRoot, 'apps/demo-angular/package.json'));
 const pmRequire = createRequire(join(workspaceRoot, 'packages/pm/package.json'));
 const coreRequire = createRequire(join(workspaceRoot, 'packages/core/package.json'));
 const lowlightRequire = createRequire(join(workspaceRoot, 'packages/extension-code-block-lowlight/package.json'));
-const aliases = [];
+const angular = ['@angular/core/primitives/signals', '@angular/core/primitives/di', '@angular/common/http',
+  '@angular/core', '@angular/compiler', '@angular/common', '@angular/forms', '@angular/platform-browser'];
+const aliases = angular.map(find => ({ find, replacement: angularRequire.resolve(find) }));
+aliases.push({ find: 'rxjs', replacement: dirname(angularRequire.resolve('rxjs/package.json')) });
+// Both packages resolve to CommonJS through createRequire. Point the browser
+// at their ESM entries so the editors and the binding share one Yjs runtime.
+const collaboration = ['yjs', 'y-prosemirror'];
+aliases.push(
+  { find: 'yjs', replacement: join(dirname(coreRequire.resolve('yjs')), 'yjs.mjs') },
+  { find: 'y-prosemirror', replacement: join(dirname(coreRequire.resolve('y-prosemirror')), '../src/y-prosemirror.js') },
+);
 
 // Exercise the public ESM builds consumed by applications. Resolve all
 // ProseMirror imports through one installation so selections share identity.
@@ -50,13 +61,13 @@ aliases.sort((left, right) => right.find.length - left.find.length);
 export default {
   root: fixtureRoot,
   cacheDir: join(workspaceRoot, 'node_modules/.vite/tutorial-fixtures'),
-  resolve: { alias: aliases, dedupe: ['react', 'react-dom', 'vue', ...pmPackages] },
+  resolve: { alias: aliases, dedupe: ['react', 'react-dom', 'vue', ...pmPackages, ...angular, 'rxjs', ...collaboration] },
   optimizeDeps: {
     entries: ['**/index.html'],
     exclude: aliases.filter(({ find }) => find.startsWith('@domternal/')).map(({ find }) => find),
     // Prebundle the shared serializer before a lazy wrapper import can reload other workers' pages.
     include: ['react', 'react-dom', 'react-dom/client', 'react/jsx-runtime', 'vue', 'fast-json-stable-stringify', 'lowlight',
-      '@floating-ui/dom', 'linkifyjs', 'hast-util-to-html', ...pmPackages],
+      '@floating-ui/dom', 'linkifyjs', 'hast-util-to-html', ...pmPackages, ...angular, 'rxjs', ...collaboration],
   },
   server: { host: '127.0.0.1', port: 5793, strictPort: true, fs: { allow: [workspaceRoot] } },
 };

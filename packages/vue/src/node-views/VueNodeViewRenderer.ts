@@ -1,7 +1,8 @@
-import { defineComponent, h, markRaw, provide, render, shallowReactive } from 'vue';
+import { defineComponent, h, markRaw, provide, render, shallowReactive, shallowRef } from 'vue';
 import type { AppContext, Component } from 'vue';
 import type { Editor, NodeViewContext } from '@domternal/core';
-import { appContextStore, pendingAppContextStore } from '../utils.js';
+import { appContextStore } from '../utils.js';
+import { EDITOR_KEY } from '../EditorContext.js';
 import { NODE_VIEW_ON_DRAG_START, NODE_VIEW_CONTENT_REF } from './VueNodeViewContext.js';
 
 /** ProseMirror node shape passed to node views. */
@@ -67,19 +68,7 @@ export function VueNodeViewRenderer(
     const editor = ctx?.editor as Editor | undefined;
     const extension = ctx?.extension ?? { name: node.type.name, options: {} };
 
-    // Look up appContext for this editor. Node view constructors fire DURING
-    // new Editor() (before editor.value is set by useEditor), so the
-    // per-editor store may be empty. Fall back to pendingAppContextStore
-    // which provideEditor() populates synchronously on setup.
-    // If neither is found, provideEditor() was never called - warn and bail.
-    let appContext = editor ? appContextStore.get(editor) : undefined;
-    if (!appContext) {
-      appContext = pendingAppContextStore.value ?? undefined;
-      if (appContext && editor) {
-        // Associate with the editor so later updates use the per-editor entry
-        appContextStore.set(editor, appContext);
-      }
-    }
+    const appContext = editor ? appContextStore.get(editor) : undefined;
     if (!appContext || !editor) {
       if ((globalThis as { __DEV__?: boolean }).__DEV__ !== false) {
         // eslint-disable-next-line no-console
@@ -196,6 +185,8 @@ class VueNodeView {
     const reactiveProps = this.props;
     const extended = defineComponent({
       setup() {
+        // Construction can precede the outer provider or a replacement ref.
+        provide(EDITOR_KEY, shallowRef(reactiveProps.editor));
         provide(NODE_VIEW_ON_DRAG_START, onDragStart);
         provide(NODE_VIEW_CONTENT_REF, contentRefCallback);
         // Return render function that reads from reactiveProps - accessing

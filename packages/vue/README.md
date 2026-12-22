@@ -67,7 +67,14 @@ const content = ref<Content>('<p>Start typing...</p>');
 
 The model holds HTML by default. Set `outputFormat="json"` and initialize it with
 JSON content to bind JSON instead. Reordering JSON object keys alone preserves
-the selection.
+the selection. The `htmlContent` and `jsonContent` fields exposed by the template
+ref are computed on demand. Binding one format does not serialize the other.
+
+Both components follow changes to `content` and event callbacks. With
+`DomternalEditor`, a bound `v-model` takes precedence over `content`. When switching
+documents, you can replace the document and its save handler together without
+remounting the component. Replacing an extension rebuilds the editor with the
+current draft unless you supply a new document at the same time.
 
 For full control, `useEditor` returns `editor`, a `ShallowRef<Editor | null>`, and
 `editorRef`, which you bind to the mount element. Use `provideEditor(editor)` to
@@ -77,6 +84,15 @@ See the [composable example](https://domternal.dev/v1/guides/vue/#composable-hoo
 `useEditorState(editor)` refreshes its HTML and JSON when the document changes,
 including changes in appended transactions. Moving the selection or toggling
 editability alone skips serialization.
+
+## Switching documents
+
+Supply a stable `documentKey` alongside the content when one editor switches
+between documents. For example, use `<DomternalEditor :document-key="file.id" v-model="file.html" />`.
+A new key resets the built-in undo and redo history even when the new document
+matches the current draft. Keep the key unchanged when saving edits. Older
+Core versions may recreate the editor on a key change. Collaborative history
+is managed by the collaboration provider.
 
 ## Configuration notes
 
@@ -89,7 +105,11 @@ editability alone skips serialization.
   setup. Leave `immediatelyRender` off for SSR. See [Nuxt integration](https://domternal.dev/v1/guides/vue/#ssr-nuxt).
 - `editable` controls read-only mode. `preset="notion"` is read at creation.
   Replace `i18n` to update UI translations without recreating the editor.
-- `onContentError` reports invalid initial content. `onContentDiagnostic` reports
+- `onContentError` reports invalid initial content and rejected replacements.
+  A rejected `content` or `v-model` update leaves the previous draft read-only
+  and pauses updates until a valid replacement arrives. An incompatible
+  extension change alone leaves the original editor and its draft active.
+  `onContentDiagnostic` reports
   normalized content values. The [Vue guide](https://domternal.dev/v1/guides/vue/#options)
   documents callback options. The [Editor API](https://domternal.dev/v1/guides/editor-api/#content-diagnostics)
   explains diagnostics.

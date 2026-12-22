@@ -1,9 +1,9 @@
-import { act, createElement, type ReactNode } from 'react';
+import { act, createElement, createRef, lazy, startTransition, Suspense, useState, type ReactNode } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { Document, Editor, Extension, Heading, Paragraph, Text, TrailingNode } from '@domternal/core';
 import { Plugin, TextSelection } from '@domternal/pm/state';
-import { DomternalEditor } from './DomternalEditor.js';
+import { DomternalEditor, type DomternalEditorRef } from './DomternalEditor.js';
 import { useEditorState } from './useEditorState.js';
 
 /** Appends a document change to a root marked appendDoc, and vetoes a root marked veto. */
@@ -55,6 +55,148 @@ afterEach(async () => {
 });
 
 describe('React transaction callbacks', () => {
+  it('never constructs an immediately rendered editor for an abandoned Suspense tree', async () => {
+    const created = vi.fn();
+    const destroyed = vi.fn();
+    const Probe = Extension.create({ name: 'probe', onCreate: created, onDestroy: destroyed });
+    const Gate = lazy(() => new Promise<never>(() => { /* no resolution */ }));
+    await update(() => {
+      root.render(<Suspense fallback="Loading">
+        <DomternalEditor immediatelyRender extensions={[Probe]} onCreate={onCreate}>
+          <Gate />
+        </DomternalEditor>
+      </Suspense>);
+    });
+    expect(container.textContent).toBe('Loading');
+    await update(() => { root.render(null); });
+    expect(created).not.toHaveBeenCalled();
+    expect(destroyed).not.toHaveBeenCalled();
+    expect(editors).toHaveLength(0);
+  });
+
+  it.each([true, false])('isolates identical drafts across keys, legacy peer=%s', async legacy => {
+    const saved: string[] = [];
+    const view = (key: string, value: string): ReactNode => (
+      <DomternalEditor documentKey={key} value={value} onCreate={onCreate}
+        onChange={next => { if (typeof next === 'string') saved.push(`${key}:${next}`); }} />
+    );
+    await update(() => { root.render(view('A', '<p>Draft</p>')); });
+    const first = liveEditor();
+    await update(() => { first.clearContent(); });
+    await update(() => { root.render(view('A', '<p></p>')); });
+    expect(first.can().undo()).toBe(true);
+    if (legacy) Object.defineProperty(first, 'holdsJSONContent', { value: undefined });
+    await update(() => { root.render(view('B', '<p></p>')); });
+    expect(liveEditor().can().undo()).toBe(false);
+    expect(liveEditor().can().redo()).toBe(false);
+    expect(first.isDestroyed).toBe(legacy);
+    expect(saved).toEqual(['A:<p></p>']);
+  });
+
+  it('locks a rejected key change and recovers the original history on return', async () => {
+    const guard = Extension.create({
+      name: 'guard', addProseMirrorPlugins: () => [new Plugin({
+        filterTransaction: tr => !tr.getMeta('domternal:replaceDocument'),
+      })],
+    });
+    const updateHandler = vi.fn();
+    const rejected = vi.fn();
+    const view = (key: number): ReactNode => (
+      <DomternalEditor documentKey={key} value="<p>A</p>" extensions={[guard]} onCreate={onCreate}
+        onChange={updateHandler} onContentError={rejected} />
+    );
+    await update(() => { root.render(view(1)); });
+    const first = liveEditor();
+    await update(() => { first.commands.insertText('X'); });
+    await update(() => { root.render(view(2)); });
+    expect(first.isEditable).toBe(false);
+    expect(rejected).toHaveBeenCalledOnce();
+    await update(() => { first.commands.insertText('Y'); });
+    expect(updateHandler).toHaveBeenCalledOnce();
+    await update(() => { root.render(view(1)); });
+    expect(first.isEditable).toBe(true);
+    expect(first.can().undo()).toBe(true);
+  });
+
+  it('only switches save handlers when a suspended document commits', async () => {
+    const saved: string[] = [];
+    const Gate = lazy(() => new Promise<never>(() => { /* abandoned transition */ }));
+    const view = (id: string): ReactNode => (
+      <Suspense fallback="Loading">
+        <DomternalEditor value={`<p>${id}</p>`} onCreate={onCreate}
+          onChange={value => { if (typeof value === 'string') saved.push(`${id}:${value}`); }} />
+        {id === 'B' ? <Gate /> : <output>{id}</output>}
+      </Suspense>
+    );
+    await update(() => { root.render(view('A')); });
+    await update(() => { startTransition(() => { root.render(view('B')); }); });
+    expect(container.querySelector('output')?.textContent).toBe('A');
+    await update(() => { liveEditor().commands.insertText('!'); });
+    expect(saved).toEqual(['A:<p>!A</p>']);
+    await update(() => { root.render(view('C')); });
+    await update(() => { liveEditor().commands.insertText('?'); });
+    expect(saved).toEqual(['A:<p>!A</p>', 'C:<p>C?</p>']);
+  });
+
+  it('serializes HTML once per edit across state, onChange and the controlled echo', async () => {
+    const ref = createRef<DomternalEditorRef>();
+    function Controlled(): ReactNode {
+      const [value, setValue] = useState('<p>A</p>');
+      return <DomternalEditor ref={ref} value={value} onCreate={onCreate} onChange={next => {
+        if (typeof next === 'string') setValue(next);
+      }} />;
+    }
+    await update(() => { root.render(<Controlled />); });
+    const editor = liveEditor();
+    const html = vi.spyOn(editor, 'getHTML');
+    const json = vi.spyOn(editor, 'getJSON');
+    await update(() => { editor.commands.insertText('1'); });
+    await update(() => { editor.commands.insertText('2'); });
+    expect(ref.current?.htmlContent).toBe('<p>12A</p>');
+    expect(html).toHaveBeenCalledTimes(2);
+    expect(json).not.toHaveBeenCalled();
+    expect(ref.current?.jsonContent).toEqual(editor.state.doc.toJSON());
+    expect(ref.current?.jsonContent).toBe(ref.current?.jsonContent);
+    expect(json).toHaveBeenCalledOnce();
+    await update(() => { editor.setContent('<p>B</p>', false); editor.setEditable(false); });
+    expect(ref.current?.isEditable).toBe(false);
+    expect(ref.current?.jsonContent).toEqual(editor.state.doc.toJSON());
+    expect(json).toHaveBeenCalledTimes(2);
+  });
+
+  it('only serializes JSON for a JSON save handler and skips both formats without a handler', async () => {
+    const save = vi.fn();
+    await update(() => {
+      root.render(<DomternalEditor outputFormat="json" onCreate={onCreate} onChange={save} />);
+    });
+    const editor = liveEditor();
+    const html = vi.spyOn(editor, 'getHTML');
+    const json = vi.spyOn(editor, 'getJSON');
+    await update(() => { editor.commands.insertText('A'); });
+    expect(save).toHaveBeenCalledWith(editor.state.doc.toJSON());
+    await update(() => { root.render(<DomternalEditor onCreate={onCreate} />); });
+    await update(() => { editor.commands.insertText('B'); });
+    expect(html).not.toHaveBeenCalled();
+    expect(json).toHaveBeenCalledOnce();
+    expect(save).toHaveBeenCalledOnce();
+  });
+
+  it.each([false, true])('disposes the view if creation throws, immediate=%s', async immediatelyRender => {
+    await expect(update(() => {
+      root.render(<DomternalEditor immediatelyRender={immediatelyRender}
+        onCreate={editor => { onCreate(editor); throw new Error('Creation failed'); }} />);
+    })).rejects.toThrow('Creation failed');
+    expect(liveEditor().view.isDestroyed).toBe(true);
+  });
+
+  it('disposes the view if the host throws during unmount', async () => {
+    await update(() => {
+      root.render(<DomternalEditor onCreate={onCreate} onDestroy={() => { throw new Error('Cleanup failed'); }} />);
+    });
+    await expect(update(() => { root.render(null); })).rejects.toThrow('Cleanup failed');
+    expect(liveEditor().view.isDestroyed).toBe(true);
+  });
+
   it('reports a selection move that a plugin answers with a change to onSelectionChange, then onUpdate', async () => {
     const calls: string[] = [];
     await update(() => {
