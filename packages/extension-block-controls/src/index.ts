@@ -4,17 +4,7 @@
 // contract and `addFloatingMenuItems()` hook from `@domternal/core`.
 
 // FloatingMenu - empty-line insert menu trigger
-export {
-  FloatingMenu,
-  createFloatingMenuPlugin,
-  floatingMenuPluginKey,
-} from './FloatingMenu.js';
-
-export type {
-  FloatingMenuOptions,
-  CreateFloatingMenuPluginOptions,
-  FloatingMenuKeymap,
-} from './FloatingMenu.js';
+export { FloatingMenu } from './FloatingMenu.js';
 
 // BlockHandle - hover gutter with plus button and drag handle
 export {

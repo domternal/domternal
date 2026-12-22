@@ -329,7 +329,7 @@ extensions.push(
 /**
  * Resolves to `never` when `T` has silently become `any`.
  *
- * The two re-exports below cross a package boundary, and a boundary that stops
+ * These types cross a package boundary, and a boundary that stops
  * resolving is exactly what turns a re-exported name into `any`. With
  * `skipLibCheck` off, tsc reports that on its own; this pair of assertions
  * keeps the guarantee even if a future dependency ever forces the flag back
@@ -339,9 +339,9 @@ type NotAny<T> = 0 extends 1 & T ? never : T;
 /** Compiles only for `true`, so a `false` argument is the failure. */
 type Assert<T extends true> = T;
 
-/* Re-exported by extension-block-controls from @domternal/core. */
+/* The plugin belongs to core. Only the extension lives in block controls. */
 type _FloatingMenuResolves = Assert<
-  [NotAny<blockControls.FloatingMenuOptions>] extends [never] ? false : true
+  [NotAny<core.FloatingMenuOptions>] extends [never] ? false : true
 >;
 /* Re-exported by extension-table from @domternal/pm/tables. */
 type _TableMapResolves = Assert<[NotAny<table.TableMap>] extends [never] ? false : true>;

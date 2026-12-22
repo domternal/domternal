@@ -17,7 +17,7 @@
  * padding-left for gutter space inside the `overflow:hidden` wrapper.
  */
 import { blockControlsMessages } from './messages.js';
-import { Extension, defaultIcons, createAdoptablePluginView } from '@domternal/core';
+import { Extension, defaultIcons, createAdoptablePluginView, showFloatingMenu } from '@domternal/core';
 import type { Editor } from '@domternal/core';
 import { NodeSelection, Plugin, PluginKey, TextSelection } from '@domternal/pm/state';
 import type { Transaction } from '@domternal/pm/state';
@@ -37,7 +37,6 @@ import type { GutterBiasConfig, GutterBiasPreset } from './helpers/gutterBias.js
 import { DEFAULT_BLOCK_MATCHERS } from './helpers/defaultMatchers.js';
 import { resolveDragTarget } from './helpers/resolveDragTarget.js';
 import type { BlockMatcher } from './helpers/blockMatcher.js';
-import { showFloatingMenu } from './FloatingMenu.js';
 
 /** Default list of nodes treated as drag-targetable when `nested: true`. */
 export const DEFAULT_NESTED_NODES: string[] = ['listItem', 'taskItem'];

@@ -21,7 +21,7 @@
     "typecheck": "nx run-many --target=typecheck --all --outputStyle=static",
     "typecheck:e2e": "tsc --noEmit --project e2e/tsconfig.json",
     "test:types-consumer": "pnpm --filter @domternal/tests-consumer-types test:types",
-    "test:api-surface": "node --test tests/api-surface/dump.test.mjs && node tests/api-surface/dump.mjs --check",
+    "test:api-surface": "node --test tests/api-surface/dump.test.mjs scripts/migrate-v2.test.mjs && node tests/api-surface/dump.mjs --check",
     "test:third-party-notices": "node --test tests/third-party-notices/check.test.mjs && node tests/third-party-notices/check.mjs",
     "test:api-surface:update": "node tests/api-surface/dump.mjs",
     "test:hidden-attribute": "node --test tests/hidden-attribute/check.test.mjs && node tests/hidden-attribute/check.mjs",
