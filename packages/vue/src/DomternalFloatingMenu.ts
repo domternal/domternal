@@ -49,7 +49,7 @@ export const DomternalFloatingMenu = defineComponent({
   name: 'DomternalFloatingMenu',
   props: {
     editor: { type: Object as PropType<Editor>, default: undefined },
-    shouldShow: { type: Function as PropType<FloatingMenuOptions['shouldShow']>, default: undefined },
+    shouldShow: { type: Function as PropType<FloatingMenuOptions['shouldShow']> },
     offset: { type: Number, default: 0 },
     items: {
       type: [Array, Function] as PropType<FloatingMenuItemsOverride>,

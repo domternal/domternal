@@ -30,7 +30,7 @@ export const DomternalBubbleMenu = defineComponent({
   name: 'DomternalBubbleMenu',
   props: {
     editor: { type: Object as PropType<Editor>, default: undefined },
-    shouldShow: { type: Function as PropType<BubbleMenuOptions['shouldShow']>, default: undefined },
+    shouldShow: { type: Function as PropType<BubbleMenuOptions['shouldShow']> },
     placement: { type: String as PropType<'top' | 'bottom'>, default: 'top' },
     offset: { type: Number, default: 8 },
     updateDelay: { type: Number, default: 0 },

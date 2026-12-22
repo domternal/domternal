@@ -1,4 +1,4 @@
-import type { ElementRef, OnDestroy } from '@angular/core';
+import type { ElementRef, InputSignal, OnDestroy } from '@angular/core';
 import {
   Component,
   ViewEncapsulation,
@@ -91,7 +91,7 @@ export class DomternalEditorComponent implements ControlValueAccessor, OnDestroy
   readonly history = input(true);
   readonly content = input<Content>('');
   /** Change this alongside the document to reset local history even for equal content. */
-  readonly documentKey = input<string | number | undefined>(undefined);
+  readonly documentKey: InputSignal<string | number | undefined> = input<string | number>();
   readonly editable = input(true);
   /**
    * Editing experience preset. `'notion'` paints `dm-notion-mode` on this
