@@ -35,6 +35,9 @@ export interface CommandProps {
 
   /** Access to all single commands */
   commands: SingleCommands;
+
+  /** Queue a synchronous effect on a real chain. Absent for direct calls and can(). */
+  afterCommit?: (effect: () => void) => void;
 }
 
 /**
@@ -112,6 +115,8 @@ export type ChainedCommands = {
 } & {
   /** Apply a custom command to the shared transaction. */
   command: (fn: Command) => ChainedCommands;
+  /** Run in registration order once the editor has accepted the chain. */
+  afterCommit: (effect: () => void) => ChainedCommands;
   /** Execute the command chain */
   run: () => boolean;
   /** Get information about the first command failure (if any) */

@@ -528,6 +528,63 @@ describe('Editor callback contract for appended transactions', () => {
   });
 });
 
+describe('chain post-commit effects', () => {
+  it('runs once after appended changes and notifications in registration order', () => {
+    const { editor: ed, order } = mount();
+    const chain = ed.chain().command(({ tr, afterCommit }) => {
+      tr.setMeta('appendProbe', true);
+      afterCommit?.(() => { order.push(ed.getText()); });
+      return true;
+    }).afterCommit(() => { order.push('done'); });
+    expect(order).toEqual([]);
+    expect(chain.run()).toBe(true);
+    expect(chain.run()).toBe(false);
+    expect(order.slice(-3)).toEqual(['extension:update', 'Original!', 'done']);
+  });
+
+  it('cannot drain a failed, abandoned, stale or throwing chain', () => {
+    const { editor: ed } = mount();
+    const effect = vi.fn();
+    ed.chain().afterCommit(effect);
+    expect(ed.chain().afterCommit(effect).command(() => false).run()).toBe(false);
+    const stale = ed.chain().afterCommit(effect);
+    ed.setContent('<p>Next</p>');
+    expect(stale.run()).toBe(false);
+    const failed = ed.chain().afterCommit(effect);
+    expect(() => failed.command(() => { throw new Error('stop'); })).toThrow('stop');
+    expect(failed.run()).toBe(false);
+    expect(effect).not.toHaveBeenCalled();
+  });
+
+  it('does not start side effects when a listener replaces the committed document', () => {
+    const { editor: ed } = mount();
+    const effect = vi.fn();
+    ed.on('update', () => { ed.setContent('<p>Other</p>', false); });
+    expect(ed.chain().insertText('Hi').afterCommit(effect).run()).toBe(false);
+    expect(effect).not.toHaveBeenCalled();
+    expect(ed.getText()).toBe('Other');
+  });
+
+  it('does not let a nested run drain effects before a command returns', () => {
+    const { editor: ed } = mount();
+    const effect = vi.fn();
+    const outer = ed.chain().afterCommit(effect).command(({ chain }) => {
+      expect(chain().run()).toBe(false);
+      return false;
+    });
+    expect(outer.run()).toBe(false);
+    expect(effect).not.toHaveBeenCalled();
+  });
+
+  it('stops remaining effects on destruction and does not synthesize an update', () => {
+    const { editor: ed, order } = mount();
+    const effect = vi.fn();
+    expect(ed.chain().afterCommit(() => { ed.destroy(); }).afterCommit(effect).run()).toBe(false);
+    expect(effect).not.toHaveBeenCalled();
+    expect(order).toEqual([]);
+  });
+});
+
 describe('Editor commands under a plugin veto', () => {
   function mountVeto(): { editor: Editor; events: string[] } {
     const events: string[] = [];
@@ -545,13 +602,15 @@ describe('Editor commands under a plugin veto', () => {
     return { editor: instance, events };
   }
 
-  it('returns true from single commands and chains whose dispatch a plugin vetoed, leaving editor.state the same object', () => {
+  it('keeps single command availability but reports a vetoed chain and discards its effects', () => {
     const { editor: instance, events } = mountVeto();
     const before = instance.state;
 
     expect(instance.commands.insertContent('XYZ')).toBe(true);
     expect(instance.commands.setContent('<p>Replaced</p>')).toBe(true);
-    expect(instance.chain().insertContent('XYZ').run()).toBe(true);
+    const effect = vi.fn();
+    expect(instance.chain().insertContent('XYZ').afterCommit(effect).run()).toBe(false);
+    expect(effect).not.toHaveBeenCalled();
 
     expect(instance.state).toBe(before);
     expect(instance.getHTML()).toBe('<p>Start</p>');

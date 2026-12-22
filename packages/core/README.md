@@ -213,9 +213,18 @@ plugins, unless the original transaction sets `skipUpdate`. For example,
 `editor.setContent(content)` emits an update by default, while
 `editor.setContent(content, false)` suppresses it. A plugin veto prevents the update and
 makes `editor.setContent()` and `editor.clearContent()` return false. The lower-level
-`editor.commands.*` and `chain().run()` still report command execution. See the
-[transaction contract](https://domternal.dev/v1/guides/editor-api/#transaction-flow)
-when connecting autosave or external state.
+`editor.commands.*` still reports command execution. In the new chain API,
+`chain().run()` returns false on a plugin veto, including metadata-only transactions.
+
+Use `editor.chain().insertText('Hi').afterCommit(() => save(editor.getJSON())).run()`
+to read accepted content after plugin changes and editor events. Extensions can
+register work through the optional `props.afterCommit` on a real chain. Direct
+commands and availability checks have no queue. A successful empty chain drains
+its queue without dispatching. Effects run synchronously in registration order,
+once. A failed, abandoned or stale chain runs none. Destruction or a reentrant
+document replacement stops remaining effects. A thrown effect propagates and
+stops the queue. Already committed changes remain, and async work started by
+an effect must handle its own errors.
 
 The editor copies nested JSON attributes on input. Changing the object you
 passed in later does not change the document or its history. Calling
