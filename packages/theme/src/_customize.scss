@@ -1,0 +1,50 @@
+// Optional scope for an application with separate toolbar and editor roots.
+// Keep brand and density overrides out of paper and surface-tone palettes.
+@media screen {
+  [data-dm-brand],
+  [data-dm-brand] :is(.dm-editor, .dm-toolbar, .dm-bubble-menu, .dm-floating-menu,
+    .dm-toolbar-dropdown-panel, .dm-block-context-menu, .dm-table-controls-dropdown,
+    .dm-slash-command-menu, .dm-mention-suggestion, .dm-emoji-suggestion,
+    .dm-emoji-picker, .dm-link-popover, .dm-image-popover) {
+    color-scheme: var(--dm-color-scheme, light);
+    --dm-accent: var(--dm-brand-light, #2563eb);
+
+    @supports (color: light-dark(black, white)) {
+      --dm-accent: light-dark(var(--dm-brand-light, #2563eb), var(--dm-brand-dark, #93c5fd));
+    }
+
+    --dm-accent-hover: var(--dm-brand-hover, var(--dm-accent));
+    --dm-accent-surface: color-mix(in srgb, var(--dm-accent) 14%, transparent);
+    --dm-selection: color-mix(in srgb, var(--dm-accent) 24%, transparent);
+    --dm-focus-color: color-mix(in srgb, var(--dm-accent) 42%, transparent);
+  }
+
+  [data-dm-brand] .dm-editor {
+    --dm-editor-border-radius: var(--dm-brand-radius, 0.75rem);
+    --dm-editor-font-family: var(--dm-brand-font, system-ui, sans-serif);
+    --dm-editor-font-size: var(--dm-brand-size, 1rem);
+    --dm-editor-line-height: var(--dm-brand-leading, 1.6);
+  }
+
+  [data-dm-brand] .dm-toolbar {
+    --dm-toolbar-border-radius: var(--dm-brand-radius, 0.75rem) var(--dm-brand-radius, 0.75rem) 0 0;
+  }
+
+  [data-dm-density='compact'] .dm-toolbar {
+    --dm-toolbar-padding: 0.25rem;
+    --dm-toolbar-gap: 0.0625rem;
+    --dm-button-size: max(28px, 1.75rem);
+  }
+
+  [data-dm-density='comfortable'] .dm-toolbar {
+    --dm-toolbar-padding: 0.5rem;
+    --dm-toolbar-gap: 0.25rem;
+    --dm-button-size: max(44px, 2.75rem);
+  }
+
+  @media (pointer: coarse) {
+    [data-dm-density='compact'] .dm-toolbar {
+      --dm-button-size: max(44px, 2.75rem);
+    }
+  }
+}
