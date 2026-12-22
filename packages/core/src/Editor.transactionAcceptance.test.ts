@@ -569,11 +569,23 @@ describe('chain post-commit effects', () => {
     const { editor: ed } = mount();
     const effect = vi.fn();
     const outer = ed.chain().afterCommit(effect).command(({ chain }) => {
-      expect(chain().run()).toBe(false);
+      expect(chain().run()).toBe(true);
       return false;
     });
     expect(outer.run()).toBe(false);
     expect(effect).not.toHaveBeenCalled();
+  });
+
+  it('lets commands compose a chain without committing early or retaining preview callbacks', () => {
+    const { editor: ed } = mount();
+    const effect = vi.fn();
+    expect(ed.can().chain().insertText('Hi').afterCommit(effect).run()).toBe(true);
+    const outer = ed.chain().command(({ chain }) => chain().insertText('Hi').afterCommit(effect).run());
+    expect(effect).not.toHaveBeenCalled();
+    expect(ed.getText()).toBe('Original');
+    expect(outer.run()).toBe(true);
+    expect(ed.getText()).toBe('HiOriginal');
+    expect(effect).toHaveBeenCalledOnce();
   });
 
   it('stops remaining effects on destruction and does not synthesize an update', () => {

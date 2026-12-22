@@ -2,7 +2,7 @@ import type { EditorState, Transaction } from '@domternal/pm/state';
 
 // State identity alone cannot identify the accepted root when another
 // transaction is dispatched synchronously by a plugin or event listener.
-export const chainReceipts = new WeakMap<Transaction, EditorState | null>();
+export const chainReceipts = new WeakMap<Transaction, EditorState | null | undefined>();
 
 // A chain check owns its transaction. Only commands without external effects
 // may advance it. Extensions still receive undefined dispatch for dry runs.

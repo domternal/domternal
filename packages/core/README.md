@@ -220,7 +220,10 @@ Use `editor.chain().insertText('Hi').afterCommit(() => save(editor.getJSON())).r
 to read accepted content after plugin changes and editor events. Extensions can
 register work through the optional `props.afterCommit` on a real chain. Direct
 commands and availability checks have no queue. A successful empty chain drains
-its queue without dispatching. Effects run synchronously in registration order,
+its queue without dispatching. Nested `props.chain().run()` reports the status
+of the accumulated commands, leaving dispatch to the outermost call.
+The `editor.can().chain()` preview ignores callbacks.
+Effects run synchronously in registration order,
 once. A failed, abandoned or stale chain runs none. Destruction or a reentrant
 document replacement stops remaining effects. A thrown effect propagates and
 stops the queue. Already committed changes remain, and async work started by
@@ -261,7 +264,7 @@ const next = migrateDocument(saved, editor.schema, {
     },
   },
 })
-if (editor.setContent(next.doc, false)) persist(next)
+if (editor.setContent(next.doc, false)) persist({ version: next.version, doc: editor.getJSON() })
 ```
 
 Keep the original on failure. A `DocumentMigrationError` exposes the

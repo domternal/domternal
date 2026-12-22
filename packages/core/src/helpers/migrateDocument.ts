@@ -38,6 +38,7 @@ function checkAttribute(value: unknown): void {
 }
 
 function checkFields(value: JSONContent | JSONMark, schema: Schema, mark: boolean): void {
+  if (typeof value.type !== 'string') throw new RangeError('Expected a type name');
   const type = (mark ? schema.marks : schema.nodes)[value.type];
   if (!type) throw new RangeError(`Unknown type: ${value.type}`);
   const allowed = mark ? ['type', 'attrs'] : ['type', 'attrs', 'content', 'marks', 'text'];
@@ -105,6 +106,7 @@ export function migrateDocument(
   }
   try {
     checkJSONShape(doc, schema, true);
+    if (doc.marks?.length) throw new RangeError('Document replacements cannot preserve root marks');
     checkFieldsInTree(doc, schema);
     const report = contentReport();
     const normalized = normalizeInto(doc, schema, report);

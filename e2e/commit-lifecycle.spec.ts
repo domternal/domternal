@@ -11,6 +11,7 @@ for (const scenario of ['editing', 'veto']) {
         effects.push(`${String(updates())}:${editor.view.dom.textContent}:${editor.getText()}`);
       };
       editor.chain().insertText('abandoned').afterCommit(read);
+      if (!editor.can().chain().insertText('preview').afterCommit(read).run()) throw new Error('preview rejected');
       const failed = editor.chain().afterCommit(read).command(() => false).run();
       const chain = editor.chain().afterCommit(read).setContent('<p>Saved</p>');
       const before = effects.length;

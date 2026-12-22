@@ -31,6 +31,7 @@ for (const scenario of ['editing', 'veto']) {
       const issues: string[] = [];
       for (const input of [
         { ...next, version: 3 },
+        { ...next, doc: { ...next.doc, marks: [{ type: 'bold' }] } },
         { version: 2, doc: { type: 'doc', content: [{ type: 'paragraph', attrs: { future: true } }] } },
         saved,
       ]) {
@@ -44,7 +45,7 @@ for (const scenario of ['editing', 'veto']) {
     });
     expect(result.accepted).toBe(scenario === 'editing');
     expect(result.original).toBe('title');
-    expect(result.issues).toEqual(['future-version', 'incompatible-document', 'missing-step']);
+    expect(result.issues).toEqual(['future-version', 'incompatible-document', 'incompatible-document', 'missing-step']);
     expect(result.live).toEqual(result.current);
     if (scenario === 'editing') await expect(page.locator('.ProseMirror h2')).toHaveText('Archived title');
     else await expect(page.locator('.ProseMirror')).toHaveText('Review');

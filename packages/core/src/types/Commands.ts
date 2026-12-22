@@ -144,6 +144,8 @@ export type CanChainedCommands = {
     ? (...args: Args) => CanChainedCommands
     : never;
 } & {
+  /** Check the chain without storing or running the supplied callback. */
+  afterCommit: (effect: () => void) => CanChainedCommands;
   /** Check if the entire chain can be executed */
   run: () => boolean;
 };

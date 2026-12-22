@@ -63,7 +63,11 @@ describe('versioned documents', () => {
   });
 
   it.each<JSONContent>([
+    { type: 'doc', content: [{ type: 'paragraph', content: [
+      { type: 'text', text: 'A', marks: [{ type: ['bold'] as unknown as string }] },
+    ] }] },
     { type: 'paragraph' },
+    { type: 'doc', marks: [{ type: 'bold' }], content: [{ type: 'paragraph' }] },
     { type: 'doc', content: [{ type: 'unknown' }] },
     { type: 'doc', content: [{ type: 'paragraph', attrs: { indentFromFuture: 1 } }] },
     { type: 'doc', content: [{ type: 'heading', attrs: { level: 99 } }] },

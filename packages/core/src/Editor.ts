@@ -1152,8 +1152,8 @@ export class Editor extends EventEmitter<EditorEvents> {
 
     // 1. Apply the root and accepted append transactions. A plugin veto is not an update.
     const { state: newState, transactions } = this.view.state.applyTransaction(transaction);
+    if (chainReceipts.has(transaction)) chainReceipts.set(transaction, transactions.length ? newState : null);
     if (transactions.length === 0) return;
-    if (chainReceipts.has(transaction)) chainReceipts.set(transaction, newState);
 
     // 2. Update view: plugin views update here, before any editor callback.
     this.view.updateState(newState);

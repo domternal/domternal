@@ -169,6 +169,7 @@ class Preview {
       get: (_, name: string) => {
         if (name === 'run') return () => !failure && !editor.isDestroyed;
         if (name === 'getFailure') return () => failure;
+        if (name === 'afterCommit') return () => chain;
         const rawCommand = rawCommands[name];
         if (!rawCommand) this.onUnknownCommand?.(name, 'chain');
         return (...args: unknown[]) => {

@@ -200,7 +200,9 @@ export class ChainBuilder {
    * @returns true if chain was executed successfully
    */
   run(): boolean {
-    if (this.runningCommand) return false;
+    // A command may compose other commands on this same transaction. The
+    // outer caller alone can dispatch and release the accumulated effects.
+    if (this.runningCommand) return this.shouldDispatch && !this.editor.isDestroyed;
     const { editor, tr, shouldDispatch, effects } = this;
 
     // A chain belongs to the document it started on and may run only once.
@@ -213,11 +215,12 @@ export class ChainBuilder {
     const view = editor.view;
     let committed = view.state;
     if (tr.steps.length || tr.selectionSet || tr.storedMarksSet || !tr.isGeneric) {
-      chainReceipts.set(tr, null);
+      chainReceipts.set(tr, undefined);
       try {
         view.dispatch(tr);
-        // A bare ProseMirror view has no Domternal dispatch hook.
-        const receipt = view.props.dispatchTransaction ? chainReceipts.get(tr) : view.state;
+        // A standalone view may supply its own dispatchTransaction callback.
+        const reported = chainReceipts.get(tr);
+        const receipt = reported === undefined ? view.state : reported;
         if (!receipt || receipt === committed) return false;
         committed = receipt;
       } finally {
