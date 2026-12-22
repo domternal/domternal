@@ -516,6 +516,17 @@ editor.commands.cancelPrintPreparation();
 editor.chain().focus().toggleBold().toggleItalic().run();
 editor.can().toggleBold();
 
+import { migrateDocument, type VersionedDocument } from '@domternal/core';
+declare const savedDocument: VersionedDocument;
+const upgraded: VersionedDocument = migrateDocument(savedDocument, editor.schema, {
+  targetVersion: 2, steps: { 1: doc => doc },
+});
+editor.chain().setContent(upgraded.doc).afterCommit(() => editor.getJSON()).run();
+const availability = editor.can();
+availability.chain().setContent(upgraded.doc).afterCommit(() => editor.getJSON()).run();
+// @ts-expect-error Migration steps return document JSON, not serialized text.
+migrateDocument(savedDocument, editor.schema, { targetVersion: 2, steps: { 1: () => 'text' } });
+
 // Experimental BlockHandle extension points, type-checked against the built
 // dist so option-shape drift breaks here before it breaks external plugins.
 import { BlockHandle } from '@domternal/extension-block-controls';

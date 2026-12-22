@@ -301,6 +301,11 @@ const cjsCellLayout: table.TableCellLayout | null = table.getNodeTableCellLayout
 
 editor.commands.scrollToHeading('heading-id');
 editor.chain().focus().toggleBold().run();
+declare const savedDocument: core.VersionedDocument;
+const upgraded: core.VersionedDocument = core.migrateDocument(savedDocument, editor.schema, {
+  targetVersion: 2, steps: { 1: doc => doc },
+});
+editor.chain().setContent(upgraded.doc).afterCommit(() => editor.getJSON()).run();
 
 /*
  * Every package's main export, named so a `.d.cts` that resolves but ships an
