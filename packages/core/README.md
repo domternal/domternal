@@ -237,6 +237,40 @@ of the same document, `{ emitUpdate: false, resetHistory: false }` retains
 local history and avoids replacing identical content. Ordinary edits are
 undoable as before. Collaboration bindings manage their own history.
 
+### Versioned JSON documents
+
+Persist `{ version: 2, doc: editor.getJSON() }` with an application schema
+revision. Use `migrateDocument` before opening a saved document. Each step
+upgrades a detached JSON tree by one revision. For example, an app that
+renamed a top-level title block can load both revisions with the same code.
+
+```ts
+import { migrateDocument } from '@domternal/core'
+
+const next = migrateDocument(saved, editor.schema, {
+  targetVersion: 2,
+  steps: {
+    1(doc) {
+      for (const node of doc.content ?? []) {
+        if (node.type === 'title') {
+          node.type = 'heading'
+          node.attrs = { ...node.attrs, level: 1 }
+        }
+      }
+      return doc
+    },
+  },
+})
+if (editor.setContent(next.doc, false)) persist(next)
+```
+
+Keep the original on failure. A `DocumentMigrationError` exposes the
+`version`, `code` and underlying `cause`. Future versions, missing steps,
+unknown fields, unknown node or mark attributes and lossy normalization are
+rejected. Only the final schema is required. The helper is independent of
+the package version and does not modify a live Yjs document or binary
+version snapshots. Coordinate schema upgrades across collaborating clients.
+
 Use `editor.can().chain()` to check a sequence without dispatching it. Built-in
 content, mark and selection operations such as `selectAll().deleteSelection()` preview
 their changes on a separate transaction. Extension commands receive an undefined

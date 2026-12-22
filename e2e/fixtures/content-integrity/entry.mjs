@@ -1,4 +1,4 @@
-import { CharacterCount, Document, Editor, Extension, Selection, StarterKit, generateText } from '@domternal/core';
+import { CharacterCount, Document, Editor, Extension, Selection, StarterKit, generateText, migrateDocument } from '@domternal/core';
 import { Emoji, createEmojiSuggestionRenderer } from '@domternal/extension-emoji';
 import { Mention, createMentionSuggestionRenderer } from '@domternal/extension-mention';
 import { BlockHandle, blockHandlePluginKey, SlashCommand } from '@domternal/extension-block-controls';
@@ -7,6 +7,7 @@ import * as Y from 'yjs';
 import { redo, undo, ySyncPlugin, yUndoPlugin, yUndoPluginKey } from 'y-prosemirror';
 
 const scenario = new URLSearchParams(location.search).get('scenario');
+window.__migrateDocument = migrateDocument;
 
 function peer(id) {
   const doc = new Y.Doc();

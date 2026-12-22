@@ -5,6 +5,9 @@
 
 export const VERSION = '1.8.3';
 
+export { migrateDocument, DocumentMigrationError } from './helpers/migrateDocument.js';
+export type { DocumentMigrationOptions, MigrationErrorCode, VersionedDocument } from './helpers/migrateDocument.js';
+
 export { ListLabels, type ListLabelsOptions } from './extensions/ListLabels.js';
 export type { ExtendedListLabel, ListLabel, CounterListLabel, TextListLabel, ImageListLabel, CompoundListLabel, CompoundListLabelCounter, ListLabelAncestor, ListLabelFormat } from './types/ListLabel.js';
 export { formatListLabel, parseExtendedListLabel, readExtendedListLabel, formatExtendedListLabel, readListLabel } from './utils/listLabel.js';
