@@ -132,6 +132,9 @@ if (scenario === 'lifecycle') {
     content = '<p>First</p><p>Second</p>';
   } else if (scenario === 'veto') {
     content = '<ul data-type="taskList"><li data-type="taskItem"><p>Review</p></li></ul>';
+  } else if (scenario === 'large-counts') {
+    extensions.push(CharacterCount.configure({ wordLimit: 10001, limit: 50004 }));
+    content = '<p>co<strong>de</strong> x</p>' + '<p>Test word</p>'.repeat(4999);
   } else if (scenario === 'bulk') {
     content = '<p>Line</p>'.repeat(10000);
   } else if (scenario === 'suggestions' || scenario === 'async') {
