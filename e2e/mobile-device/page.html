@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:">
+  <title>Domternal · Mobile editor check</title>
+  <style>
+    *{box-sizing:border-box}body{margin:0;background:#f1f5fb;color:#14263f;font:16px/1.5 system-ui,sans-serif}
+    main{max-width:680px;margin:auto;padding:max(14px,env(safe-area-inset-top)) max(16px,env(safe-area-inset-right)) max(20px,env(safe-area-inset-bottom)) max(16px,env(safe-area-inset-left))}
+    header,footer,nav{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+    header{justify-content:space-between;margin-bottom:12px}strong{font-size:18px;letter-spacing:-.04em}
+    #status{color:#006954;font-weight:650}section{border:1px solid #c9d6e8;border-radius:16px;background:white;overflow:hidden}
+    nav{padding:9px;border-bottom:1px solid #dfe6f0}button{font:600 16px system-ui;min-height:44px;min-width:52px;padding:0 12px;color:#164778;background:#eaf2fe;border:0;border-radius:9px}
+    button[aria-pressed=true]{color:white;background:#1262bb}button:disabled{opacity:.54}
+    .ProseMirror{white-space:pre-wrap;overflow-wrap:anywhere;outline:none;padding:14px;min-height:102px;height:clamp(102px,calc(var(--available,100vh) - 232px),320px);overflow:auto;font-size:19px;line-height:1.55}
+    .ProseMirror:focus{box-shadow:inset 0 0 0 2px #4c88eb}.ProseMirror p{margin:0 0 .4em}
+    footer{border-top:1px solid #dfe6f0;padding:10px 14px;justify-content:space-between;font-size:14px;color:#425875}
+    h1{font-size:20px;margin-bottom:8px}ol{padding-left:22px;margin-top:8px}li{margin-bottom:7px}small{color:#425875}
+  </style>
+</head>
+<body>
+  <main>
+    <header><strong>Domternal / Mobile</strong><span id="status" role="status">Loading</span></header>
+    <section>
+      <nav aria-label="Editing"><button id="bold">Bold</button><button id="undo">Undo</button><button id="redo">Redo</button></nav>
+      <div id="editor"></div>
+      <footer><span>Words <output id="count"></output></span><span id="input">Input</span><span id="size"></span></footer>
+    </section>
+    <h1>On-device checks</h1>
+    <ol>
+      <li>Tap the document. Type a second word using the keyboard. Check the word count.</li>
+      <li>Select a word with the touch handles. Tap Bold, then Undo and Redo.</li>
+      <li>Rotate the phone with the keyboard open. Check that the caret and controls stay usable.</li>
+      <li>Try predictive text, an accented word and an emoji. Confirm the editor inserts them once.</li>
+    </ol>
+    <small>Local test only. Reload to reset the document. Nothing is sent or saved.</small>
+  </main>
+  <!-- editor -->
+</body>
+</html>
