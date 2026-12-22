@@ -98,9 +98,10 @@ is managed by the collaboration provider.
 
 - The wrapper includes `Document`, `Paragraph`, `Text`, `BaseKeymap`, and `History`.
   `StarterKit` adds common formatting.
-- `Domternal` and `DomternalEditor` do **not** forward a `history` prop. To use
-  another undo manager, call `useEditor({ history: false, extensions })` and omit
-  History from those extensions as well. See [disabling history](https://domternal.dev/v1/extensions/history/#disabling-the-built-in-history).
+- To use another undo manager, pass `:history="false"` to `Domternal` or
+  `DomternalEditor`, or call `useEditor({ history: false, extensions })`.
+  This option is read at creation. Omit History from the extensions as well.
+  See [disabling history](https://domternal.dev/v1/extensions/history/#disabling-the-built-in-history).
 - Creation happens in `onMounted`, so the editor is `null` during SSR and initial
   setup. Leave `immediatelyRender` off for SSR. See [Nuxt integration](https://domternal.dev/v1/guides/vue/#ssr-nuxt).
 - `editable` controls read-only mode. `preset="notion"` is read at creation.

@@ -36,6 +36,24 @@ afterEach(() => {
 });
 
 describe('DomternalEditor transaction callbacks', () => {
+  it('releases the wrapper once when its editor is destroyed by the update callback', () => {
+    const calls: string[] = [];
+    wrapper = new DomternalEditor(host, {
+      onUpdate: ({ editor }) => { editor.destroy(); },
+      onDestroy: () => { calls.push('callback'); },
+    });
+    wrapper.addEventListener('destroy', () => { calls.push('destroy'); });
+    wrapper.addEventListener('update', () => { calls.push('late update'); });
+    wrapper.editor.commands.insertText('Change');
+    expect(calls).toEqual(['callback', 'destroy']);
+    expect(wrapper.editor.eventNames()).toEqual([]);
+    wrapper.focus();
+    wrapper.setEditable(false);
+    expect(wrapper.setContent('Late')).toBe(false);
+    wrapper.destroy();
+    expect(calls).toEqual(['callback', 'destroy']);
+  });
+
   it('releases the mounted view if the constructor callback throws', () => {
     expect(() => new DomternalEditor(host, {
       onCreate: () => { throw new Error('Creation failed'); },

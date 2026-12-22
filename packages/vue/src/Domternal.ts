@@ -37,6 +37,7 @@ export const Domternal = defineComponent({
   name: 'Domternal',
   props: {
     extensions: { type: Array as PropType<AnyExtension[]>, default: undefined },
+    history: { type: Boolean, default: true },
     documentKey: { type: [String, Number], default: undefined },
     content: { type: [String, Object] as PropType<Content>, default: '' },
     editable: { type: Boolean, default: true },

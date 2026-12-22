@@ -209,7 +209,9 @@ export class DomternalEditor extends EventTarget {
     constructionReports = null;
     try {
       reports.forEach((deliver) => { deliver(); });
+      if (this.#destroyed) return;
       this.#onCreate?.(this.editor);
+      if (this.editor.isDestroyed) return;
       this.dispatchEvent(new CustomEvent('create', { detail: { editor: this.editor } }));
     } catch (error) {
       // The caller cannot destroy a wrapper that never finished construction.
@@ -287,18 +289,29 @@ export class DomternalEditor extends EventTarget {
    */
   destroy(): void {
     if (this.#destroyed) return;
-    this.#destroyed = true;
-
     try {
-      this.#onDestroy?.();
+      this.#release();
     } finally {
-      this.dispatchEvent(new CustomEvent('destroy', { detail: null }));
-      this.#unwireEditorEvents();
       this.editor.destroy();
     }
   }
 
   // === Internal ===
+
+  // Direct disposal through wrapper.editor.destroy() follows the same cleanup.
+  #release = (): void => {
+    if (this.#destroyed) return;
+    this.#destroyed = true;
+    try {
+      this.#onDestroy?.();
+    } finally {
+      this.#unwireEditorEvents();
+      this.#onCreate = this.#onDestroy = this.#onUpdate = undefined;
+      this.#onFocus = this.#onBlur = this.#onSelectionChange = undefined;
+      this.#onContentError = this.#onContentDiagnostic = undefined;
+      this.dispatchEvent(new CustomEvent('destroy', { detail: null }));
+    }
+  };
 
   #reportContentError(props: ContentErrorProps): void {
     const detail = { ...props, editor: this.editor };
@@ -320,12 +333,14 @@ export class DomternalEditor extends EventTarget {
     // and skip programmatic writes (setContent(content, false)) that set skipUpdate.
     this.#updateHandler = (): void => {
       this.#onUpdate?.({ editor: this.editor });
+      if (this.#destroyed) return;
       this.dispatchEvent(
         new CustomEvent('update', { detail: { editor: this.editor } }),
       );
     };
     this.#selectionHandler = (): void => {
       this.#onSelectionChange?.({ editor: this.editor });
+      if (this.#destroyed) return;
       this.dispatchEvent(
         new CustomEvent('selectionchange', { detail: { editor: this.editor } }),
       );
@@ -333,6 +348,7 @@ export class DomternalEditor extends EventTarget {
 
     this.#focusHandler = ({ event }: FocusEventProps): void => {
       this.#onFocus?.({ editor: this.editor, event });
+      if (this.#destroyed) return;
       this.dispatchEvent(
         new CustomEvent('focus', { detail: { editor: this.editor, event } }),
       );
@@ -340,6 +356,7 @@ export class DomternalEditor extends EventTarget {
 
     this.#blurHandler = ({ event }: FocusEventProps): void => {
       this.#onBlur?.({ editor: this.editor, event });
+      if (this.#destroyed) return;
       this.dispatchEvent(
         new CustomEvent('blur', { detail: { editor: this.editor, event } }),
       );
@@ -349,9 +366,11 @@ export class DomternalEditor extends EventTarget {
     this.editor.on('selectionUpdate', this.#selectionHandler);
     this.editor.on('focus', this.#focusHandler);
     this.editor.on('blur', this.#blurHandler);
+    this.editor.on('destroy', this.#release);
   }
 
   #unwireEditorEvents(): void {
+    this.editor.off('destroy', this.#release);
     if (this.#updateHandler) {
       this.editor.off('update', this.#updateHandler);
       this.#updateHandler = null;
