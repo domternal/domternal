@@ -1,6 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { Document, Editor, Gapcursor, History, Paragraph, Text, TrailingNode } from '@domternal/core';
-import type { ChainedCommands, CommandProps } from '@domternal/core';
 import { NodeSelection } from '@domternal/pm/state';
 import { Image } from './Image.js';
 import { normalizeImageTransform } from './imageTransform.js';
@@ -63,10 +62,9 @@ describe('image transform rendering and authoring', () => {
       content: { type: 'doc', content: [{ type: 'image', attrs: { src: '/image.png', imageTransform: geometry } }] } });
     editors.push(instance);
     const before = instance.state.doc.toJSON();
-    // The runtime command helper is not part of the public ChainedCommands type.
-    const chain = instance.chain() as ChainedCommands & { command: (fn: (props: CommandProps) => boolean) => ChainedCommands };
-    expect(chain.command(({ tr }) => {
-      tr.setSelection(NodeSelection.create(tr.doc, 0)); return true;
+    expect(instance.chain().command(({ tr }) => {
+      tr.setSelection(NodeSelection.create(tr.doc, 0));
+      return true;
     }).setImageTransform(null).run()).toBe(true);
     expect(instance.state.doc.lastChild?.type.name).toBe('paragraph');
     expect(instance.state.doc.firstChild?.attrs['imageTransform']).toBeNull();

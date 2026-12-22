@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { Document, Editor, History, Paragraph, Text, type ChainedCommands, type Command } from '@domternal/core';
+import { Document, Editor, History, Paragraph, Text } from '@domternal/core';
 import type { Node as PMNode } from '@domternal/pm/model';
 import { TextSelection } from '@domternal/pm/state';
 import { Table } from './Table.js';
@@ -41,11 +41,6 @@ describe('column insertion command integration', () => {
   function selectCell(text: string): void {
     const pos = findCell(editor.state.doc, text);
     editor.view.dispatch(editor.state.tr.setSelection(TextSelection.near(editor.state.doc.resolve(pos + 1))));
-  }
-
-  function customChain(chain = editor.chain()): ChainedCommands & { command: (command: Command) => ChainedCommands } {
-    // The runtime proxy supports custom commands beyond the public chain type.
-    return chain as ChainedCommands & { command: (command: Command) => ChainedCommands };
   }
 
   function widths(tableIndex = 0): number[] {
@@ -96,7 +91,7 @@ describe('column insertion command integration', () => {
     selectCell('A');
     const previous = editor.state.doc;
     const dispatch = vi.spyOn(editor.view, 'dispatch');
-    expect(customChain(editor.chain().addColumnAfter()).command(() => false).run()).toBe(false);
+    expect(editor.chain().addColumnAfter().command(() => false).run()).toBe(false);
     expect(editor.state.doc.eq(previous)).toBe(true);
     expect(dispatch).not.toHaveBeenCalled();
   });
@@ -104,7 +99,7 @@ describe('column insertion command integration', () => {
   it('uses a selection changed earlier in the same chain', () => {
     mount();
     selectCell('A');
-    const result = customChain().command(({ tr }) => {
+    const result = editor.chain().command(({ tr }) => {
       tr.setSelection(TextSelection.near(tr.doc.resolve(findCell(tr.doc, 'C') + 1)));
       return true;
     }).addColumnBefore().run();
@@ -122,7 +117,7 @@ describe('column insertion command integration', () => {
   it('retains measurements when earlier chain edits move the table in the document', () => {
     mount('<p>Lead</p>' + ASYMMETRIC_TABLE);
     selectCell('A');
-    expect(customChain().command(({ tr }) => {
+    expect(editor.chain().command(({ tr }) => {
       tr.insertText('A longer introduction. ', 1);
       return true;
     }).addColumnAfter().run()).toBe(true);
@@ -133,7 +128,7 @@ describe('column insertion command integration', () => {
   it('measures the selected table when preceding edits shift multiple tables', () => {
     mount('<p>Lead</p><table><tr><td data-colwidth="100">Other</td><td data-colwidth="100">Table</td></tr></table>' + ASYMMETRIC_TABLE, true, [250, 600]);
     selectCell('A');
-    expect(customChain().command(({ tr }) => {
+    expect(editor.chain().command(({ tr }) => {
       tr.insertText('Introduction that moves both tables. ', 1);
       return true;
     }).addColumnAfter().run()).toBe(true);
@@ -144,7 +139,7 @@ describe('column insertion command integration', () => {
   it('retains the container constraint after replacing table markup in a chain', () => {
     mount();
     selectCell('A');
-    expect(customChain().command(({ tr }) => {
+    expect(editor.chain().command(({ tr }) => {
       tr.setNodeMarkup(0, null, { ...tr.doc.firstChild!.attrs });
       return true;
     }).addColumnAfter().run()).toBe(true);
@@ -168,7 +163,7 @@ describe('column insertion command integration', () => {
   it('retains the container constraint through both table markup and first-row insertion steps', () => {
     mount();
     selectCell('A');
-    expect(customChain().command(({ tr }) => {
+    expect(editor.chain().command(({ tr }) => {
       tr.setNodeMarkup(0, null, { ...tr.doc.firstChild!.attrs });
       return true;
     }).addRowBefore().addColumnAfter().run()).toBe(true);
