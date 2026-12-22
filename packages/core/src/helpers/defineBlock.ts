@@ -63,9 +63,10 @@ function attributeSpecs(defaults: Record<string, Value>): AttributeSpecs {
  * primitive attributes and document children participate in serialization.
  * Use Node.create for custom markup, inline atoms or a different content slot.
  */
-export function defineBlock<Attrs extends { [K in keyof Attrs]: Value }>(config: {
+export function defineBlock<Attrs extends object>(config: {
   name: string;
-  attributes: Attrs;
+  // Validate after inference so a false default still accepts true on update.
+  attributes: Attrs extends Record<keyof Attrs, Value> ? Attrs : never;
   content?: 'inline*' | 'block+';
   view?: BlockViewRenderer<Attrs>;
 }): Node {
@@ -124,7 +125,8 @@ function renderer<Attrs extends object>(
     const getPos = (): number | undefined => {
       if (destroyed || editor.isDestroyed || view.isDestroyed) return undefined;
       const pos = readPos();
-      return pos !== undefined && view.state.doc.nodeAt(pos) === node ? pos : undefined;
+      // Replacing a document can retain the view for an equal node without calling update.
+      return pos !== undefined && view.state.doc.nodeAt(pos)?.eq(node) ? pos : undefined;
     };
     const updateAttributes = (patch: Partial<Attrs>): boolean => {
       const pos = getPos();

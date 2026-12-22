@@ -88,6 +88,47 @@ describe('defineBlock', () => {
     expect(views.at(-1)?.deleteNode()).toBe(false);
   });
 
+  it('infers a mutable boolean from a literal default in an inline renderer', () => {
+    const notice = defineBlock({
+      name: 'notice', attributes: { pinned: false },
+      view(host, initial) {
+        const toggle = host.appendChild(document.createElement('button'));
+        toggle.onclick = () => initial.updateAttributes({ pinned: true });
+        return { update: vi.fn(), destroy() { toggle.onclick = null; } };
+      },
+    });
+    const editor = new Editor({ extensions: [StarterKit, notice], content: sample });
+    try {
+      editor.view.dom.querySelector('button')!.click();
+      expect(editor.state.doc.firstChild?.attrs['pinned']).toBe(true);
+    } finally { editor.destroy(); }
+  });
+
+  it('keeps retained controls usable when a replacement document contains an equal block', () => {
+    const views: Props[] = [];
+    const notice = defineBlock({
+      name: 'notice', attributes: defaults,
+      view(_host, view) {
+        views.push(view);
+        return { update: vi.fn(), destroy: vi.fn() };
+      },
+    });
+    const editor = new Editor({ extensions: [StarterKit, notice], content: sample });
+    try {
+      const first = views[0]!;
+      editor.setContent(sample, false);
+      expect(first.getPos()).toBe(0);
+      expect(first.updateAttributes({ label: 'New' })).toBe(true);
+      expect(editor.state.doc.firstChild?.attrs['label']).toBe('New');
+      editor.setContent(editor.getHTML().replace('After', 'Changed'), false);
+      expect(views).toHaveLength(1);
+      expect(first.deleteNode()).toBe(true);
+      expect(editor.getHTML()).toBe('<p>Changed</p>');
+      editor.setContent(sample, false);
+      expect(first.deleteNode()).toBe(false);
+    } finally { editor.destroy(); }
+  });
+
   it('respects transaction filters and isolates concurrent instances', () => {
     const guards = Extension.create({
       name: 'veto',

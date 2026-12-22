@@ -9,6 +9,7 @@ for (const framework of ['react', 'angular', 'vue', 'vanilla']) {
     const body = page.locator('[data-node-view-content]');
     await expect(control).toHaveAttribute('aria-pressed', 'false');
     await expect(body).toHaveText('Draft');
+    await page.locator('#sync').click();
     await control.focus();
     await page.keyboard.press('Space');
     await expect(control).toHaveAttribute('aria-pressed', 'true');
@@ -29,6 +30,7 @@ for (const framework of ['react', 'angular', 'vue', 'vanilla']) {
     await expect(page.locator('#html')).not.toContainText('button');
     await expect(control).toHaveAttribute('aria-pressed', 'true');
     await expect(body).toHaveText(text ?? '');
+    await page.locator('#sync').click();
     await page.locator('#remove').click();
     await expect(control).toHaveCount(0);
     await expect(page.locator('.ProseMirror')).toHaveText('After');

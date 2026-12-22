@@ -18,6 +18,7 @@ const ready = editor => {
   const button = (id, action) => { document.getElementById(id).onclick = action; };
   button('lock', () => editor.setEditable(!editor.isEditable));
   button('undo', () => editor.commands.undo());
+  button('sync', () => editor.setContent(editor.getHTML(), false));
   button('remove', () => { previous = current; current.deleteNode(); });
   button('late', () => { document.querySelector('#result').textContent = String(toggle(previous)); });
   button('reload', () => {
