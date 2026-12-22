@@ -17,6 +17,8 @@ BlockColor
 BlockColorOptions
 Blockquote
 BlockquoteOptions
+BlockViewProps
+BlockViewRenderer
 blur
 Bold
 BoldOptions
@@ -97,6 +99,7 @@ defaultBlockAt
 defaultBubbleContexts
 defaultFloatingMenuShouldShow
 defaultIcons
+defineBlock
 defineMessage
 deleteSelection
 detectBubbleContext

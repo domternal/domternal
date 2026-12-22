@@ -1,3 +1,4 @@
+AngularBlockView
 AnyExtension
 Content
 DEFAULT_EXTENSIONS

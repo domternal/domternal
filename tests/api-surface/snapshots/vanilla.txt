@@ -1,4 +1,6 @@
 assertBrowser
+BlockViewProps
+BlockViewRenderer
 BubbleMenuItem
 BubbleMenuSeparator
 BubbleMenuTrailingState
