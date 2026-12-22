@@ -18,7 +18,7 @@ export interface ParagraphOptions {
   HTMLAttributes: Record<string, unknown>;
 }
 
-export const Paragraph = Node.create<ParagraphOptions>({
+export const Paragraph = /* @__PURE__ */ Node.create<ParagraphOptions>({
   name: 'paragraph',
   group: 'block',
   content: 'inline*',

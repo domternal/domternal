@@ -5,7 +5,7 @@ import { localizeMessage } from '../utils/localizeMessage.js';
 import { DocumentNoteNodeView } from './DocumentNoteNodeView.js';
 
 /** Editable note content. Install DocumentNotes to include its reference node and commands. */
-export const DocumentNote = Node.create({
+export const DocumentNote = /* @__PURE__ */ Node.create({
   name: 'documentNote', group: 'block', content: 'block+', defining: true, isolating: true,
   addAttributes() { return documentNoteAttributes('body'); },
   parseHTML() { return [{ tag: 'aside[data-domternal-note]', contentElement: '[data-note-content]' }]; },

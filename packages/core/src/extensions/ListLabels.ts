@@ -14,7 +14,7 @@ export interface ListLabelsOptions {
 }
 
 /** Optional text and counter labels. Existing schemas stay unchanged until this extension is included. */
-export const ListLabels = Extension.create<ListLabelsOptions>({
+export const ListLabels = /* @__PURE__ */ Extension.create<ListLabelsOptions>({
   name: 'listLabels',
   addOptions() { return { injectCSS: true }; },
   addGlobalAttributes() {

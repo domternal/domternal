@@ -182,7 +182,7 @@ export interface InvisibleCharsStorage {
   isVisible: () => boolean;
 }
 
-export const InvisibleChars = Extension.create<
+export const InvisibleChars = /* @__PURE__ */ Extension.create<
   InvisibleCharsOptions,
   InvisibleCharsStorage
 >({

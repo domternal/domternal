@@ -556,7 +556,7 @@ function linkPopoverPlugin({ editor, markType, protocols }: LinkPopoverPluginOpt
   });
 }
 
-export const LinkPopover = Extension.create<LinkPopoverOptions>({
+export const LinkPopover = /* @__PURE__ */ Extension.create<LinkPopoverOptions>({
   name: 'linkPopover',
 
   dependencies: ['link'],

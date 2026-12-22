@@ -43,7 +43,7 @@ function boundedContent(value: unknown): boolean {
 function kindOf(value: unknown): DocumentNoteKind | undefined { return value === undefined ? 'footnote' : value === 'footnote' || value === 'endnote' ? value : undefined; }
 
 /** Opt-in editable document notes. Bodies and references stay in the shared ProseMirror document. */
-export const DocumentNotes = Extension.create({
+export const DocumentNotes = /* @__PURE__ */ Extension.create({
   name: 'documentNotes',
   addExtensions() { return [DocumentNote, DocumentNoteReference]; },
   addProseMirrorPlugins() { return [documentNotesPlugin()]; },

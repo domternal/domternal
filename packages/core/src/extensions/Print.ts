@@ -99,7 +99,7 @@ export interface PrintStorage {
   preparation?: Promise<PrintPreparationResult> | null;
 }
 
-export const Print = Extension.create<PrintOptions, PrintStorage>({
+export const Print = /* @__PURE__ */ Extension.create<PrintOptions, PrintStorage>({
   name: 'print',
 
   addOptions(): PrintOptions {

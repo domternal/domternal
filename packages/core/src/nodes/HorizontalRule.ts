@@ -27,7 +27,7 @@ export interface HorizontalRuleOptions {
   HTMLAttributes: Record<string, unknown>;
 }
 
-export const HorizontalRule = Node.create<HorizontalRuleOptions>({
+export const HorizontalRule = /* @__PURE__ */ Node.create<HorizontalRuleOptions>({
   name: 'horizontalRule',
   group: 'block',
 

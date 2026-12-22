@@ -7,7 +7,7 @@
 
 import { Node } from '../Node.js';
 
-export const Document = Node.create({
+export const Document = /* @__PURE__ */ Node.create({
   name: 'doc',
   topNode: true,
   content: 'block+',

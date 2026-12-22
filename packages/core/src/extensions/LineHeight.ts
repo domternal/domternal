@@ -62,7 +62,7 @@ function cssLineHeight(value: unknown): unknown {
   return typeof value === 'number' && Number.isFinite(value) ? String(value) : value;
 }
 
-export const LineHeight = Extension.create<LineHeightOptions>({
+export const LineHeight = /* @__PURE__ */ Extension.create<LineHeightOptions>({
   name: 'lineHeight',
 
   addOptions() {

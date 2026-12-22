@@ -34,7 +34,7 @@ export interface UnderlineOptions {
 /**
  * Underline mark for text formatting
  */
-export const Underline = Mark.create<UnderlineOptions>({
+export const Underline = /* @__PURE__ */ Mark.create<UnderlineOptions>({
   name: 'underline',
 
   group: 'formatting',

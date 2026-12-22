@@ -23,7 +23,7 @@ export interface HardBreakOptions {
   HTMLAttributes: Record<string, unknown>;
 }
 
-export const HardBreak = Node.create<HardBreakOptions>({
+export const HardBreak = /* @__PURE__ */ Node.create<HardBreakOptions>({
   name: 'hardBreak',
   group: 'inline',
   inline: true,

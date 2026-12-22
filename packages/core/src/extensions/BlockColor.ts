@@ -115,7 +115,7 @@ export function stripInlineColorConflicts(
   });
 }
 
-export const BlockColor = Extension.create<BlockColorOptions>({
+export const BlockColor = /* @__PURE__ */ Extension.create<BlockColorOptions>({
   name: 'blockColor',
 
   addOptions() {

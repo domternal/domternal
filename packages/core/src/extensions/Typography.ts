@@ -85,7 +85,7 @@ export interface TypographyOptions {
   closeSingleQuote: string;
 }
 
-export const Typography = Extension.create<TypographyOptions>({
+export const Typography = /* @__PURE__ */ Extension.create<TypographyOptions>({
   name: 'typography',
 
   addOptions() {

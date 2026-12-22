@@ -27,7 +27,7 @@ export interface FocusOptions {
 
 export const focusPluginKey = new PluginKey('focus');
 
-export const Focus = Extension.create<FocusOptions>({
+export const Focus = /* @__PURE__ */ Extension.create<FocusOptions>({
   name: 'focus',
 
   addOptions() {

@@ -28,7 +28,7 @@ export interface OrderedListOptions {
   itemTypeName: string;
 }
 
-export const OrderedList = Node.create<OrderedListOptions>({
+export const OrderedList = /* @__PURE__ */ Node.create<OrderedListOptions>({
   name: 'orderedList',
   group: 'block list',
   content: 'listItem+',

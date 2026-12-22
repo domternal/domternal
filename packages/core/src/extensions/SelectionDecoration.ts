@@ -18,7 +18,7 @@ export const selectionDecorationPluginKey = new PluginKey(
   'selectionDecoration'
 );
 
-export const SelectionDecoration = Extension.create<SelectionDecorationOptions>(
+export const SelectionDecoration = /* @__PURE__ */ Extension.create<SelectionDecorationOptions>(
   {
     name: 'selectionDecoration',
 

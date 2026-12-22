@@ -94,7 +94,7 @@ export interface TextColorStorage {
 }
 export type { TextColorPreview, TextColorPreviewMark } from '../utils/textColorReadability.js';
 
-export const TextColor = Extension.create<TextColorOptions, TextColorStorage>({
+export const TextColor = /* @__PURE__ */ Extension.create<TextColorOptions, TextColorStorage>({
   name: 'textColor',
 
   dependencies: ['textStyle'],

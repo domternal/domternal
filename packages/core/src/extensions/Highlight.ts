@@ -85,7 +85,7 @@ export interface HighlightOptions {
 /** The plugin that marks highlighted runs with the tone of their background in the editor view. */
 export const highlightSurfaceToneKey = new PluginKey('highlightSurfaceTone');
 
-export const Highlight = Extension.create<HighlightOptions>({
+export const Highlight = /* @__PURE__ */ Extension.create<HighlightOptions>({
   name: 'highlight',
 
   dependencies: ['textStyle'],

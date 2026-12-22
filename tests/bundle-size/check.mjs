@@ -371,6 +371,30 @@ export async function marketingBundleSizes(
   };
 }
 
+// A full-entry budget cannot detect a lost purity annotation. Bundle actual
+// named imports separately, excluding third-party packages as in a library build.
+async function checkSelectiveImports() {
+  const limits = { Editor: 44000, CharacterCount: 9500, Bold: 12000, StarterKit: 47500 };
+  for (const [name, budget] of Object.entries(limits)) {
+    const result = await build({
+      stdin: {
+        contents: `export { ${name} } from './dist/index.js'`,
+        resolveDir: join(repoRoot, 'packages/core'),
+      },
+      format: 'esm',
+      target: 'es2022',
+      packages: 'external',
+      bundle: true,
+      treeShaking: true,
+      write: false,
+      minify: true,
+    });
+    const bytes = gzipSync(result.outputFiles[0].contents, { level: 9 }).byteLength;
+    console.log(`[bundle-size] core named import ${name}: ${bytes} / ${budget} gzip bytes`);
+    if (bytes > budget) throw new Error(`Check tree shaking for ${name}`);
+  }
+}
+
 async function gzippedSize(path) {
   let bytes = 0;
   const sink = new Writable({
@@ -481,6 +505,7 @@ async function main() {
     process.exit(1);
   }
 
+  await checkSelectiveImports();
   const marketing = await marketingBundleSizes();
   const claimFailures = marketingClaimFailures(
     readFileSync(join(repoRoot, 'README.md'), 'utf8'),

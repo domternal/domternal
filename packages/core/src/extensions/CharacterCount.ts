@@ -153,7 +153,7 @@ function projectsSharedState(tr: Transaction): boolean {
     && (('isChangeOrigin' in sync && sync.isChangeOrigin === true) || 'snapshot' in sync);
 }
 
-export const CharacterCount = Extension.create<
+export const CharacterCount = /* @__PURE__ */ Extension.create<
   CharacterCountOptions,
   CharacterCountStorage
 >({

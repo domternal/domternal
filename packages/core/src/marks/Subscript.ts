@@ -34,7 +34,7 @@ export interface SubscriptOptions {
 /**
  * Subscript mark for text formatting
  */
-export const Subscript = Mark.create<SubscriptOptions>({
+export const Subscript = /* @__PURE__ */ Mark.create<SubscriptOptions>({
   name: 'subscript',
 
   group: 'formatting',

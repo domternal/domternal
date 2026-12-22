@@ -39,7 +39,7 @@ export interface TextAlignOptions {
   defaultAlignment: string;
 }
 
-export const TextAlign = Extension.create<TextAlignOptions>({
+export const TextAlign = /* @__PURE__ */ Extension.create<TextAlignOptions>({
   name: 'textAlign',
 
   addOptions() {

@@ -67,7 +67,7 @@ export interface NotionColorPickerStorage {
   isOpen: boolean;
 }
 
-export const NotionColorPicker = Extension.create<
+export const NotionColorPicker = /* @__PURE__ */ Extension.create<
   NotionColorPickerOptions,
   NotionColorPickerStorage
 >({

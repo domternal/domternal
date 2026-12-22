@@ -27,7 +27,7 @@ export interface DropcursorOptions {
   class?: string;
 }
 
-export const Dropcursor = Extension.create<DropcursorOptions>({
+export const Dropcursor = /* @__PURE__ */ Extension.create<DropcursorOptions>({
   name: 'dropcursor',
 
   addOptions() {

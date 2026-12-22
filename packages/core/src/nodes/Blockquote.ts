@@ -26,7 +26,7 @@ export interface BlockquoteOptions {
   HTMLAttributes: Record<string, unknown>;
 }
 
-export const Blockquote = Node.create<BlockquoteOptions>({
+export const Blockquote = /* @__PURE__ */ Node.create<BlockquoteOptions>({
   name: 'blockquote',
   group: 'block',
   content: 'block+',
