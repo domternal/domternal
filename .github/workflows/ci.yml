@@ -156,6 +156,9 @@ jobs:
         # gate above asks only whether a name is defined somewhere.
         run: pnpm test:theme-tokens
 
+      - name: Large document counter performance
+        run: pnpm test:content-performance
+
       - name: Bundle size budgets
         # Gzipped dist sizes must stay under the committed budgets.
         run: pnpm test:bundle-size
