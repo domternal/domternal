@@ -84,6 +84,25 @@ handle `DocumentMigrationError` before persisting a replacement. Upgrading
 the editor alone requires no application revision change. Shared documents
 and binary snapshots need their own migration plan.
 
+### Applications that edit templates
+
+Keep the editable document and a generated copy separate. Persist field
+definitions with the application schema revision. Register the same nodes,
+marks and table row attributes in every authoring client before saving a
+template. A viewer with a smaller schema may discard unknown content when
+it parses or saves a document. Test migration and rollback on a copy.
+
+For a private preview, construct a separate, read-only editor without
+collaboration, autosave or the author's undo history. Never use `setContent`
+on the shared editor to show a recipient's data. Suppressing update events
+alone does not isolate a transaction from plugins or shared state. Close the
+preview when switching documents or losing access. Validate the generated
+document against the destination schema before delivery.
+
+The optional [template workflow](https://domternal.dev/v2/templates/)
+is a Pro preview. Existing editor integrations require no new dependency
+or schema revision unless the application opts in.
+
 ## Public API review for the 2.x branches
 
 Package versions and Core peer ranges still describe the current release line. Before
