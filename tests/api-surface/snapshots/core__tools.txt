@@ -1,4 +1,5 @@
 EditorInspector
+EditorInspectorLabels
 InspectableEditor
 mountEditorInspector
 mountVirtualPreview

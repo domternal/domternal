@@ -18,7 +18,9 @@ const editor = new Editor({
   content: '<p>Private text</p><p>Second paragraph</p>',
 });
 document.querySelector('.dm-toolbar-button').onclick = () => editor.commands.toggleBold();
-const inspector = mountEditorInspector(editor, document.querySelector('#inspector'));
+const inspector = mountEditorInspector(editor, document.querySelector('#inspector'), {
+  label: 'Editor inspector', pause: 'Pause', clear: 'Clear history', history: 'Transactions · latest first',
+});
 let preview;
 const snapshot = document.querySelector('#snapshot');
 const open = (count = 8000, full = false) => {

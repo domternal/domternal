@@ -309,7 +309,9 @@ const upgraded: core.VersionedDocument = core.migrateDocument(savedDocument, edi
 editor.chain().setContent(upgraded.doc).afterCommit(() => editor.getJSON()).run();
 
 declare const host: HTMLElement;
-const inspector: tools.EditorInspector = tools.mountEditorInspector(editor, host);
+const inspector: tools.EditorInspector = tools.mountEditorInspector(editor, host, {
+  label: 'Editor inspector', pause: 'Pause', clear: 'Clear history', history: 'Transactions · latest first',
+});
 inspector.clear();
 inspector.destroy();
 const preview: tools.VirtualPreview = tools.mountVirtualPreview(host, editor.state.doc, {

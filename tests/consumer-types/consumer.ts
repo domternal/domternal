@@ -530,7 +530,9 @@ migrateDocument(savedDocument, editor.schema, { targetVersion: 2, steps: { 1: ()
 // Optional tools must accept the same editor and document as the root entry.
 import { mountEditorInspector, mountVirtualPreview, type EditorInspector, type VirtualPreview } from '@domternal/core/tools';
 declare const host: HTMLElement;
-const inspector: EditorInspector = mountEditorInspector(editor, host);
+const inspector: EditorInspector = mountEditorInspector(editor, host, {
+  label: 'Editor inspector', pause: 'Pause', clear: 'Clear history', history: 'Transactions · latest first',
+});
 inspector.clear();
 inspector.destroy();
 const preview: VirtualPreview = mountVirtualPreview(host, editor.state.doc, {

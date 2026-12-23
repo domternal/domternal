@@ -5,6 +5,9 @@ import { StarterKit } from './extensions/StarterKit.js';
 import { mountEditorInspector, mountVirtualPreview } from './tools.js';
 
 const host = document.createElement('div');
+const labels = {
+  label: 'Editor inspector', pause: 'Pause', clear: 'Clear history', history: 'Transactions · latest first',
+};
 const options = { label: 'Preview', showAllLabel: 'Show everything' };
 let editor: Editor | undefined;
 
@@ -105,10 +108,28 @@ describe('standalone editor tools', () => {
     expect(() => { snapshot.destroy(); }).not.toThrow();
   });
 
+  it('keeps host labels when updating and clearing the transaction list', async () => {
+    const instance = create();
+    const panel = mountEditorInspector(instance, host, {
+      label: 'Debug panel', pause: 'Hold', clear: 'Reset', history: 'Recent changes',
+    });
+    expect(host.querySelector('section')?.getAttribute('aria-label')).toBe('Debug panel');
+    const buttons = host.querySelectorAll('button');
+    expect(Array.from(buttons, button => button.textContent)).toEqual(['Hold', 'Reset']);
+    instance.view.dispatch(instance.state.tr.insertText('x'));
+    await Promise.resolve();
+    const log = host.querySelector('pre:last-child');
+    expect(log?.textContent).toContain('Recent changes\n#1');
+    buttons[1]?.click();
+    expect(log?.textContent).toBe('Recent changes');
+    panel.destroy();
+    instance.destroy();
+  });
+
   it('does not retain previous content or resurrect a panel from a queued transaction', async () => {
     const instance = create();
-    const first = mountEditorInspector(instance, host);
-    const second = mountEditorInspector(instance, host);
+    const first = mountEditorInspector(instance, host, labels);
+    const second = mountEditorInspector(instance, host, labels);
     expect(host.textContent).not.toContain('Draft');
     instance.view.dispatch(instance.state.tr.insertText('confidential'));
     first.destroy();
@@ -120,6 +141,6 @@ describe('standalone editor tools', () => {
     expect(host.textContent).not.toContain('#1');
     instance.destroy();
     expect(host.childNodes).toHaveLength(0);
-    expect(() => mountEditorInspector(instance, host)).toThrow('destroyed');
+    expect(() => mountEditorInspector(instance, host, labels)).toThrow('destroyed');
   });
 });

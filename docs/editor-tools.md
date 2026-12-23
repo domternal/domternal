@@ -44,11 +44,18 @@ nodes would invalidate selection, input composition and other view mappings.
 ```ts
 import { mountEditorInspector } from '@domternal/core/tools';
 
-const panel = mountEditorInspector(editor, debugHost);
+const panel = mountEditorInspector(editor, debugHost, {
+  label: 'Editor inspector',
+  pause: 'Pause',
+  clear: 'Clear history',
+  history: 'Transactions · latest first',
+});
 panel.clear();   // discard the recorded dispatch summaries
 panel.destroy(); // detach early, or let editor.destroy() release the panel
 ```
 
+Supply localized controls and the region name from the host application,
+as for the virtual preview. Diagnostic fields keep their technical names.
 Enable only for development. The panel displays selection positions, the
 schema path, active marks and a bounded outline starting at the selection.
 It records the last 50 accepted dispatches including the number of appended

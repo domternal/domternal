@@ -19,6 +19,14 @@ export interface EditorInspector {
   clear(): void;
 }
 
+/** Host-provided UI strings. The diagnostic output keeps its technical names. */
+export interface EditorInspectorLabels {
+  label: string;
+  pause: string;
+  clear: string;
+  history: string;
+}
+
 function structure(state: EditorState): string {
   const { doc, selection } = state;
   const { $from, from, to } = selection;
@@ -61,11 +69,13 @@ function structure(state: EditorState): string {
  * Development-only, local inspector. Records summaries of accepted dispatches,
  * never transactions, document text, attributes, metadata or previous states.
  */
-export function mountEditorInspector(editor: InspectableEditor, host: HTMLElement): EditorInspector {
+export function mountEditorInspector(
+  editor: InspectableEditor, host: HTMLElement, labels: EditorInspectorLabels,
+): EditorInspector {
   if (editor.isDestroyed) throw new Error('Cannot inspect a destroyed editor');
   const owner = host.ownerDocument;
   const root = owner.createElement('section');
-  root.setAttribute('aria-label', 'Editor inspector');
+  root.setAttribute('aria-label', labels.label);
   root.contentEditable = 'false';
   root.className = 'dm-inspector';
   const button = (text: string): HTMLButtonElement => {
@@ -75,9 +85,9 @@ export function mountEditorInspector(editor: InspectableEditor, host: HTMLElemen
     root.append(control);
     return control;
   };
-  const pause = button('Pause');
+  const pause = button(labels.pause);
   pause.setAttribute('aria-pressed', 'false');
-  const clearButton = button('Clear history');
+  const clearButton = button(labels.clear);
   const tree = owner.createElement('pre');
   const history = owner.createElement('pre');
   root.append(tree, history);
@@ -91,7 +101,7 @@ export function mountEditorInspector(editor: InspectableEditor, host: HTMLElemen
     pending = false;
     if (disposed || paused || editor.isDestroyed) return;
     tree.textContent = structure(editor.state);
-    history.textContent = ['Transactions · latest first', ...records].join('\n');
+    history.textContent = [labels.history, ...records].join('\n');
   }
   const receive: Observer = ({ transaction, appendedTransactions = [] }) => {
     if (disposed || paused) return;
@@ -114,7 +124,7 @@ export function mountEditorInspector(editor: InspectableEditor, host: HTMLElemen
   }
   function clear(): void {
     records.length = 0;
-    history.textContent = 'Transactions · latest first';
+    history.textContent = labels.history;
   }
   function destroy(): void {
     if (disposed) return;
