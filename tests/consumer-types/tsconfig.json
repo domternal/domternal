@@ -5,9 +5,6 @@
   "extends": "./tsconfig.tutorial-storage.json",
   "references": [
     {
-      "path": "../../packages/extension-paste-cleanup"
-    },
-    {
       "path": "../../packages/extension-toc"
     },
     {
@@ -39,6 +36,21 @@
     },
     {
       "path": "../../packages/core"
+    },
+    {
+      "path": "../../packages/vanilla"
+    },
+    {
+      "path": "../../packages/vue"
+    },
+    {
+      "path": "../../packages/react"
+    },
+    {
+      "path": "../../packages/angular"
+    },
+    {
+      "path": "../../packages/extension-paste-cleanup"
     }
   ]
 }
