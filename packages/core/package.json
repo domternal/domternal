@@ -46,6 +46,17 @@
         "default": "./dist/list-labels.cjs"
       }
     },
+    "./tools": {
+      "@domternal/source": "./src/tools.ts",
+      "import": {
+        "types": "./dist/tools.d.ts",
+        "default": "./dist/tools.js"
+      },
+      "require": {
+        "types": "./dist/tools.d.cts",
+        "default": "./dist/tools.cjs"
+      }
+    },
     "./locales/de": {
       "@domternal/source": "./src/locales/de.ts",
       "import": {

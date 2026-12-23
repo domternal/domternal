@@ -1,5 +1,6 @@
 {
   "$comment": [
+    "2.x: the Core package includes standalone tools, their maps and declarations, typed block controls and keyboard fixes. Measured 1339674 packed bytes. The new allowance is restricted to that subpath and does not change the locale allowance.",
     "What each package is allowed to publish, and how large it may be.",
     "requiredFiles must be present. Every other file must match one of the anchored",
     "allowedPatterns, so a stray file in dist (a leftover spec, a .env, a scratch",
@@ -64,9 +65,9 @@
     ]
   },
   "@domternal/core": {
-    "maxPackedBytes": 1316000,
+    "maxPackedBytes": 1355000,
     "requiredFiles": ["LICENSE", "README.md", "THIRD-PARTY-LICENSES.md", "package.json"],
-    "allowedPatterns": ["^dist/(index|clipboard|list-labels)\\.(js|cjs)(\\.map)?$", "^dist/(index|clipboard|list-labels)\\.d\\.(ts|cts)$"],
+    "allowedPatterns": ["^dist/(index|clipboard|list-labels|tools)\\.(js|cjs)(\\.map)?$", "^dist/(index|clipboard|list-labels|tools)\\.d\\.(ts|cts)$"],
     "maxAdditionalLocaleBytes": 24000
   },
   "@domternal/extension-block-controls": {

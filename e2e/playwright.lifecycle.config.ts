@@ -7,6 +7,9 @@ export default defineConfig({
   ...crossBrowserConfig,
   testMatch: [
     'commit-lifecycle.spec.ts',
+    'document-migrations.spec.ts',
+    'custom-blocks.spec.ts',
+    'editor-tools.spec.ts',
     'content-integrity.spec.ts',
     'large-counts.spec.ts',
     'mobile-device.spec.ts',

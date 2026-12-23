@@ -253,9 +253,10 @@ test('only declared and locale subpaths may exist on a checked package', () => {
   assert.ok(!OWN_BUNDLE_SUBPATHS.test('./clipboard'));
 });
 
-test('only the qualified Core list-labels entry may have an independent nonlocale bundle', () => {
+test('only qualified Core tools and list-labels may have independent nonlocale bundles', () => {
   assert.deepEqual(STANDALONE_SUBPATHS, [
     { package: '@domternal/core', directory: 'packages/core', subpath: './list-labels' },
+    { package: '@domternal/core', directory: 'packages/core', subpath: './tools' },
   ]);
   const standalone = { ...manifest, exports: { ...manifest.exports, './list-labels': {} } };
   assert.deepEqual(undeclaredSubpaths(standalone, new Set(['./clipboard'])), []);
