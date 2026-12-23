@@ -18,6 +18,7 @@ import { execSync, spawnSync } from 'node:child_process';
 import { existsSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import ts from 'typescript';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const repoRoot = resolve(here, '..', '..');
@@ -34,6 +35,22 @@ if (!existsSync(tscBin)) {
   console.error('[consumer-types] tsc not installed, run pnpm install at repo root first');
   process.exit(1);
 }
+
+// NodeNext reads exports. Legacy TypeScript applications still resolve
+// subpaths through typesVersions, so a missing entry can escape both passes.
+for (const name of ['clipboard', 'list-labels', 'tools']) {
+  const specifier = `@domternal/core/${name}`;
+  const { resolvedModule } = ts.resolveModuleName(
+    specifier,
+    join(here, 'consumer.ts'),
+    { moduleResolution: ts.ModuleResolutionKind.Node10 },
+    ts.sys
+  );
+  if (resolvedModule?.resolvedFileName !== join(dirname(coreDistDts), `${name}.d.ts`)) {
+    throw new Error(`Legacy Node resolution failed to find the built declaration for ${specifier}`);
+  }
+}
+log('Core subpath resolution OK');
 
 // The unit tests for both coverage readers and the comment stripper they share.
 // Other gates run theirs from the root script next to the gate itself; these are

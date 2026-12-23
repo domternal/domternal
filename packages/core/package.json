@@ -137,6 +137,9 @@
       "list-labels": [
         "dist/list-labels.d.ts"
       ],
+      "tools": [
+        "dist/tools.d.ts"
+      ],
       "locales/*": [
         "dist/locales/*"
       ]
