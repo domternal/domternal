@@ -274,6 +274,16 @@ are rejected before they can replace a selection. Pass a complete document on
 its own or pass its children as an array. A successful insertion places the
 caret after the inserted content, ready for the next edit.
 
+### Schema revisions in the 2.x preview
+
+When changing your stored format, keep the application revision alongside
+the complete document. Use [`migrateDocument`](../README.md#versioned-json-documents)
+before loading the result. It checks the full path of revision steps before
+running them on a copy. Final validation rejects unknown fields, unsupported
+attributes and repairs that ordinary loading might make automatically.
+Keep the original if migration fails or the editor rejects the replacement.
+For collaborative data, see [migrating a shared document](#migrating-a-shared-document).
+
 ## Content normalization
 
 JSON content can hold values the editor cannot represent: a list marker this version does not

@@ -1,5 +1,41 @@
 # Changelog
 
+## Unreleased
+
+These changes are in development for 2.x. See the [upgrade guide](MIGRATING-TO-V2.md) before testing a saved document or upgrading a framework integration.
+
+### Breaking changes
+
+- Import `createFloatingMenuPlugin`, `floatingMenuPluginKey`, `CreateFloatingMenuPluginOptions`, `FloatingMenuKeymap` and `FloatingMenuOptions` from Core. Block Controls still provides `FloatingMenu`. The repository includes an import migration script.
+- Angular requires at least 17.3.0. React returns `null` on the first render even with `immediatelyRender: true`. Release references to destroyed editors in every integration.
+- Silent Core replacements and clears reset local undo and redo by default. Check the return value of direct content methods and command chains for rejected changes. Chains are single-use and reserve the name `afterCommit`.
+
+### Features
+
+- Switch between identical documents with a distinct `documentKey` in Angular, React and Vue. Vue components also accept `:history="false"` when another extension owns undo.
+- Compare controlled JSON with `editor.holdsJSONContent()`. Upgrade saved application schemas with `migrateDocument` and handle structured failures with `DocumentMigrationError`.
+- Schedule effects after accepted chained commands with `afterCommit`. Preview built-in selection, content and mark changes together through `editor.can().chain()`.
+- Count grapheme clusters across formatting boundaries with `CharacterCount`. Reuse counts for unchanged text blocks in large documents.
+- Define [editable custom blocks](docs/custom-blocks.md) with typed controls for Angular, React, Vue and vanilla JavaScript. Apply [brand and density settings](packages/theme/README.md#optional-appearance-scopes-for-2x) within individual theme scopes.
+- Import [virtual read-only previews and a local editor inspector](docs/editor-tools.md) from `@domternal/core/tools`. Applications provide the accessible labels.
+- Resize images by touch, pen or keyboard and cancel a preview before committing it.
+
+### Fixes
+
+- Protect drafts on rejected controlled writes. Reconcile replacements with schema changes and preserve Angular form content when changing output formats. Avoid unnecessary serialization and release resources on failed setup or teardown.
+- Validate JSON structure before replacing content, detach nested node and mark attributes from snapshots and reset document attributes on clear. Preserve selected text when an HTML insertion produces no content.
+- Preserve hard breaks in plain text and separate words across block boundaries. Allow gradual shortening of over-limit documents, undo, redo and already applied shared changes.
+- Keep keyboard input with the browser during composition. Respect read-only changes in popovers and task checkboxes. Keep link, equation and image edits attached to their original targets, and discard obsolete uploads and suggestions.
+- Skip disabled toolbar controls, synchronize menu focus across integrations and associate active mention, emoji and slash options with the focused editor.
+- Preserve the caret when moved lists join and keep nested list pastes in their containers. Cancel stale drags. Preserve list and table structure in Details commands and respect rejected disclosure changes.
+- Keep column resize previews temporary until acceptance, preserve widths across merged cells and keep table actions bound to the original table.
+- Improve Markdown round trips for literal text, links, code, headings, marks, lists, image descriptions and table alignment. Report lossy heading and table conversions.
+
+### Internal
+
+- Guard selective imports, incremental counting performance and published consumer types. Defer secondary editing modes in the demos.
+- Extend browser coverage for document ownership, input methods, interruption and cleanup. Add a [toolbar accessibility audit](docs/accessibility-audit.md) and an [optional physical iPhone check](e2e/mobile-device/README.md).
+
 ## 1.8.3 (2026-12-14)
 
 ### Fixes

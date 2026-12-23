@@ -1,7 +1,9 @@
 # Upgrading an application from 1.x to 2.x
 
-Use matching Free and Pro builds. Test a representative saved document before deploying.
-This guide describes the next major version. Do not change imports in the published 1.x documentation.
+This guide covers unreleased Free changes since 1.8.3, including fixes on
+main and the new 2.x APIs. Use matching development builds of Free and, if
+installed, Pro. Test a copy of a representative saved document before deploying.
+See the [changelog](CHANGELOG.md#unreleased) for extension fixes.
 
 ## Floating menu
 
@@ -31,11 +33,29 @@ dependency versions or framework configuration.
 
 ## Framework lifetime and history
 
+- **Angular** requires matching versions of `@angular/core`, `@angular/forms`
+  and `@angular/platform-browser` starting at 17.3.0. Changing `outputFormat`
+  keeps the draft and selection. The next edit uses the new format. To change
+  an extension's configuration, supply a new instance.
+- **React** returns `null` on the first render of `useEditor`. Guard reads
+  until the hook returns an editor. With `immediatelyRender: true`, creation
+  runs in a layout effect before the first browser paint. Keep the default
+  for server rendering.
+- **Angular, React and Vue** keep the previous draft visible and read-only
+  when a controlled replacement is rejected. Listen to Angular's
+  `contentError` or React and Vue's `onContentError` and supply a valid
+  replacement. An incompatible schema change alone leaves the original
+  editor active.
+- **Vanilla** returns a boolean from `dm.setContent(value)`. Wait for
+  success before switching save destinations. Handle `onContentError` or
+  `contenterror` on rejection.
+
 When changing between documents with identical content, pass a different
 `documentKey` in Angular, React or Vue. A new key resets the local undo history.
 Leave the key stable during ordinary edits. With a shared Yjs document, manage
 the collaboration session separately. Vue components accept `:history="false"`
-for setups that manage undo in a collaboration extension.
+for setups that manage undo in a collaboration extension. Also omit History
+from the extension list, including any starter kit.
 
 After calling `editor.destroy()`, release application references. Remount the
 component to edit again. Verify that opening another file cannot undo back into
@@ -43,17 +63,33 @@ the previous file and that closing one of two editors leaves its neighbour usabl
 
 ## Stored content
 
-Use the versioned JSON migration helper in core for schema changes. Keep an
-original copy, check diagnostics, and write migrated documents only after
-validation succeeds. Moving the imports above requires no content conversion.
+Check the result of `editor.setContent()` and `editor.clearContent()`. A
+plugin veto returns `false`. Their defaults emit an update. The vanilla
+wrapper's `dm.setContent()` defaults to a silent write.
+
+| Intent | Core call |
+| --- | --- |
+| Load another file silently and reset local history | `editor.setContent(next, false)` |
+| Clear the document, including root attributes, and reset local history | `editor.clearContent(false)` |
+| Emit an update and reset local history | `editor.setContent(next, { resetHistory: true })` |
+| Echo the same file without resetting undo and redo | `editor.setContent(next, { emitUpdate: false, resetHistory: false })` |
+
+Use `editor.holdsJSONContent(value)` to check a JSON echo. Object key order
+is ignored, but child and mark order matter. This comparison cannot tell
+whether two files with the same body represent different documents.
+
+For schema changes, follow the [versioned JSON example](packages/core/README.md#versioned-json-documents).
+Store the application revision alongside the document, keep a backup and
+handle `DocumentMigrationError` before persisting a replacement. Upgrading
+the editor alone requires no application revision change. Shared documents
+and binary snapshots need their own migration plan.
 
 ## Public API review for the 2.x branches
 
-This checklist covers the changes since the Free branch point at `2dd9564f`.
-Version numbers and peer ranges are still for the current release line. Before
+Package versions and Core peer ranges still describe the current release line. Before
 publishing, update the cohort together and verify the packed builds against each
-supported peer. Do not mix the new wrapper declarations with the old Core:
-they reference `BlockViewProps` and `BlockViewRenderer`.
+supported peer. Do not mix the new wrapper declarations with the old Core.
+They reference `BlockViewProps` and `BlockViewRenderer`.
 
 ### Command contracts
 
@@ -64,14 +100,11 @@ they reference `BlockViewProps` and `BlockViewRenderer`.
   command with the same name and update hand-written chain mocks. The hook
   on `CommandProps` itself is optional for compatibility. Use it for effects
   that depend on the accepted document. Probes must remain side-effect free.
-- React, Vue and Angular callers must treat the editor as unavailable after
-  direct destruction. Angular does not recreate an editor simply because a
-  new array contains the same extension instances in the same order.
+- Create a fresh chain for each command sequence. Keep undo and redo
+  separate from document edits. An isolated `can().chain()` probe can preview
+  built-in operations, but the eventual dispatch can still be filtered.
 - A toolbar with no enabled control can report a focus index of -1. Check
   that a focusable item exists before indexing into a custom control array.
-- When upgrading from 1.8.3, also check the existing mainline changes. Angular
-  requires at least 17.3. Guard React's initial render when the editor is null.
-  Verify local undo after silent document replacement or clearing.
 
 ### Opt-in APIs
 
@@ -79,7 +112,8 @@ they reference `BlockViewProps` and `BlockViewRenderer`.
 and node view APIs remain available for other layouts. See
 [custom blocks](docs/custom-blocks.md) for all framework examples.
 [Optional editor tools](docs/editor-tools.md) live in a separate subpath.
-The theme README describes optional brand and density scopes. None of these
+The [theme README](packages/theme/README.md#optional-appearance-scopes-for-2x)
+describes optional brand and density scopes. None of these
 additions requires changing stored JSON or enabling a new extension by default.
 
 ### Release checks

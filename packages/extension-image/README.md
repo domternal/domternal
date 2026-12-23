@@ -105,7 +105,10 @@ while asynchronous uploads finish. The theme renders the
 light/dark indicator. It respects reduced motion and is hidden when printing.
 It is view-only, has no keyboard stop and never enters saved content or Undo
 history. A failed upload or deletion of its insertion point removes the
-loading indicator. See [file insertion and undo](https://domternal.dev/v1/nodes/image/#how-files-are-inserted)
+loading indicator. In the 2.x preview, a plugin veto also clears the
+placeholder. A late file result cannot insert into a different document.
+Your application still owns any file already stored on the server.
+See [file insertion and undo](https://domternal.dev/v1/nodes/image/#how-files-are-inserted)
 for selection replacement, cancellation and collaborative edits.
 
 ## Common options

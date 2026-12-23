@@ -18,10 +18,16 @@ Use Node.js 22 or later for tooling.
 pnpm add @domternal/core
 ```
 
-Core depends on `@domternal/pm` and works without a framework. Use version 1.8.3
-for all installed Domternal Free packages. Wrappers and extensions require Core
+Core depends on `@domternal/pm` and works without a framework. On the published
+1.x line, use version 1.8.3 for all installed Domternal Free packages.
+Wrappers and extensions require Core
 `>=1.8.0 <2.0.0`. Extensions also require PM in that range. Core 1.8.3 requires
 PM `>=1.8.3 <2.0.0` at runtime.
+
+The [2.x preview](https://github.com/domternal/domternal/blob/main/MIGRATING-TO-V2.md)
+requires matching development builds. This includes the new chain and history
+behavior, JSON migrations, grapheme limits, [typed custom blocks](https://github.com/domternal/domternal/blob/main/docs/custom-blocks.md)
+and [optional preview and inspection tools](https://github.com/domternal/domternal/blob/main/docs/editor-tools.md).
 
 If your application imports ProseMirror primitives, install `@domternal/pm`
 directly and use its subpaths, such as `@domternal/pm/state`, to keep
@@ -229,9 +235,15 @@ document replacement stops remaining effects. A thrown effect propagates and
 stops the queue. Already committed changes remain, and async work started by
 an effect must handle its own errors.
 
-The editor copies nested JSON attributes on input. Changing the object you
-passed in later does not change the document or its history. Calling
-`editor.clearContent()` resets document attributes to their schema defaults.
+The editor copies nested JSON attributes on input and in `editor.getJSON()`
+snapshots. Mutating either object later leaves the document and its history
+intact. Calling `editor.clearContent()` resets document attributes to their
+schema defaults.
+
+Use `editor.holdsJSONContent(value)` to check a controlled JSON document
+before writing it back. The comparison ignores object key order, preserves
+array order and checks both original and normalized values. HTML strings,
+arrays and null return false. This check does not validate a document.
 
 When switching documents, use `editor.setContent(next, false)`. Silent writes and
 silent clears reset the built-in undo and redo stacks after acceptance. For a
@@ -273,6 +285,8 @@ unknown fields, unknown node or mark attributes and lossy normalization are
 rejected. Only the final schema is required. The helper is independent of
 the package version and does not modify a live Yjs document or binary
 version snapshots. Coordinate schema upgrades across collaborating clients.
+
+### Previewing commands and history actions
 
 Use `editor.can().chain()` to check a sequence without dispatching it. Built-in
 content, mark and selection operations such as `selectAll().deleteSelection()` preview

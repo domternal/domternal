@@ -34,6 +34,10 @@ Load the theme in your global stylesheet, such as `styles.scss`.
 @use '@domternal/theme/scss';
 ```
 
+For the [unreleased 2.x changes](https://github.com/domternal/domternal/blob/main/MIGRATING-TO-V2.md),
+use matching development builds. The [custom block example](https://github.com/domternal/domternal/blob/main/docs/custom-blocks.md#angular)
+shows how to connect `AngularBlockView` to Core's `defineBlock`.
+
 ## Quick start
 
 This standalone component binds the document to a form control and adds a toolbar.

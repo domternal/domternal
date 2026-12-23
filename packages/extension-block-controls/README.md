@@ -89,6 +89,14 @@ render your own menu. Framework packages also provide floating-menu components.
 Slash and floating menus use `addFloatingMenuItems()` from installed extensions.
 Details and Math contribute insert actions automatically.
 
+## Upgrading to 2.x
+
+Keep importing `FloatingMenu` from `@domternal/extension-block-controls`.
+In the 2.x preview, import `createFloatingMenuPlugin`, `floatingMenuPluginKey`,
+`CreateFloatingMenuPluginOptions`, `FloatingMenuKeymap` and `FloatingMenuOptions`
+from `@domternal/core` only. Core already provides these exports in 1.8.3.
+See the [import migration script](https://github.com/domternal/domternal/blob/main/MIGRATING-TO-V2.md#floating-menu).
+
 ## Common configuration
 
 - `BlockHandle.configure({ disableDrag: true })` keeps the buttons and disables dragging.

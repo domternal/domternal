@@ -20,6 +20,10 @@ Use Node.js 22 or later for tooling. The wrapper requires Vue 3.3 or later and
 Use version 1.8.3 for all installed Domternal Free packages. Import the theme once in
 your application for default styling.
 
+For the [unreleased 2.x changes](https://github.com/domternal/domternal/blob/main/MIGRATING-TO-V2.md),
+use matching development builds. The [custom block example](https://github.com/domternal/domternal/blob/main/docs/custom-blocks.md#vue)
+shows how to connect `VueBlockView` to Core's `defineBlock`.
+
 ## Quick start
 
 Use `Domternal` to arrange the toolbar, content and menus.
