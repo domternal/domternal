@@ -59,6 +59,22 @@ the document or making the editor read-only dismisses the dialog and invalidates
 any pending file choice. Pressing Enter during text composition leaves the URL
 and alt text fields open.
 
+## Align an image within text
+
+With `Image.configure({ inline: true })`, use `verticalAlign` to position a logo
+beside a name. The choices are `top`, `middle`, `bottom` and `baseline`.
+Omitting the setting keeps the existing placement. Use the same inline image
+schema in the editor and any workers that read its JSON.
+
+```ts
+editor.commands.setImage({ src: '/logo.png', width: 36, alt: 'Logo', verticalAlign: 'middle' });
+// After selecting an inline image, bring it back into the text line.
+editor.commands.setImageVerticalAlign('top');
+```
+
+The command clears horizontal placement and wrapping on the selected inline
+image. Block images retain their existing placement controls and schema.
+
 ## Resize a selected image
 
 Drag a corner with a mouse, pen or touch. Cancelling the gesture restores the

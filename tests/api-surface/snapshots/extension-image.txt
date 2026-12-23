@@ -6,5 +6,6 @@ ImageOptions
 ImagePlacement
 ImageTransform
 imageUploadPluginKey
+ImageVerticalAlign
 SetImageOptions
 SetImageTransformOptions

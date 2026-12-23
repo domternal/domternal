@@ -34,6 +34,17 @@ export type ImageFloat = 'none' | 'left' | 'right' | 'center';
  */
 export type ImageAlign = 'none' | 'left' | 'center' | 'right';
 
+/** Position an inline picture against the surrounding text. */
+export type ImageVerticalAlign = 'top' | 'middle' | 'bottom' | 'baseline';
+
+function isVerticalAlign(value: unknown): value is ImageVerticalAlign {
+  return value === 'top' || value === 'middle' || value === 'bottom' || value === 'baseline';
+}
+
+function verticalStyle(value: ImageVerticalAlign): string {
+  return value === 'top' || value === 'bottom' ? 'text-' + value : value;
+}
+
 /**
  * Which placement control the image bubble menu offers.
  *
@@ -63,6 +74,8 @@ export interface SetImageOptions {
   crossorigin?: 'anonymous' | 'use-credentials';
   float?: ImageFloat;
   align?: ImageAlign;
+  /** Applies to inline images only. */
+  verticalAlign?: ImageVerticalAlign;
   /** Crop, then mirror and rotate. Requires Image.configure({ enableTransforms: true }). */
   imageTransform?: ImageTransform | null;
 }
@@ -76,6 +89,7 @@ declare module '@domternal/core' {
     setImage: CommandSpec<[attributes: SetImageOptions]>;
     setImageFloat: CommandSpec<[float: ImageFloat]>;
     setImageAlign: CommandSpec<[align: ImageAlign]>;
+    setImageVerticalAlign: CommandSpec<[alignment: ImageVerticalAlign]>;
     setImageTransform: CommandSpec<[transform: SetImageTransformOptions | null]>;
     deleteImage: CommandSpec;
   }
@@ -415,7 +429,7 @@ export const Image = Node.create<ImageOptions>({
           const align = element.getAttribute('align');
           if (align === 'left') return 'left';
           if (align === 'right') return 'right';
-          if (align === 'center' || align === 'middle') return 'center';
+          if (align === 'center' || (align === 'middle' && !this.options.inline)) return 'center';
           return 'none';
         },
         renderHTML: (attributes: Record<string, unknown>) => {
@@ -427,6 +441,23 @@ export const Image = Node.create<ImageOptions>({
           return {};
         },
       },
+      ...(this.options.inline ? {
+        verticalAlign: {
+          default: null,
+          parseHTML: (element: HTMLElement) => {
+            const value = element.getAttribute('data-dm-image-vertical') ?? (element.style.verticalAlign || element.getAttribute('align'));
+            if (value === 'text-top') return 'top';
+            if (value === 'text-bottom') return 'bottom';
+            return isVerticalAlign(value) ? value : null;
+          },
+          renderHTML: (attributes: Record<string, unknown>) => {
+            const value = attributes['verticalAlign'];
+            return isVerticalAlign(value)
+              ? { 'data-dm-image-vertical': value, style: 'vertical-align: ' + verticalStyle(value) + ';' }
+              : {};
+          },
+        },
+      } : {}),
       align: {
         default: 'none',
         // Read from the data attribute alone, never from the style: the
@@ -599,7 +630,7 @@ export const Image = Node.create<ImageOptions>({
       dom.className = 'dm-image-resizable';
       dom.draggable = true;
 
-      const applyPlacement = (float: unknown, align: unknown): void => {
+      const applyPlacement = (float: unknown, align: unknown, vertical: unknown): void => {
         if (typeof float === 'string' && float !== '' && float !== 'none') {
           dom.setAttribute('data-float', float);
         } else {
@@ -610,8 +641,12 @@ export const Image = Node.create<ImageOptions>({
         } else {
           dom.removeAttribute('data-align');
         }
+        const inline = node.isInline && isVerticalAlign(vertical) && !dom.hasAttribute('data-align') && !dom.hasAttribute('data-float');
+        dom.style.display = inline ? 'inline-block' : '';
+        dom.style.marginBlock = inline ? '0' : '';
+        dom.style.verticalAlign = inline ? verticalStyle(vertical) : '';
       };
-      applyPlacement(node.attrs['float'], node.attrs['align']);
+      applyPlacement(node.attrs['float'], node.attrs['align'], node.attrs['verticalAlign']);
 
       const img = document.createElement('img');
       applySource(img, node.attrs, allowBase64());
@@ -689,7 +724,7 @@ export const Image = Node.create<ImageOptions>({
           // A null title would be written as the literal string "null".
           img.title = (updatedNode.attrs['title'] as string | null) ?? '';
           applyGeometry(updatedNode.attrs);
-          applyPlacement(updatedNode.attrs['float'], updatedNode.attrs['align']);
+          applyPlacement(updatedNode.attrs['float'], updatedNode.attrs['align'], updatedNode.attrs['verticalAlign']);
           node = updatedNode;
           handles.update();
           return true;
@@ -713,6 +748,7 @@ export const Image = Node.create<ImageOptions>({
         ({ state, tr, dispatch }) => {
           // Do not report success after dropping geometry from a schema that cannot retain it.
           if (attributes.imageTransform !== undefined && this.options.enableTransforms !== true) return false;
+          if (attributes.verticalAlign !== undefined && (!this.nodeType?.isInline || !isVerticalAlign(attributes.verticalAlign))) return false;
           // The same check as every other entry; an allowed source is stored cleaned.
           const src = imageSource(attributes.src, this.options.allowBase64);
           if (src === undefined) {
@@ -732,6 +768,23 @@ export const Image = Node.create<ImageOptions>({
           // A chosen file's image goes through the same placement, see placeImage.
           if (placeImage(state, tr, node, this.options.inline) === 'list') tr.scrollIntoView();
           dispatch(tr);
+          return true;
+        },
+
+      setImageVerticalAlign:
+        (alignment: ImageVerticalAlign) =>
+        ({ tr, dispatch }) => {
+          const { selection } = tr;
+          if (!(selection instanceof NodeSelection) || selection.node.type !== this.nodeType ||
+            !selection.node.isInline || !isVerticalAlign(alignment)) return false;
+          if (dispatch) {
+            // Return a floated or horizontally placed picture to the text line.
+            const { attrs } = selection.node;
+            if (attrs['float'] !== 'none') tr.setNodeAttribute(selection.from, 'float', 'none');
+            if (attrs['align'] !== 'none') tr.setNodeAttribute(selection.from, 'align', 'none');
+            if (attrs['verticalAlign'] !== alignment) tr.setNodeAttribute(selection.from, 'verticalAlign', alignment);
+            dispatch(tr);
+          }
           return true;
         },
 
