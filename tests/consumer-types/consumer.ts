@@ -527,6 +527,85 @@ availability.chain().setContent(upgraded.doc).afterCommit(() => editor.getJSON()
 // @ts-expect-error Migration steps return document JSON, not serialized text.
 migrateDocument(savedDocument, editor.schema, { targetVersion: 2, steps: { 1: () => 'text' } });
 
+// Optional tools must accept the same editor and document as the root entry.
+import { mountEditorInspector, mountVirtualPreview, type EditorInspector, type VirtualPreview } from '@domternal/core/tools';
+declare const host: HTMLElement;
+const inspector: EditorInspector = mountEditorInspector(editor, host);
+inspector.clear();
+inspector.destroy();
+const preview: VirtualPreview = mountVirtualPreview(host, editor.state.doc, {
+  label: 'Preview', showAllLabel: 'Show all blocks',
+});
+preview.scrollToBlock(1);
+preview.showAll();
+preview.destroy();
+// @ts-expect-error A preview needs a visible action for reading the entire document.
+mountVirtualPreview(host, editor.state.doc, { label: 'Preview' });
+
+// Load the ESM adapters from their built declarations, including ng-packagr output.
+import { defineBlock, type BlockViewProps, type BlockViewRenderer } from '@domternal/core';
+import { AngularBlockView, type DomternalEditorComponent } from '../../packages/angular/dist/types/domternal-angular.js';
+import { ReactBlockView, type DomternalEditorProps as ReactEditorProps } from '../../packages/react/dist/index.js';
+import { VueBlockView, type DomternalEditorProps as VueEditorProps } from '../../packages/vue/dist/index.js';
+import type * as vanilla from '../../packages/vanilla/dist/index.js';
+
+type NoteAttrs = { pinned: boolean };
+declare const injector: Parameters<typeof AngularBlockView>[1];
+declare class NoteControls { view: BlockViewProps<NoteAttrs> }
+const noteControls: vanilla.BlockViewRenderer<NoteAttrs> = (element, initial) => {
+  function update(view: vanilla.BlockViewProps<NoteAttrs>) {
+    element.textContent = view.attrs.pinned ? 'Pinned' : 'Pin';
+  }
+  update(initial);
+  return { update, destroy() { element.replaceChildren(); } };
+};
+const noteViews: BlockViewRenderer<NoteAttrs>[] = [
+  noteControls,
+  AngularBlockView<NoteAttrs>(NoteControls, injector),
+  VueBlockView<NoteAttrs>({}),
+  ReactBlockView<NoteAttrs>(({ view }) => {
+    const updated: boolean = view.updateAttributes({ pinned: true });
+    // @ts-expect-error Attribute updates retain their declared primitive type.
+    view.updateAttributes({ pinned: 'yes' });
+    return null;
+  }),
+];
+for (const view of noteViews) {
+  const note: Node = defineBlock({ name: 'note', attributes: { pinned: false }, view });
+}
+defineBlock({
+  name: 'review',
+  attributes: { approved: false },
+  view(host, initial) {
+    initial.updateAttributes({ approved: true });
+    // @ts-expect-error Inference widens booleans but rejects other primitive types.
+    initial.updateAttributes({ approved: 'true' });
+    return { update(next) { host.hidden = next.attrs.approved; }, destroy() { host.replaceChildren(); } };
+  },
+});
+// @ts-expect-error Block attributes cannot contain nested data.
+defineBlock({ name: 'note', attributes: { metadata: { pinned: false } } });
+
+// ng-packagr must retain undefined when an app clears its document key.
+type AngularDocumentKey = ReturnType<DomternalEditorComponent['documentKey']>;
+const documentKeys: AngularDocumentKey[] = ['file', 1, undefined];
+// @ts-expect-error Boolean flags are not document keys.
+documentKeys.push(false);
+const reactProps: ReactEditorProps = { documentKey: 'file', history: false };
+const vueProps: VueEditorProps = { documentKey: 1, history: false };
+
+// The extension stays in block controls. Its plugin and types come from core.
+import {
+  createFloatingMenuPlugin, floatingMenuPluginKey, type CreateFloatingMenuPluginOptions,
+  type FloatingMenuKeymap, type FloatingMenuOptions,
+} from '@domternal/core';
+import { FloatingMenu } from '@domternal/extension-block-controls';
+const keymap: FloatingMenuKeymap = { enterMenu: ['Alt-F10'] };
+const menuOptions: Partial<FloatingMenuOptions> = { element: host, keymap };
+FloatingMenu.configure(menuOptions);
+const pluginOptions: CreateFloatingMenuPluginOptions = { editor, element: host, pluginKey: floatingMenuPluginKey, keymap };
+createFloatingMenuPlugin(pluginOptions);
+
 // Experimental BlockHandle extension points, type-checked against the built
 // dist so option-shape drift breaks here before it breaks external plugins.
 import { BlockHandle } from '@domternal/extension-block-controls';

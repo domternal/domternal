@@ -23,6 +23,7 @@
  * to core's `.d.cts` identity, which one call per package settles.
  */
 import core = require('@domternal/core');
+import tools = require('@domternal/core/tools');
 import clipboard = require('@domternal/core/clipboard');
 import listLabels = require('@domternal/core/list-labels');
 import blockControls = require('@domternal/extension-block-controls');
@@ -306,6 +307,33 @@ const upgraded: core.VersionedDocument = core.migrateDocument(savedDocument, edi
   targetVersion: 2, steps: { 1: doc => doc },
 });
 editor.chain().setContent(upgraded.doc).afterCommit(() => editor.getJSON()).run();
+
+declare const host: HTMLElement;
+const inspector: tools.EditorInspector = tools.mountEditorInspector(editor, host);
+inspector.clear();
+inspector.destroy();
+const preview: tools.VirtualPreview = tools.mountVirtualPreview(host, editor.state.doc, {
+  label: 'Preview', showAllLabel: 'Show all blocks',
+});
+preview.scrollToBlock(1);
+preview.showAll();
+preview.destroy();
+
+type NoteAttrs = { pinned: boolean };
+declare const noteView: core.BlockViewRenderer<NoteAttrs>;
+const note: core.Node = core.defineBlock({ name: 'note', attributes: { pinned: false }, view: noteView });
+declare const controls: core.BlockViewProps<NoteAttrs>;
+const updated: boolean = controls.updateAttributes({ pinned: true });
+// @ts-expect-error Only attributes declared for this block can be changed.
+controls.updateAttributes({ unknown: true });
+
+const keymap: core.FloatingMenuKeymap = { enterMenu: ['Alt-F10'] };
+const menuOptions: Partial<core.FloatingMenuOptions> = { element: host, keymap };
+blockControls.FloatingMenu.configure(menuOptions);
+const pluginOptions: core.CreateFloatingMenuPluginOptions = {
+  editor, element: host, pluginKey: core.floatingMenuPluginKey, keymap,
+};
+core.createFloatingMenuPlugin(pluginOptions);
 
 /*
  * Every package's main export, named so a `.d.cts` that resolves but ships an
