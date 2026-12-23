@@ -458,6 +458,9 @@ editor.commands.setImageTransform(null);
 editor.commands.setImageTransform({ rotation: '90deg' });
 editor.commands.setImageFloat('left');
 editor.commands.setImageAlign('center');
+editor.commands.setImageVerticalAlign('middle');
+// @ts-expect-error Vertical alignment uses 'middle' instead of the horizontal 'center'.
+editor.commands.setImageVerticalAlign('center');
 editor.commands.deleteImage();
 editor.commands.insertMarkdown('# hi');
 editor.commands.setMarkdownContent('# hi');
