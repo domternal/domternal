@@ -76,6 +76,8 @@ export interface SetImageOptions {
   align?: ImageAlign;
   /** Applies to inline images only. */
   verticalAlign?: ImageVerticalAlign;
+  /** Center an inline image inside an explicit width and height in pixels. */
+  imageFit?: 'contain' | 'cover';
   /** Crop, then mirror and rotate. Requires Image.configure({ enableTransforms: true }). */
   imageTransform?: ImageTransform | null;
 }
@@ -156,7 +158,7 @@ function applyAlt(img: HTMLImageElement, value: unknown): void {
 }
 
 /**
- * Writes the stored width onto the element, accepting every spelling the
+ * Reads a pixel dimension, accepting every spelling the
  * `width` attribute legally carries: a number from a fresh resize, a numeric
  * string after a getHTML/setContent round trip, and a px-suffixed string
  * from `setImage({ width: '300px' })` or pasted markup (the option type is
@@ -167,14 +169,33 @@ function applyAlt(img: HTMLImageElement, value: unknown): void {
  * intrinsic size on screen while both export backends sized it at 300. Same
  * document, half the width on paper.
  */
-function applyWidth(img: HTMLElement, value: unknown): void {
+function imagePixels(value: unknown): number {
   const px =
     typeof value === 'number'
       ? value
       : typeof value === 'string'
         ? Number.parseFloat(/^\s*(\d+(?:\.\d+)?)(?:px)?\s*$/.exec(value)?.[1] ?? '')
         : Number.NaN;
-  img.style.width = Number.isFinite(px) && px > 0 ? `${String(px)}px` : '';
+  return Number.isFinite(px) && px > 0 ? px : 0;
+}
+
+function applyWidth(img: HTMLElement, value: unknown): void {
+  const px = imagePixels(value);
+  img.style.width = px ? `${String(px)}px` : '';
+}
+
+function isImageFit(value: unknown): value is 'contain' | 'cover' {
+  return value === 'contain' || value === 'cover';
+}
+
+/** Leave legacy width-only resizes alone, even when a stale height is still stored. */
+function imageFitStyle(attrs: Record<string, unknown>): string {
+  const fit = attrs['imageFit'];
+  if (!isImageFit(fit) || (attrs['float'] ?? 'none') !== 'none' || (attrs['align'] ?? 'none') !== 'none') return '';
+  const width = imagePixels(attrs['width']);
+  const height = imagePixels(attrs['height']);
+  if (width < 1 || height < 1 || width > 1_000_000 || height > 1_000_000) return '';
+  return `width:${String(width)}px;max-width:100%;height:auto;aspect-ratio:${String(width)} / ${String(height)};object-fit:${fit};object-position:center;`;
 }
 
 /**
@@ -442,6 +463,17 @@ export const Image = Node.create<ImageOptions>({
         },
       },
       ...(this.options.inline ? {
+        imageFit: {
+          default: null,
+          parseHTML: (element: HTMLElement) => {
+            const value = element.getAttribute('data-dm-image-fit');
+            return isImageFit(value) ? value : null;
+          },
+          renderHTML: (attributes: Record<string, unknown>) => {
+            const fit = attributes['imageFit'];
+            return isImageFit(fit) ? { 'data-dm-image-fit': fit } : {};
+          },
+        },
         verticalAlign: {
           default: null,
           parseHTML: (element: HTMLElement) => {
@@ -497,7 +529,11 @@ export const Image = Node.create<ImageOptions>({
     const attrs: Record<string, unknown> = { ...this.options.HTMLAttributes, ...HTMLAttributes,
       ...(src === null ? {} : { src: src ?? '' }) };
     const transform = this.options.enableTransforms === true ? normalizeImageTransform(node.attrs['imageTransform']) : null;
-    if (!transform) return ['img', attrs];
+    if (!transform) {
+      const style = node.isInline ? imageFitStyle(node.attrs) : '';
+      if (style) attrs['style'] = (typeof attrs['style'] === 'string' ? attrs['style'].replace(/;?\s*$/, ';') : '') + style;
+      return ['img', attrs];
+    }
     const styles = imageTransformStyles(transform);
     const box = imageTransformBox(transform);
     const value: unknown = node.attrs['width'];
@@ -657,12 +693,13 @@ export const Image = Node.create<ImageOptions>({
       let geometryKey: string | undefined;
       const applyGeometry = (attrs: Record<string, unknown>): void => {
         const transform = this.options.enableTransforms === true ? normalizeImageTransform(attrs['imageTransform']) : null;
-        const key = JSON.stringify([transform ?? null, typeof attrs['width'] === 'string' || typeof attrs['width'] === 'number' ? attrs['width'] : null]);
+        const fit = node.isInline && !transform ? imageFitStyle(attrs) : '';
+        const key = JSON.stringify([transform ?? null, fit, typeof attrs['width'] === 'string' || typeof attrs['width'] === 'number' ? attrs['width'] : null]);
         if (key === geometryKey) return;
         geometryKey = key;
         if (!transform) {
-          img.style.cssText = '';
-          applyWidth(img, attrs['width']);
+          img.style.cssText = fit;
+          if (!fit) applyWidth(img, attrs['width']);
           dom.insertBefore(img, dom.firstChild);
           viewport?.remove();
           viewport = undefined;
@@ -749,6 +786,7 @@ export const Image = Node.create<ImageOptions>({
           // Do not report success after dropping geometry from a schema that cannot retain it.
           if (attributes.imageTransform !== undefined && this.options.enableTransforms !== true) return false;
           if (attributes.verticalAlign !== undefined && (!this.nodeType?.isInline || !isVerticalAlign(attributes.verticalAlign))) return false;
+          if (attributes.imageFit !== undefined && (!this.nodeType?.isInline || !imageFitStyle({ ...attributes }))) return false;
           // The same check as every other entry; an allowed source is stored cleaned.
           const src = imageSource(attributes.src, this.options.allowBase64);
           if (src === undefined) {

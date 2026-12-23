@@ -75,6 +75,22 @@ editor.commands.setImageVerticalAlign('top');
 The command clears horizontal placement and wrapping on the selected inline
 image. Block images retain their existing placement controls and schema.
 
+To keep a consistent space for logos of different proportions, set both pixel
+dimensions and `imageFit` on an inline image.
+
+```ts
+editor.commands.setImage({
+  src: '/logo.png', alt: 'Logo', width: 120, height: 30,
+  imageFit: 'contain', verticalAlign: 'middle',
+});
+```
+
+`contain` centers the whole logo in the frame with empty space where needed.
+`cover` fills the frame and hides the excess equally on opposite sides. Both
+preserve the image proportions. The frame scales down in narrow containers.
+Explicit transforms, floats and horizontal placement take precedence. Without
+`imageFit`, resizing continues to use the width and the natural image ratio.
+
 ## Resize a selected image
 
 Drag a corner with a mouse, pen or touch. Cancelling the gesture restores the

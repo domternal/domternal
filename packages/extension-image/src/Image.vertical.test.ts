@@ -79,3 +79,56 @@ describe('inline image vertical alignment', () => {
     expect(block.commands.setImage({ src: '/brand.png', verticalAlign: 'middle' })).toBe(false);
   });
 });
+
+describe('inline image frames', () => {
+  it.each(['contain', 'cover'] as const)('centers a %s frame in the live view and HTML', (imageFit) => {
+    const editor = mount();
+    expect(editor.commands.setImage({ src: '/logo.png', width: '120px', height: 30, imageFit, verticalAlign: 'middle' })).toBe(true);
+    const holder = document.createElement('div');
+    holder.innerHTML = editor.getHTML();
+    for (const root of [editor.view.dom, holder]) {
+      const image = root.querySelector<HTMLImageElement>('img[src]');
+      expect(image?.style.objectFit).toBe(imageFit);
+      expect(image?.style.objectPosition).toBe('center');
+      expect(image?.style.aspectRatio).toBe('120 / 30');
+      expect(image?.style.maxWidth).toBe('100%');
+    }
+    expect(holder.querySelector<HTMLImageElement>('img[src]')?.style.verticalAlign).toBe('middle');
+    editor.commands.setContent(holder.innerHTML);
+    expect(editor.state.doc.nodeAt(1)?.attrs).toMatchObject({ width: '120px', height: '30', imageFit, verticalAlign: 'middle' });
+  });
+
+  it('updates height and fit in place and releases the frame when placement changes', () => {
+    const editor = mount();
+    editor.commands.setImage({ src: '/logo.png', width: 100, height: 20 });
+    const image = editor.view.dom.querySelector<HTMLImageElement>('img[src]');
+    expect(image?.style.aspectRatio).toBe('');
+    editor.view.dispatch(editor.state.tr.setNodeAttribute(1, 'imageFit', 'contain'));
+    expect(image?.style.aspectRatio).toBe('100 / 20');
+    editor.view.dispatch(editor.state.tr.setNodeAttribute(1, 'height', '40px').setNodeAttribute(1, 'imageFit', 'cover'));
+    expect(image?.style.aspectRatio).toBe('100 / 40');
+    expect(image?.style.objectFit).toBe('cover');
+    editor.view.dispatch(editor.state.tr.setNodeAttribute(1, 'float', 'left'));
+    expect(image?.style.objectFit).toBe('');
+    expect(image?.style.width).toBe('100px');
+    editor.view.dispatch(editor.state.tr.setNodeAttribute(1, 'float', 'none').setNodeAttribute(1, 'height', null));
+    expect(image?.style.objectFit).toBe('');
+  });
+
+  it('rejects invalid frames, ignores unsafe CSS and leaves the block schema unchanged', () => {
+    const editor = mount();
+    const bad = 'cover;position:fixed' as 'cover';
+    const logo = { src: '/logo.png', width: 120, imageFit: 'contain' } as const;
+    expect(editor.commands.setImage(logo)).toBe(false);
+    expect(editor.commands.setImage({ ...logo, height: '30%' })).toBe(false);
+    expect(editor.commands.setImage({ ...logo, height: 30, imageFit: bad })).toBe(false);
+    editor.commands.setContent('<p><img src="/logo.png" width="100" height="30" data-dm-image-fit="cover;position:fixed"></p>');
+    expect(editor.state.doc.nodeAt(1)?.attrs['imageFit']).toBeNull();
+    editor.view.dispatch(editor.state.tr.setNodeAttribute(1, 'imageFit', bad));
+    expect(editor.getHTML()).not.toContain('fixed');
+    expect(editor.view.dom.querySelector<HTMLImageElement>('img[src]')?.style.objectFit).toBe('');
+    const block = mount(false);
+    expect(block.schema.nodes['image']?.spec.attrs).not.toHaveProperty('imageFit');
+    expect(block.commands.setImage({ ...logo, height: 30 })).toBe(false);
+  });
+});
