@@ -35,6 +35,7 @@ NodeViewContent
 NodeViewContentProps
 NodeViewWrapper
 NodeViewWrapperProps
+ReactBlockView
 ReactNodeViewProps
 ReactNodeViewRenderer
 ReactNodeViewRendererOptions

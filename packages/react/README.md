@@ -20,6 +20,10 @@ or later and `@domternal/core >=1.8.0 <2.0.0`.
 Use version 1.8.3 for all installed Domternal Free packages. The theme supplies default
 styles. Import it once in your application entry point.
 
+For the [unreleased 2.x changes](https://github.com/domternal/domternal/blob/main/MIGRATING-TO-V2.md),
+use matching development builds. The [custom block example](https://github.com/domternal/domternal/blob/main/docs/custom-blocks.md#react)
+shows how to connect `ReactBlockView` to Core's `defineBlock`.
+
 ## Quick start
 
 ```tsx

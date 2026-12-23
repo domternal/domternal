@@ -238,7 +238,7 @@ export function outdentBlockFromListItem(
   return true;
 }
 
-export const ListIndent = Extension.create({
+export const ListIndent = /* @__PURE__ */ Extension.create({
   name: 'listIndent',
 
   addKeyboardShortcuts() {

@@ -7,7 +7,7 @@
 
 import { Node } from '../Node.js';
 
-export const Text = Node.create({
+export const Text = /* @__PURE__ */ Node.create({
   name: 'text',
   group: 'inline',
 });

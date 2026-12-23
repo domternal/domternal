@@ -29,7 +29,7 @@ export interface ListItemOptions {
   HTMLAttributes: Record<string, unknown>;
 }
 
-export const ListItem = Node.create<ListItemOptions>({
+export const ListItem = /* @__PURE__ */ Node.create<ListItemOptions>({
   name: 'listItem',
   // Notion-strict: paragraph must be the first child (the "label" line aligned
   // with the bullet); additional blocks render below as nested children.

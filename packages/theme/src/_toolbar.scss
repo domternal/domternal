@@ -150,6 +150,11 @@
   box-shadow: 0 4px 16px rgba(0, 0, 0, 0.08), 0 1px 3px rgba(0, 0, 0, 0.04);
   animation: dm-fade-in 0.2s ease;
 
+  [role="menuitem"]:disabled {
+    opacity: var(--dm-button-disabled-opacity);
+    cursor: not-allowed;
+  }
+
   // Color palette panels get a softer, rounder container
   &.dm-color-palette {
     padding: 0.5rem;
@@ -195,7 +200,7 @@
   white-space: nowrap;
   transition: background-color 0.15s;
 
-  &:hover {
+  &:hover:not(:disabled) {
     background: var(--dm-button-hover-bg);
   }
 

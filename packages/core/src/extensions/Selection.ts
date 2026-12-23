@@ -105,7 +105,7 @@ function adjacentPosition(edge: ResolvedPos, direction: -1 | 1): number {
   return pos + direction * (point?.length ?? 0);
 }
 
-export const Selection = Extension.create<SelectionOptions, SelectionStorage>({
+export const Selection = /* @__PURE__ */ Extension.create<SelectionOptions, SelectionStorage>({
   name: 'selection',
 
   addStorage() {

@@ -7,7 +7,7 @@
 import { gapCursor } from '@domternal/pm/gapcursor';
 import { Extension } from '../Extension.js';
 
-export const Gapcursor = Extension.create({
+export const Gapcursor = /* @__PURE__ */ Extension.create({
   name: 'gapcursor',
 
   addProseMirrorPlugins() {

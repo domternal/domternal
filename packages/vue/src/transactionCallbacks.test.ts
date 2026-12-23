@@ -1,9 +1,10 @@
-import { createApp, defineComponent, h, nextTick, shallowRef, type App } from 'vue';
+import { createApp, defineComponent, effectScope, h, nextTick, shallowRef, type App } from 'vue';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { Bold, CharacterCount, Extension, type Content, type Editor } from '@domternal/core';
 import { Plugin, TextSelection } from '@domternal/pm/state';
 import { DomternalEditor } from './DomternalEditor.js';
 import { Domternal } from './Domternal.js';
+import { useEditorState } from './useEditorState.js';
 
 /** Appends a document change to a root marked appendDoc, and vetoes a root marked veto. */
 const AppendProbe = Extension.create({
@@ -53,6 +54,55 @@ afterEach(() => {
 });
 
 describe('Vue transaction callbacks', () => {
+  it.each([true, false])('forwards history=false at creation, compound=%s', async compound => {
+    mount(() => compound
+      ? h(Domternal, { history: false, onCreate }, () => h(Domternal.Content))
+      : h(DomternalEditor, { history: false, onCreate }));
+    await nextTick();
+    expect(liveEditor().extensionManager.extensions.some(extension => extension.name === 'history')).toBe(false);
+  });
+
+  it('clears full and selected state when a manually supplied editor is destroyed', async () => {
+    mount(() => h(DomternalEditor, { content: '<p>Draft</p>', onCreate }));
+    await nextTick();
+    const first = liveEditor();
+    const input = shallowRef<Editor | null>(first);
+    const scope = effectScope();
+    try {
+      scope.run(() => {
+        const state = useEditorState(input);
+        const selected = useEditorState(input, editor => editor.getText());
+        expect(state.htmlContent.value).toBe('<p>Draft</p>');
+        expect(selected.value).toBe('Draft');
+        first.destroy();
+        expect(state.htmlContent.value).toBe('');
+        expect(state.jsonContent.value).toBeNull();
+        expect(state.isEmpty.value).toBe(true);
+        expect(selected.value).toBeUndefined();
+      });
+    } finally { scope.stop(); }
+  });
+
+  it('releases the exposed ref on direct disposal and skips the late model write', async () => {
+    const saved = vi.fn();
+    const destroyed = vi.fn();
+    const exposed = shallowRef<{ editor: Editor | null; isEditable: boolean } | null>(null);
+    mount(() => h(DomternalEditor, {
+      ref: exposed, onCreate, onDestroy: destroyed, 'onUpdate:modelValue': saved,
+      onUpdate: ({ editor }: { editor: Editor }) => { editor.destroy(); },
+    }));
+    await nextTick();
+    const first = liveEditor();
+    expect(exposed.value?.isEditable).toBe(true);
+    first.commands.insertText('Change');
+    await nextTick();
+    expect(exposed.value?.editor).toBeNull();
+    expect(saved).not.toHaveBeenCalled();
+    app?.unmount();
+    app = undefined;
+    expect(destroyed).toHaveBeenCalledOnce();
+  });
+
   it.each([true, false])('isolates equal content across document keys, legacy peer=%s', async legacy => {
     const key = shallowRef(1);
     const model = shallowRef<Content>('<p>Draft</p>');

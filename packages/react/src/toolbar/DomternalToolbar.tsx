@@ -169,6 +169,7 @@ export function DomternalToolbar({ editor: editorProp, icons, layout }: Domterna
                   dropdown={dd}
                   isOpen={openDropdown === dd.name}
                   isActive={isActive}
+                  isItemDisabled={isDisabled}
                   isDropdownActive={isDropdownActive(dd)}
                   isDisabled={isDisabled(dd.name)}
                   tabIndex={getFlatIndex(dd.name) === focusedIndex ? 0 : -1}

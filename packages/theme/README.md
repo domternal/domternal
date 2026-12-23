@@ -130,3 +130,35 @@ separately mounted UI, scrolling, Sass, and the complete
 ## License
 
 [MIT](https://github.com/domternal/domternal/blob/main/LICENSE) · [Third-party notices](https://github.com/domternal/domternal/blob/main/packages/theme/THIRD-PARTY-LICENSES.md)
+
+## Optional appearance scopes for 2.x
+
+Use a shared parent for a toolbar, editor and any panels that belong together.
+The brand values are inherited inputs. The existing component tokens remain
+available for more specific overrides. With no attributes, existing themes
+and sizes stay unchanged.
+
+```html
+<section class="dm-theme-auto" data-dm-brand data-dm-density="comfortable">
+  <div class="dm-toolbar"></div>
+  <div class="dm-editor"></div>
+</section>
+```
+
+```css
+[data-dm-brand] {
+  --dm-brand-light: #6554c0;
+  --dm-brand-dark: #c6b5ff;
+  --dm-brand-radius: 0.875rem;
+  --dm-brand-font: system-ui, sans-serif;
+  --dm-brand-size: 1.0625rem;
+  --dm-brand-leading: 1.7;
+}
+```
+
+Set `--dm-brand-hover` for a custom hover color. Browsers without
+`light-dark()` use the light accent. Test contrast against each background.
+Use either `compact` or `comfortable` for toolbar density, or remove the
+attribute for the existing default. Compact buttons keep a 44px minimum
+when the primary pointer is coarse. These overrides apply to screen media.
+A menu portaled outside the scope needs its own scoped parent and theme.

@@ -12,6 +12,7 @@ export const ToolbarDropdown = defineComponent({
     isActive: { type: Function as PropType<(name: string) => boolean>, required: true },
     isDropdownActive: { type: Boolean, required: true },
     isDisabled: { type: Boolean, required: true },
+    isItemDisabled: { type: Function as PropType<(name: string) => boolean>, required: true },
     tabIndex: { type: Number, required: true },
     activeItem: { type: Object as PropType<ToolbarButton>, default: undefined },
     computedLabel: { type: String, default: undefined },
@@ -59,6 +60,7 @@ export const ToolbarDropdown = defineComponent({
         children.push(h(ToolbarDropdownPanel, {
           dropdown,
           isActive: props.isActive,
+          isDisabled: props.isItemDisabled,
           getCachedIcon: props.getCachedIcon,
           onItemClick: (item: ToolbarButton, event: MouseEvent) => { emit('itemClick', item, event); },
         }));

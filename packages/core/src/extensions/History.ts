@@ -46,7 +46,7 @@ function historyCommand(apply: typeof undo): CommandSpec {
   };
 }
 
-export const History = Extension.create<HistoryOptions>({
+export const History = /* @__PURE__ */ Extension.create<HistoryOptions>({
   name: 'history',
 
   addOptions() {

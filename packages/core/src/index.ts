@@ -5,6 +5,9 @@
 
 export const VERSION = '1.8.3';
 
+export { migrateDocument, DocumentMigrationError } from './helpers/migrateDocument.js';
+export type { DocumentMigrationOptions, MigrationErrorCode, VersionedDocument } from './helpers/migrateDocument.js';
+
 export { ListLabels, type ListLabelsOptions } from './extensions/ListLabels.js';
 export type { ExtendedListLabel, ListLabel, CounterListLabel, TextListLabel, ImageListLabel, CompoundListLabel, CompoundListLabelCounter, ListLabelAncestor, ListLabelFormat } from './types/ListLabel.js';
 export { formatListLabel, parseExtendedListLabel, readExtendedListLabel, formatExtendedListLabel, readListLabel } from './utils/listLabel.js';
@@ -278,8 +281,7 @@ export {
 
 // === Floating Menu plugin ===
 // Used directly by the framework wrappers; the FloatingMenu extension in
-// @domternal/extension-block-controls wraps the same factory and re-exports
-// these for backward compatibility.
+// @domternal/extension-block-controls wraps the same factory.
 export {
   createFloatingMenuPlugin,
   floatingMenuPluginKey,
@@ -519,3 +521,5 @@ export { DocumentNote } from './nodes/DocumentNote.js';
 export { DocumentNoteReference } from './nodes/DocumentNoteReference.js';
 export { getDocumentNoteTypes, getDocumentNotes, type DocumentNoteKind, type DocumentNoteIdentity, type DocumentNoteTypes, type DocumentNotesSnapshot, type DocumentNoteBodyRecord, type DocumentNoteReferenceRecord } from './utils/documentNotes.js';
 export { annotateDocumentNotes } from './utils/documentNotesDOM.js';
+
+export { defineBlock, type BlockViewProps, type BlockViewRenderer } from './helpers/defineBlock.js';

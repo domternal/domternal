@@ -39,7 +39,7 @@ export interface HeadingOptions {
   HTMLAttributes: Record<string, unknown>;
 }
 
-export const Heading = Node.create<HeadingOptions>({
+export const Heading = /* @__PURE__ */ Node.create<HeadingOptions>({
   name: 'heading',
   group: 'block',
   content: 'inline*',

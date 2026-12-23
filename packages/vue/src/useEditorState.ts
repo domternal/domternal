@@ -73,11 +73,14 @@ function useEditorStateFull(editor: ShallowRef<Editor | null>): EditorState {
   watch(
     editor,
     (ed, _oldEd, onCleanup) => {
-      if (!ed || ed.isDestroyed) {
+      const clear = (): void => {
         currentDocument.value = null;
         isEmpty.value = true;
         isFocused.value = false;
         isEditable.value = true;
+      };
+      if (!ed || ed.isDestroyed) {
+        clear();
         return;
       }
 
@@ -104,11 +107,13 @@ function useEditorStateFull(editor: ShallowRef<Editor | null>): EditorState {
       ed.on('transaction', onTransaction);
       ed.on('focus', onFocus);
       ed.on('blur', onBlur);
+      ed.on('destroy', clear);
 
       onCleanup(() => {
         ed.off('transaction', onTransaction);
         ed.off('focus', onFocus);
         ed.off('blur', onBlur);
+        ed.off('destroy', clear);
       });
     },
     { immediate: true, flush: 'sync' },
@@ -124,31 +129,36 @@ function useEditorStateSelector<T>(
   selector: (editor: Editor) => T,
 ): ComputedRef<T | undefined> {
   const version = useDebouncedRef(0);
+  const live = shallowRef<Editor | null>(null);
 
   watch(
     editor,
     (ed, _oldEd, onCleanup) => {
+      live.value = ed && !ed.isDestroyed ? ed : null;
       if (!ed || ed.isDestroyed) return;
 
       const bump = (): void => { version.value++; };
+      const clear = (): void => { live.value = null; };
 
       ed.on('transaction', bump);
       ed.on('focus', bump);
       ed.on('blur', bump);
+      ed.on('destroy', clear);
 
       onCleanup(() => {
         ed.off('transaction', bump);
         ed.off('focus', bump);
         ed.off('blur', bump);
+        ed.off('destroy', clear);
       });
     },
-    { immediate: true },
+    { immediate: true, flush: 'sync' },
   );
 
   return computed(() => {
     // Read version to create reactive dependency
     void version.value;
-    const ed = editor.value;
+    const ed = live.value;
     if (!ed || ed.isDestroyed) return undefined;
     return selector(ed);
   });

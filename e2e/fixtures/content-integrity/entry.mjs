@@ -1,4 +1,4 @@
-import { CharacterCount, Document, Editor, Extension, Selection, StarterKit, generateText } from '@domternal/core';
+import { CharacterCount, Document, Editor, Extension, Selection, StarterKit, generateText, migrateDocument } from '@domternal/core';
 import { Emoji, createEmojiSuggestionRenderer } from '@domternal/extension-emoji';
 import { Mention, createMentionSuggestionRenderer } from '@domternal/extension-mention';
 import { BlockHandle, blockHandlePluginKey, SlashCommand } from '@domternal/extension-block-controls';
@@ -7,6 +7,7 @@ import * as Y from 'yjs';
 import { redo, undo, ySyncPlugin, yUndoPlugin, yUndoPluginKey } from 'y-prosemirror';
 
 const scenario = new URLSearchParams(location.search).get('scenario');
+window.__migrateDocument = migrateDocument;
 
 function peer(id) {
   const doc = new Y.Doc();
@@ -131,6 +132,9 @@ if (scenario === 'lifecycle') {
     content = '<p>First</p><p>Second</p>';
   } else if (scenario === 'veto') {
     content = '<ul data-type="taskList"><li data-type="taskItem"><p>Review</p></li></ul>';
+  } else if (scenario === 'large-counts') {
+    extensions.push(CharacterCount.configure({ wordLimit: 10001, limit: 50004 }));
+    content = '<p>co<strong>de</strong> x</p>' + '<p>Test word</p>'.repeat(4999);
   } else if (scenario === 'bulk') {
     content = '<p>Line</p>'.repeat(10000);
   } else if (scenario === 'suggestions' || scenario === 'async') {

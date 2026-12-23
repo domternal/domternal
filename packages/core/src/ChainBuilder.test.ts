@@ -145,6 +145,21 @@ describe('ChainBuilder', () => {
   });
 
   describe('run()', () => {
+    it('recognizes accepted custom dispatch on a standalone view', () => {
+      const editor = createMockEditor();
+      const { view } = editor;
+      try {
+        view.setProps({ dispatchTransaction(tr) { view.updateState(view.state.apply(tr)); } });
+        const effect = vi.fn();
+        const build = () => createChainBuilder({ editor, rawCommands: testCommands }).insertText('Hi').afterCommit(effect);
+        expect(build().run()).toBe(true);
+        view.setProps({ dispatchTransaction() { /* veto */ } });
+        expect(build().run()).toBe(false);
+        expect(effect).toHaveBeenCalledOnce();
+      } finally {
+        view.destroy();
+      }
+    });
     it('dispatches transaction when commands succeed', () => {
       const editor = createMockEditor();
       const dispatchSpy = vi.spyOn(editor.view, 'dispatch');

@@ -17,6 +17,8 @@ BlockColor
 BlockColorOptions
 Blockquote
 BlockquoteOptions
+BlockViewProps
+BlockViewRenderer
 blur
 Bold
 BoldOptions
@@ -97,10 +99,13 @@ defaultBlockAt
 defaultBubbleContexts
 defaultFloatingMenuShouldShow
 defaultIcons
+defineBlock
 defineMessage
 deleteSelection
 detectBubbleContext
 Document
+DocumentMigrationError
+DocumentMigrationOptions
 DocumentNote
 DocumentNoteBodyRecord
 DocumentNoteIdentity
@@ -275,6 +280,8 @@ MessageId
 MessageParameters
 Messages
 MessageValue
+migrateDocument
+MigrationErrorCode
 MountEventProps
 Node
 NodeConfig
@@ -411,6 +418,7 @@ updateAttributes
 UrlCheck
 UrlPolicyOptions
 VERSION
+VersionedDocument
 warnOnDuplicateProseMirrorCopy
 wrapIn
 wrappingInputRule

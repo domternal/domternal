@@ -82,6 +82,7 @@ function useEditorStateFull(editor: Editor | null): EditorState {
       // A change an appended transaction made counts too, as it does for core's update event.
       const docChanged = transaction.docChanged || appendedTransactions.some(appended => appended.docChanged);
       setState(prev => {
+        if (editor.isDestroyed) return getFullState(null);
         if (!docChanged) {
           const editable = editor.isEditable;
           if (prev.isEditable === editable) return prev;
@@ -102,15 +103,18 @@ function useEditorStateFull(editor: Editor | null): EditorState {
     const onBlur = (): void => {
       setState(prev => !prev.isFocused ? prev : { ...prev, isFocused: false });
     };
+    const onDestroy = (): void => { setState(getFullState(null)); };
 
     editor.on('transaction', onTransaction);
     editor.on('focus', onFocus);
     editor.on('blur', onBlur);
+    editor.on('destroy', onDestroy);
 
     return () => {
       editor.off('transaction', onTransaction);
       editor.off('focus', onFocus);
       editor.off('blur', onBlur);
+      editor.off('destroy', onDestroy);
     };
   }, [editor]);
 

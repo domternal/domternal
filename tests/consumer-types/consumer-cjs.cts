@@ -23,6 +23,7 @@
  * to core's `.d.cts` identity, which one call per package settles.
  */
 import core = require('@domternal/core');
+import tools = require('@domternal/core/tools');
 import clipboard = require('@domternal/core/clipboard');
 import listLabels = require('@domternal/core/list-labels');
 import blockControls = require('@domternal/extension-block-controls');
@@ -301,6 +302,40 @@ const cjsCellLayout: table.TableCellLayout | null = table.getNodeTableCellLayout
 
 editor.commands.scrollToHeading('heading-id');
 editor.chain().focus().toggleBold().run();
+declare const savedDocument: core.VersionedDocument;
+const upgraded: core.VersionedDocument = core.migrateDocument(savedDocument, editor.schema, {
+  targetVersion: 2, steps: { 1: doc => doc },
+});
+editor.chain().setContent(upgraded.doc).afterCommit(() => editor.getJSON()).run();
+
+declare const host: HTMLElement;
+const inspector: tools.EditorInspector = tools.mountEditorInspector(editor, host, {
+  label: 'Editor inspector', pause: 'Pause', clear: 'Clear history', history: 'Transactions · latest first',
+});
+inspector.clear();
+inspector.destroy();
+const preview: tools.VirtualPreview = tools.mountVirtualPreview(host, editor.state.doc, {
+  label: 'Preview', showAllLabel: 'Show all blocks',
+});
+preview.scrollToBlock(1);
+preview.showAll();
+preview.destroy();
+
+type NoteAttrs = { pinned: boolean };
+declare const noteView: core.BlockViewRenderer<NoteAttrs>;
+const note: core.Node = core.defineBlock({ name: 'note', attributes: { pinned: false }, view: noteView });
+declare const controls: core.BlockViewProps<NoteAttrs>;
+const updated: boolean = controls.updateAttributes({ pinned: true });
+// @ts-expect-error Only attributes declared for this block can be changed.
+controls.updateAttributes({ unknown: true });
+
+const keymap: core.FloatingMenuKeymap = { enterMenu: ['Alt-F10'] };
+const menuOptions: Partial<core.FloatingMenuOptions> = { element: host, keymap };
+blockControls.FloatingMenu.configure(menuOptions);
+const pluginOptions: core.CreateFloatingMenuPluginOptions = {
+  editor, element: host, pluginKey: core.floatingMenuPluginKey, keymap,
+};
+core.createFloatingMenuPlugin(pluginOptions);
 
 /*
  * Every package's main export, named so a `.d.cts` that resolves but ships an
@@ -324,7 +359,7 @@ extensions.push(
 /**
  * Resolves to `never` when `T` has silently become `any`.
  *
- * The two re-exports below cross a package boundary, and a boundary that stops
+ * These types cross a package boundary, and a boundary that stops
  * resolving is exactly what turns a re-exported name into `any`. With
  * `skipLibCheck` off, tsc reports that on its own; this pair of assertions
  * keeps the guarantee even if a future dependency ever forces the flag back
@@ -334,9 +369,9 @@ type NotAny<T> = 0 extends 1 & T ? never : T;
 /** Compiles only for `true`, so a `false` argument is the failure. */
 type Assert<T extends true> = T;
 
-/* Re-exported by extension-block-controls from @domternal/core. */
+/* The plugin belongs to core. Only the extension lives in block controls. */
 type _FloatingMenuResolves = Assert<
-  [NotAny<blockControls.FloatingMenuOptions>] extends [never] ? false : true
+  [NotAny<core.FloatingMenuOptions>] extends [never] ? false : true
 >;
 /* Re-exported by extension-table from @domternal/pm/tables. */
 type _TableMapResolves = Assert<[NotAny<table.TableMap>] extends [never] ? false : true>;

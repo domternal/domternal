@@ -55,6 +55,25 @@ afterEach(async () => {
 });
 
 describe('React transaction callbacks', () => {
+  it('forgets a directly destroyed editor and does not save an edit after disposal', async () => {
+    const ref = createRef<DomternalEditorRef>();
+    const saved = vi.fn();
+    const destroyed = vi.fn();
+    await update(() => {
+      root.render(<DomternalEditor ref={ref} content="<p>Draft</p>" onCreate={onCreate}
+        onUpdate={({ editor }) => { editor.destroy(); }} onChange={saved} onDestroy={destroyed} />);
+    });
+    const first = liveEditor();
+    expect(ref.current?.editor).toBe(first);
+    await update(() => { first.commands.insertText('Late '); });
+    expect(ref.current?.editor).toBeNull();
+    expect(ref.current?.htmlContent).toBe('');
+    expect(first.eventNames()).toEqual([]);
+    expect(saved).not.toHaveBeenCalled();
+    await update(() => { root.render(null); });
+    expect(destroyed).toHaveBeenCalledOnce();
+  });
+
   it('never constructs an immediately rendered editor for an abandoned Suspense tree', async () => {
     const created = vi.fn();
     const destroyed = vi.fn();

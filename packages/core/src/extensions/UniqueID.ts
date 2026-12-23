@@ -71,7 +71,7 @@ export interface UniqueIDOptions {
   filterDuplicates: boolean;
 }
 
-export const UniqueID = Extension.create<UniqueIDOptions>({
+export const UniqueID = /* @__PURE__ */ Extension.create<UniqueIDOptions>({
   name: 'uniqueID',
 
   addOptions() {

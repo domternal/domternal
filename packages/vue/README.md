@@ -20,6 +20,10 @@ Use Node.js 22 or later for tooling. The wrapper requires Vue 3.3 or later and
 Use version 1.8.3 for all installed Domternal Free packages. Import the theme once in
 your application for default styling.
 
+For the [unreleased 2.x changes](https://github.com/domternal/domternal/blob/main/MIGRATING-TO-V2.md),
+use matching development builds. The [custom block example](https://github.com/domternal/domternal/blob/main/docs/custom-blocks.md#vue)
+shows how to connect `VueBlockView` to Core's `defineBlock`.
+
 ## Quick start
 
 Use `Domternal` to arrange the toolbar, content and menus.
@@ -98,9 +102,10 @@ is managed by the collaboration provider.
 
 - The wrapper includes `Document`, `Paragraph`, `Text`, `BaseKeymap`, and `History`.
   `StarterKit` adds common formatting.
-- `Domternal` and `DomternalEditor` do **not** forward a `history` prop. To use
-  another undo manager, call `useEditor({ history: false, extensions })` and omit
-  History from those extensions as well. See [disabling history](https://domternal.dev/v1/extensions/history/#disabling-the-built-in-history).
+- To use another undo manager, pass `:history="false"` to `Domternal` or
+  `DomternalEditor`, or call `useEditor({ history: false, extensions })`.
+  This option is read at creation. Omit History from the extensions as well.
+  See [disabling history](https://domternal.dev/v1/extensions/history/#disabling-the-built-in-history).
 - Creation happens in `onMounted`, so the editor is `null` during SSR and initial
   setup. Leave `immediatelyRender` off for SSR. See [Nuxt integration](https://domternal.dev/v1/guides/vue/#ssr-nuxt).
 - `editable` controls read-only mode. `preset="notion"` is read at creation.

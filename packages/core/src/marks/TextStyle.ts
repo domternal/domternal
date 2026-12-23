@@ -33,7 +33,7 @@ export interface TextStyleOptions {
   HTMLAttributes: Record<string, unknown>;
 }
 
-export const TextStyle = Mark.create<TextStyleOptions>({
+export const TextStyle = /* @__PURE__ */ Mark.create<TextStyleOptions>({
   name: 'textStyle',
 
   group: 'formatting',

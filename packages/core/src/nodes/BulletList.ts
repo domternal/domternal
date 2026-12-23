@@ -28,7 +28,7 @@ export interface BulletListOptions {
   itemTypeName: string;
 }
 
-export const BulletList = Node.create<BulletListOptions>({
+export const BulletList = /* @__PURE__ */ Node.create<BulletListOptions>({
   name: 'bulletList',
   group: 'block list',
   content: 'listItem+',

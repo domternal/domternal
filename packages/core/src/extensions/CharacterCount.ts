@@ -100,13 +100,43 @@ function countGraphemes(node: PMNode): number {
   return count;
 }
 
+// Text blocks are word boundaries. Count the whole block so marks cannot
+// split words. Cache only plain text, since a custom leafText callback can
+// depend on state outside the immutable document.
+const textSizes = new WeakMap<PMNode, number>();
+const wordCounts = new WeakMap<PMNode, number>();
+
+function countBlocks(node: PMNode, metric: 'words' | 'characters'): number {
+  const cache = metric === 'words' ? wordCounts : textSizes;
+  const cached = cache.get(node);
+  if (cached !== undefined) return cached;
+  if (!node.isTextblock && !node.isLeaf) {
+    let count = 0;
+    node.forEach(child => { count += countBlocks(child, metric); });
+    return count;
+  }
+
+  const size = metric === 'characters';
+  const text = size ? node.textContent : node.isLeaf
+    ? plainTextLeaf(node)
+    : node.textBetween(0, node.content.size, ' ', plainTextLeaf);
+  const count = size ? text.length : text.match(/\S+/g)?.length ?? 0;
+  if (node.isTextblock) {
+    for (let i = 0; i < node.childCount; i++) {
+      if (!node.child(i).isText) return count;
+    }
+    cache.set(node, count);
+  }
+  return count;
+}
+
 function characters(doc: PMNode, mode: CharacterCountOptions['mode']): number {
   if (mode === 'grapheme') return countGraphemes(doc);
-  return mode === 'nodeSize' ? doc.nodeSize : doc.textContent.length;
+  return mode === 'nodeSize' ? doc.nodeSize : countBlocks(doc, 'characters');
 }
 
 function words(doc: PMNode): number {
-  return doc.textBetween(0, doc.content.size, ' ', plainTextLeaf).match(/\S+/g)?.length ?? 0;
+  return countBlocks(doc, 'words');
 }
 
 function percentage(count: number, limit: number): number {
@@ -123,7 +153,7 @@ function projectsSharedState(tr: Transaction): boolean {
     && (('isChangeOrigin' in sync && sync.isChangeOrigin === true) || 'snapshot' in sync);
 }
 
-export const CharacterCount = Extension.create<
+export const CharacterCount = /* @__PURE__ */ Extension.create<
   CharacterCountOptions,
   CharacterCountStorage
 >({

@@ -37,7 +37,7 @@ export interface CodeOptions {
 /**
  * Code mark for inline code formatting
  */
-export const Code = Mark.create<CodeOptions>({
+export const Code = /* @__PURE__ */ Mark.create<CodeOptions>({
   name: 'code',
 
   addOptions() {

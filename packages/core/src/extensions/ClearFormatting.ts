@@ -26,7 +26,7 @@ import { localizedGroup } from '../messages/presentation.js';
 import { Extension } from '../Extension.js';
 import type { ToolbarItem } from '../types/Toolbar.js';
 
-export const ClearFormatting = Extension.create({
+export const ClearFormatting = /* @__PURE__ */ Extension.create({
   name: 'clearFormatting',
 
   addToolbarItems(): ToolbarItem[] {

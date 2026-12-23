@@ -427,7 +427,7 @@ export function createBubbleMenuPlugin(options: CreateBubbleMenuPluginOptions): 
   });
 }
 
-export const BubbleMenu = Extension.create<BubbleMenuOptions>({
+export const BubbleMenu = /* @__PURE__ */ Extension.create<BubbleMenuOptions>({
   name: 'bubbleMenu',
 
   addOptions() {

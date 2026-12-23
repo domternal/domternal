@@ -10,6 +10,7 @@ export {
   type SetImageTransformOptions,
   type ImageFloat,
   type ImageAlign,
+  type ImageVerticalAlign,
   type ImagePlacement,
 } from './Image.js';
 export { imageUploadPluginKey } from './imageUploadPlugin.js';

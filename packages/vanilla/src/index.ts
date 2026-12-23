@@ -61,3 +61,6 @@ export type {
   DomternalEmojiPickerOptions,
   EmojiPickerItem,
 } from './emoji-picker/DomternalEmojiPicker.js';
+
+// A vanilla block view implements the controls mount function directly.
+export type { BlockViewProps, BlockViewRenderer } from '@domternal/core';

@@ -47,3 +47,5 @@ export type { Content, AnyExtension, FocusPosition, JSONContent } from '@domtern
 // SSR helpers - work without an editor instance (server-safe)
 export { generateHTML, generateJSON, generateText } from '@domternal/core';
 export type { GenerateHTMLOptions, GenerateJSONOptions, GenerateTextOptions } from '@domternal/core';
+
+export { ReactBlockView } from './node-views/ReactBlockView.js';

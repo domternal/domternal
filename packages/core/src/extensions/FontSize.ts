@@ -53,7 +53,7 @@ export interface FontSizeOptions {
   showReset: boolean;
 }
 
-export const FontSize = Extension.create<FontSizeOptions>({
+export const FontSize = /* @__PURE__ */ Extension.create<FontSizeOptions>({
   name: 'fontSize',
 
   dependencies: ['textStyle'],

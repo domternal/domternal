@@ -36,7 +36,7 @@ export interface StrikeOptions {
 /**
  * Strike mark for text formatting
  */
-export const Strike = Mark.create<StrikeOptions>({
+export const Strike = /* @__PURE__ */ Mark.create<StrikeOptions>({
   name: 'strike',
 
   group: 'formatting',

@@ -57,6 +57,7 @@
 // 9.
 @use 'themes/light';
 @use 'themes/dark';
+@use 'customize';
 
 // 9b. Text on kept backgrounds: after both palettes, which its islands re-emit.
 @use 'surface-tone';

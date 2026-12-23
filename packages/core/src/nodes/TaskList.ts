@@ -27,7 +27,7 @@ export interface TaskListOptions {
   itemTypeName: string;
 }
 
-export const TaskList = Node.create<TaskListOptions>({
+export const TaskList = /* @__PURE__ */ Node.create<TaskListOptions>({
   name: 'taskList',
   group: 'block list',
   content: 'taskItem+',

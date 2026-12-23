@@ -183,6 +183,7 @@ export const DomternalToolbar = defineComponent({
                     dropdown: dd,
                     isOpen: openDropdown.value === dd.name,
                     isActive,
+                    isItemDisabled: isDisabled,
                     isDropdownActive: isDropdownActive(dd),
                     isDisabled: isDisabled(dd.name),
                     tabIndex: getFlatIndex(dd.name) === focusedIndex.value ? 0 : -1,

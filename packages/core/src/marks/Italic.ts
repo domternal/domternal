@@ -37,7 +37,7 @@ export interface ItalicOptions {
 /**
  * Italic mark for text formatting
  */
-export const Italic = Mark.create<ItalicOptions>({
+export const Italic = /* @__PURE__ */ Mark.create<ItalicOptions>({
   name: 'italic',
 
   group: 'formatting',

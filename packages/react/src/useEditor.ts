@@ -221,6 +221,15 @@ export function useEditor(options: UseEditorOptions = {}, deps?: DependencyList)
 
   /** Wire transaction, focus, blur event handlers to an editor instance. */
   function wireEvents(ed: Editor): void {
+    // The host can dispose the public editor before React removes the owner.
+    // Normal unmount and recreation clear the instance before destroying it.
+    ed.on('destroy', () => {
+      if (instanceRef.current !== ed) return;
+      instanceRef.current = null;
+      failedRef.current = null;
+      setEditor(null);
+      callbacksRef.current.onDestroy?.();
+    });
     // Follow core's events, which count changes that appended transactions make
     // and skip programmatic writes (setContent(content, false)) that set skipUpdate.
     ed.on('update', () => {
@@ -288,7 +297,7 @@ export function useEditor(options: UseEditorOptions = {}, deps?: DependencyList)
   function announceEditor(ed: Editor): void {
     try {
       deliverConstructionReports();
-      callbacksRef.current.onCreate?.(ed);
+      if (!ed.isDestroyed) callbacksRef.current.onCreate?.(ed);
     } catch (error) {
       // React has no effect cleanup to run if setup never returned.
       instanceRef.current = null;

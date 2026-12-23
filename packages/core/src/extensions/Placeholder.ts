@@ -52,7 +52,7 @@ export interface PlaceholderOptions {
 
 export const placeholderPluginKey = new PluginKey('placeholder');
 
-export const Placeholder = Extension.create<PlaceholderOptions>({
+export const Placeholder = /* @__PURE__ */ Extension.create<PlaceholderOptions>({
   name: 'placeholder',
 
   addOptions() {

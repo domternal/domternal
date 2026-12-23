@@ -265,7 +265,7 @@ function newTabRel(value: unknown): string {
 /**
  * Link mark for hyperlinks
  */
-export const Link = Mark.create<LinkOptions>({
+export const Link = /* @__PURE__ */ Mark.create<LinkOptions>({
   name: 'link',
 
   // Links are semantic data, not visual formatting.

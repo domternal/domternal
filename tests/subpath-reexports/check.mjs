@@ -62,9 +62,10 @@ export const SUBPATHS = [
   { package: '@domternal/core', directory: 'packages/core', subpath: './clipboard', experimental: true },
 ];
 
-/** Independently qualified data helpers; these entries do not share clipboard registries. */
+/** Independently qualified helpers; these entries do not share clipboard registries. */
 export const STANDALONE_SUBPATHS = [
   { package: '@domternal/core', directory: 'packages/core', subpath: './list-labels' },
+  { package: '@domternal/core', directory: 'packages/core', subpath: './tools' },
 ];
 
 /**

@@ -64,7 +64,7 @@ function getListItemContext(
   return null;
 }
 
-export const ListKeymap = Extension.create<ListKeymapOptions>({
+export const ListKeymap = /* @__PURE__ */ Extension.create<ListKeymapOptions>({
   name: 'listKeymap',
 
   addOptions() {

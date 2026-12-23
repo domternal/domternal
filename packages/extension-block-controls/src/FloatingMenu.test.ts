@@ -2,19 +2,11 @@
  * Tests for the FloatingMenu extension wrapper. The plugin machinery itself
  * (visibility, positioning, dismissal, keyboard entry) is tested in
  * @domternal/core's FloatingMenuPlugin.test.ts; this file covers the
- * extension-specific surface plus the backward-compat re-exports.
+ * extension-specific surface.
  */
 import { describe, it, expect, afterEach } from 'vitest';
-import {
-  FloatingMenu,
-  floatingMenuPluginKey,
-  createFloatingMenuPlugin,
-  showFloatingMenu,
-  hideFloatingMenu,
-  FLOATING_MENU_META,
-} from './FloatingMenu.js';
-import { Document, Text, Paragraph, Editor, I18nService } from '@domternal/core';
-import * as core from '@domternal/core';
+import { FloatingMenu } from './FloatingMenu.js';
+import { Document, Text, Paragraph, Editor, I18nService, floatingMenuPluginKey } from '@domternal/core';
 
 describe('FloatingMenu', () => {
   describe('configuration', () => {
@@ -87,28 +79,6 @@ describe('FloatingMenu', () => {
       expect(plugins?.length).toBeGreaterThan(0);
       expect(element.getAttribute('aria-label')).toBe('Insert block');
       mockEditor.i18n.destroy();
-    });
-  });
-
-  describe('re-exports', () => {
-    it('createFloatingMenuPlugin is the same function exported by @domternal/core', () => {
-      expect(createFloatingMenuPlugin).toBe(core.createFloatingMenuPlugin);
-    });
-
-    it('floatingMenuPluginKey is the same key exported by @domternal/core', () => {
-      expect(floatingMenuPluginKey).toBe(core.floatingMenuPluginKey);
-    });
-
-    it('showFloatingMenu is the same function exported by @domternal/core', () => {
-      expect(showFloatingMenu).toBe(core.showFloatingMenu);
-    });
-
-    it('hideFloatingMenu is the same function exported by @domternal/core', () => {
-      expect(hideFloatingMenu).toBe(core.hideFloatingMenu);
-    });
-
-    it('FLOATING_MENU_META is the same value exported by @domternal/core', () => {
-      expect(FLOATING_MENU_META).toBe(core.FLOATING_MENU_META);
     });
   });
 

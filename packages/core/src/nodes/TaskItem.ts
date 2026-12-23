@@ -39,7 +39,7 @@ export interface TaskItemOptions {
   nested: boolean;
 }
 
-export const TaskItem = Node.create<TaskItemOptions>({
+export const TaskItem = /* @__PURE__ */ Node.create<TaskItemOptions>({
   name: 'taskItem',
 
   // Paragraph must be the first child so flex alignment binds to the label

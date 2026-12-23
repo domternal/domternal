@@ -63,7 +63,7 @@ For a styled editor, install and import [`@domternal/theme`](packages/theme/READ
 - **Appearance.** Customize light and dark themes with 150+ CSS custom properties. Improve text contrast on supported backgrounds while preserving authored colors in saved content.
 - **TypeScript and testing.** All packages use strict TypeScript. The test suite covers 17,000+ automated test executions across unit tests and browser tests in four demo apps.
 
-JavaScript exports are tree-shakeable, and the optional theme ships as one complete CSS stylesheet. The full `@domternal/core` entry measures **~98 KiB minified and gzipped** (own code), [**~179 KiB minified and gzipped total**](https://domternal.dev/v1/packages/) with runtime dependencies. Wrappers, optional extension packages and theme CSS are separate.
+JavaScript exports are tree-shakeable, and the optional theme ships as one complete CSS stylesheet. The full `@domternal/core` entry measures **~100 KiB minified and gzipped** (own code), [**~181 KiB minified and gzipped total**](https://domternal.dev/v1/packages/) with runtime dependencies. Wrappers, optional extension packages and theme CSS are separate.
 
 ### Localization
 
@@ -124,11 +124,15 @@ The team behind Domternal can integrate the editor into your application, migrat
 
 ## Version compatibility
 
-Upgrade installed `@domternal/*` packages together to **1.8.3**. Wrappers require Core `>=1.8.0 <2.0.0`. Extensions require Core and PM in that range. Core 1.8.3 requires PM `>=1.8.3 <2.0.0` at runtime. See the [changelog](CHANGELOG.md) for framework fixes.
+For the published 1.x line, upgrade installed `@domternal/*` packages together to **1.8.3**. Wrappers require Core `>=1.8.0 <2.0.0`. Extensions require Core and PM in that range. Core 1.8.3 requires PM `>=1.8.3 <2.0.0` at runtime. See the [changelog](CHANGELOG.md) for framework fixes.
 
 Enable the same schema options on every collaborative writer before storing [image transforms](packages/extension-image/README.md#crop-rotate-and-mirror-images), [document notes](packages/core/README.md#editable-document-notes), [table layout](packages/extension-table/README.md#optional-table-layout-settings) or [custom list labels](packages/core/README.md#optional-list-labels).
 
 Upgrading older documents? Review the [1.3.0 breaking changes](CHANGELOG.md#breaking) and [migration guide](packages/core/docs/content.md) before loading stored JSON or mixing client versions. Loading can normalize attributes and remove disallowed links while retaining their text. Use `onContentDiagnostic` to observe repairs and follow the migration steps before running `normalizeContentAttributes` on a live document.
+
+## Upcoming 2.x
+
+The [unreleased changes](CHANGELOG.md#unreleased) require matching development builds. Start with the [upgrade guide](MIGRATING-TO-V2.md) for document switches, stored JSON and command changes. The guides for [custom blocks](docs/custom-blocks.md), [optional editor tools](docs/editor-tools.md) and [theme scopes](packages/theme/README.md#optional-appearance-scopes-for-2x) show how to try each addition independently.
 
 ## Contributing
 

@@ -1,0 +1,22 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Wrapper lifetime and local history</title>
+  </head>
+  <body>
+    <button id="dispose">Dispose editor</button>
+    <button id="remount">Remount</button>
+    <button id="edit">Insert</button>
+    <button id="switch">Switch file</button>
+    <button id="probe">Check retired editor</button>
+    <output id="created">0</output>
+    <output id="released">0</output>
+    <output id="undo"></output>
+    <output id="listeners"></output>
+    <output id="retired"></output>
+    <wrapper-fixture></wrapper-fixture>
+    <script type="module" src="./entry.mjs"></script>
+  </body>
+</html>

@@ -34,7 +34,7 @@ export interface SuperscriptOptions {
 /**
  * Superscript mark for text formatting
  */
-export const Superscript = Mark.create<SuperscriptOptions>({
+export const Superscript = /* @__PURE__ */ Mark.create<SuperscriptOptions>({
   name: 'superscript',
 
   group: 'formatting',

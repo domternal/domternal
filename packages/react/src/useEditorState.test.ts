@@ -47,6 +47,18 @@ afterEach(async () => {
 });
 
 describe('useEditorState selectors', () => {
+  it('clears full state after direct destruction even when the editor prop remains mounted', async () => {
+    const editor = makeEditor();
+    function Panel(): ReactNode {
+      const state = useEditorState(editor);
+      return createElement('output', null, state.isEmpty && !state.jsonContent ? 'empty' : state.htmlContent);
+    }
+    await flush(() => { root.render(createElement(Panel)); });
+    expect(container.textContent).toBe('<p>Hello</p>');
+    await flush(() => { editor.destroy(); });
+    expect(container.textContent).toBe('empty');
+  });
+
   it('updates allocating command and selection snapshots on selection-only transactions without mutating state', async () => {
     const editor = makeEditor('<p><strong>Hello</strong> plain</p>');
     function Selected(): ReactNode {

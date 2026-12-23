@@ -46,3 +46,5 @@ export type { GenerateHTMLOptions, GenerateJSONOptions, GenerateTextOptions } fr
 
 // Subcomponent assignments (Toolbar, BubbleMenu, etc.) live in Domternal.ts
 // to prevent tree-shaking from dropping them as unused side effects.
+
+export { VueBlockView } from './node-views/VueBlockView.js';

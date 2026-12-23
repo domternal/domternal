@@ -34,6 +34,10 @@ Load the theme in your global stylesheet, such as `styles.scss`.
 @use '@domternal/theme/scss';
 ```
 
+For the [unreleased 2.x changes](https://github.com/domternal/domternal/blob/main/MIGRATING-TO-V2.md),
+use matching development builds. The [custom block example](https://github.com/domternal/domternal/blob/main/docs/custom-blocks.md#angular)
+shows how to connect `AngularBlockView` to Core's `defineBlock`.
+
 ## Quick start
 
 This standalone component binds the document to a form control and adds a toolbar.
@@ -85,6 +89,13 @@ contribute. Subscribe to the form control's `valueChanges` to save content.
 - Without a form, pass HTML or JSON through `[content]`, handle `(contentUpdated)`,
   and read `event.editor.getHTML()` or `getJSON()`. The component also exposes
   `htmlContent`, `jsonContent`, `isEmpty`, `isFocused`, and `isEditable` signals.
+- When switching files, change `[documentKey]="file.id"` together with the
+  content input or form value. A different key resets local undo and redo
+  even for identical content. Older Core versions may recreate the editor.
+  Collaborative history is controlled by the collaboration provider.
+- Replacing the extensions array with the same items in the same order keeps
+  the current editor, selection and undo history. Use a new extension instance
+  to apply a changed configuration.
 - A rejected form value or content input emits `contentError`. The previous
   draft remains visible and read-only until a valid replacement arrives.
   When the extensions and content change together, the new schema reads the

@@ -64,7 +64,7 @@ export interface FontFamilyOptions {
   fontFamilies: string[];
 }
 
-export const FontFamily = Extension.create<FontFamilyOptions>({
+export const FontFamily = /* @__PURE__ */ Extension.create<FontFamilyOptions>({
   name: 'fontFamily',
 
   dependencies: ['textStyle'],

@@ -20,6 +20,10 @@ Use Node.js 22 or later for tooling. The wrapper requires
 `@domternal/core >=1.8.0 <2.0.0`.
 Use version 1.8.3 for all installed Domternal Free packages. The theme supplies the default styles.
 
+For the [unreleased 2.x changes](https://github.com/domternal/domternal/blob/main/MIGRATING-TO-V2.md),
+use matching development builds. The [custom block example](https://github.com/domternal/domternal/blob/main/docs/custom-blocks.md#vanilla)
+shows how to connect a DOM renderer to Core's `defineBlock`.
+
 ## Quick start
 
 Add the mount elements to your page.

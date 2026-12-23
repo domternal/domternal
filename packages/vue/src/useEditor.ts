@@ -146,6 +146,12 @@ export function useEditorBinding(
   let blocked = false;
 
   function wireEvents(ed: Editor): void {
+    ed.on('destroy', () => {
+      if (editor.value !== ed) return;
+      editor.value = null;
+      emitted = undefined;
+      options.onDestroy?.();
+    });
     // Follow core's events, which count changes that appended transactions make
     // and skip programmatic writes (setContent(content, false)) that set skipUpdate.
     ed.on('update', () => {
@@ -221,7 +227,7 @@ export function useEditorBinding(
     constructionReports = null;
     try {
       reports.forEach((deliver) => { deliver(); });
-      options.onCreate?.(ed);
+      if (!ed.isDestroyed) options.onCreate?.(ed);
     } catch (error) {
       editor.value = null;
       try { ed.destroy(); } catch { /* Preserve the host error. */ }
@@ -236,6 +242,8 @@ export function useEditorBinding(
       editor.value = null;
       return;
     }
+    editor.value = null;
+    emitted = undefined;
     try {
       options.onDestroy?.();
 
@@ -254,23 +262,23 @@ export function useEditorBinding(
       }
 
     } finally {
-      editor.value = null;
       current.destroy();
     }
   }
 
-  if (options.immediatelyRender) {
+  const immediate = options.immediatelyRender;
+  if (immediate) {
     const element = document.createElement('div');
     createEditorInstance(element, readContent() ?? '', options.autofocus ?? false);
   }
 
   onMounted(() => {
     const ed = editor.value;
-    if (ed) {
+    if (immediate) {
       // immediatelyRender path: the editor was created detached during setup.
       // Adopt its DOM into the mount node so it is not left blank.
       const mount = editorRef.value;
-      if (mount) ed.adoptDom(mount);
+      if (mount && ed && !ed.isDestroyed) ed.adoptDom(mount);
       return;
     }
 

@@ -37,7 +37,7 @@ export interface BoldOptions {
 /**
  * Bold mark for text formatting
  */
-export const Bold = Mark.create<BoldOptions>({
+export const Bold = /* @__PURE__ */ Mark.create<BoldOptions>({
   name: 'bold',
 
   group: 'formatting',

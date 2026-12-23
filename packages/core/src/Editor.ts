@@ -18,6 +18,7 @@ import { ExtensionManager } from './ExtensionManager.js';
 import { CommandManager } from './CommandManager.js';
 import { createDocument, isDocumentEmpty } from './helpers/index.js';
 import { buildDocument } from './helpers/createDocument.js';
+import { chainReceipts } from './helpers/chainPreview.js';
 import { contentDiagnosticsOf, contentReport, type ContentDiagnosticRecord } from './helpers/normalizeContent.js';
 import { inlineStyles, type InlineStyleOverrides } from './utils/inlineStyles.js';
 import { serializeChildren } from './utils/serializeChildren.js';
@@ -1151,6 +1152,7 @@ export class Editor extends EventEmitter<EditorEvents> {
 
     // 1. Apply the root and accepted append transactions. A plugin veto is not an update.
     const { state: newState, transactions } = this.view.state.applyTransaction(transaction);
+    if (chainReceipts.has(transaction)) chainReceipts.set(transaction, transactions.length ? newState : null);
     if (transactions.length === 0) return;
 
     // 2. Update view: plugin views update here, before any editor callback.

@@ -7,6 +7,8 @@ import { provideEditor } from './EditorContext.js';
 
 export interface DomternalEditorProps {
   extensions?: AnyExtension[];
+  /** Include the built-in undo manager at creation. Defaults to true. */
+  history?: boolean;
   content?: Content;
   documentKey?: string | number;
   editable?: boolean;
@@ -60,6 +62,7 @@ export const DomternalEditor = defineComponent({
   name: 'DomternalEditor',
   props: {
     extensions: { type: Array as PropType<AnyExtension[]>, default: undefined },
+    history: { type: Boolean, default: true },
     documentKey: { type: [String, Number], default: undefined },
     content: { type: [String, Object] as PropType<Content>, default: undefined },
     editable: { type: Boolean, default: true },
@@ -102,6 +105,7 @@ export const DomternalEditor = defineComponent({
       jsonContent: state.jsonContent,
       isEmpty: state.isEmpty,
       isFocused: state.isFocused,
+      isEditable: state.isEditable,
     });
 
     // Provide editor to descendant components

@@ -172,7 +172,7 @@ export interface StarterKitOptions {
   selectionDecoration?: false;
 }
 
-export const StarterKit = Extension.create<StarterKitOptions>({
+export const StarterKit = /* @__PURE__ */ Extension.create<StarterKitOptions>({
   name: 'starterKit',
 
   addOptions() {

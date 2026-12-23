@@ -33,7 +33,7 @@ export interface CodeBlockOptions {
   exitOnTripleEnter: boolean;
 }
 
-export const CodeBlock = Node.create<CodeBlockOptions>({
+export const CodeBlock = /* @__PURE__ */ Node.create<CodeBlockOptions>({
   name: 'codeBlock',
   group: 'block',
   content: 'text*',

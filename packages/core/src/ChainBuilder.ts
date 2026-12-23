@@ -11,7 +11,7 @@
  *   .toggleBold()
  *   .run();
  */
-import { mixesHistoryWithEdits } from './helpers/chainPreview.js';
+import { chainReceipts, mixesHistoryWithEdits } from './helpers/chainPreview.js';
 import { previewCommands } from './CanChecker.js';
 import type { EditorState, Transaction } from '@domternal/pm/state';
 import type { EditorView } from '@domternal/pm/view';
@@ -58,6 +58,8 @@ export class ChainBuilder {
   private readonly rawCommands: CommandMap;
   private readonly tr: Transaction;
   private shouldDispatch = true;
+  private effects: (() => void)[] | undefined;
+  private runningCommand = false;
   /** Cached proxy instance for performance (avoids creating new Proxy per command) */
   private _cachedProxy: ChainedCommands | null = null;
   /** Tracks the first command failure in the chain */
@@ -97,8 +99,27 @@ export class ChainBuilder {
       can: () => this.buildCanCommands(),
       commands: () => this.buildSingleCommands(),
     });
+    this._cachedProps.afterCommit = effect => { this.enqueue(effect); };
 
     return this._cachedProps;
+  }
+
+  private enqueue(effect: () => void): void {
+    if (this.shouldDispatch) (this.effects ??= []).push(effect);
+  }
+
+  private invoke(fn: Command): boolean {
+    const previous = this.runningCommand;
+    this.runningCommand = true;
+    try {
+      return fn(this.buildCommandProps());
+    } catch (error) {
+      this.shouldDispatch = false;
+      this.effects = undefined;
+      throw error;
+    } finally {
+      this.runningCommand = previous;
+    }
   }
 
   /**
@@ -149,8 +170,7 @@ export class ChainBuilder {
    */
   command(fn: (props: CommandProps) => boolean): this {
     const commandIndex = this._commandIndex++;
-    const props = this.buildCommandProps();
-    const result = fn(props);
+    const result = this.invoke(fn);
     if ((!result || mixesHistoryWithEdits(this.tr)) && !this._failure) {
       this.shouldDispatch = false;
       this._failure = { command: 'command', args: [fn], index: commandIndex };
@@ -180,20 +200,42 @@ export class ChainBuilder {
    * @returns true if chain was executed successfully
    */
   run(): boolean {
-    const { editor, tr, shouldDispatch } = this;
+    // A command may compose other commands on this same transaction. The
+    // outer caller alone can dispatch and release the accumulated effects.
+    if (this.runningCommand) return this.shouldDispatch && !this.editor.isDestroyed;
+    const { editor, tr, shouldDispatch, effects } = this;
 
     // A chain belongs to the document it started on and may run only once.
     this.shouldDispatch = false;
+    this.effects = undefined;
     if (editor.isDestroyed || tr.before !== editor.view.state.doc || !shouldDispatch || mixesHistoryWithEdits(tr)) {
       return false;
     }
 
-    // Only dispatch if there are actual changes
-    if (tr.steps.length === 0 && !tr.selectionSet && !tr.storedMarksSet) {
-      return true;
+    const view = editor.view;
+    let committed = view.state;
+    if (tr.steps.length || tr.selectionSet || tr.storedMarksSet || !tr.isGeneric) {
+      chainReceipts.set(tr, undefined);
+      try {
+        view.dispatch(tr);
+        // A standalone view may supply its own dispatchTransaction callback.
+        const reported = chainReceipts.get(tr);
+        const receipt = reported === undefined ? view.state : reported;
+        if (!receipt || receipt === committed) return false;
+        committed = receipt;
+      } finally {
+        chainReceipts.delete(tr);
+      }
     }
+    return effects ? this.flush(effects, committed) : true;
+  }
 
-    editor.view.dispatch(tr);
+  private flush(effects: (() => void)[], committed: EditorState): boolean {
+    for (const effect of effects) {
+      // Never start work on a replacement document or a destroyed view.
+      if (this.editor.isDestroyed || this.editor.view.state.doc !== committed.doc) return false;
+      effect();
+    }
     return true;
   }
 
@@ -222,6 +264,12 @@ export class ChainBuilder {
         if (name === 'getFailure') {
           return () => this.getFailure();
         }
+        if (name === 'afterCommit') {
+          return (effect: () => void) => {
+            this.enqueue(effect);
+            return proxy;
+          };
+        }
 
         if (name === 'command') {
           return (fn: (props: CommandProps) => boolean) => {
@@ -245,8 +293,7 @@ export class ChainBuilder {
 
         return (...args: unknown[]) => {
           const commandIndex = this._commandIndex++;
-          const props = this.buildCommandProps();
-          const result = (rawCommand as (...a: unknown[]) => Command)(...args)(props);
+          const result = this.invoke(props => rawCommand(...args)(props));
           if ((!result || mixesHistoryWithEdits(this.tr)) && !this._failure) {
             this.shouldDispatch = false;
             this._failure = { command: name, args, index: commandIndex };

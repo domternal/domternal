@@ -6,6 +6,7 @@ import { useTooltip } from './useTooltip.js';
 export interface ToolbarDropdownPanelProps {
   dropdown: ToolbarDropdown;
   isActive: (name: string) => boolean;
+  isDisabled: (name: string) => boolean;
   getCachedIcon: (icon: string) => string;
   onItemClick: (item: ToolbarButton, event: React.MouseEvent) => void;
 }
@@ -13,6 +14,7 @@ export interface ToolbarDropdownPanelProps {
 export function ToolbarDropdownPanel({
   dropdown,
   isActive,
+  isDisabled,
   getCachedIcon,
   onItemClick,
 }: ToolbarDropdownPanelProps): ReactNode {
@@ -24,6 +26,8 @@ export function ToolbarDropdownPanel({
       <div
         className="dm-toolbar-dropdown-panel dm-color-palette"
         role="menu"
+        aria-label={dropdown.label}
+        lang={dropdown.labelLanguage ?? ''}
         style={{ '--dm-palette-columns': String(dropdown.gridColumns ?? 10) } as React.CSSProperties}
       >
         {dropdown.items.map((sub: ToolbarButton) =>
@@ -33,6 +37,7 @@ export function ToolbarDropdownPanel({
               type="button"
               className={`dm-color-swatch${isActive(sub.name) ? ' dm-color-swatch--active' : ''}`}
               role="menuitem"
+              disabled={isDisabled(sub.name)}
               tabIndex={-1}
               aria-label={sub.label}
               lang={sub.labelLanguage ?? ''}
@@ -47,6 +52,7 @@ export function ToolbarDropdownPanel({
               type="button"
               className="dm-color-palette-reset"
               role="menuitem"
+              disabled={isDisabled(sub.name)}
               tabIndex={-1}
               aria-label={sub.label}
               lang={sub.labelLanguage ?? ''}
@@ -67,6 +73,8 @@ export function ToolbarDropdownPanel({
     <div
       className="dm-toolbar-dropdown-panel"
       role="menu"
+      aria-label={dropdown.label}
+      lang={dropdown.labelLanguage ?? ''}
       data-display-mode={dropdown.displayMode ?? null}
     >
       {dropdown.items.map((sub: ToolbarButton) => (
@@ -75,6 +83,7 @@ export function ToolbarDropdownPanel({
           type="button"
           className={`dm-toolbar-dropdown-item${isActive(sub.name) ? ' dm-toolbar-dropdown-item--active' : ''}`}
           role="menuitem"
+          disabled={isDisabled(sub.name)}
           tabIndex={-1}
           aria-label={sub.label}
           lang={sub.labelLanguage ?? ''}

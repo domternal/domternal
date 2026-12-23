@@ -39,6 +39,7 @@ useNotionColorPicker
 UseNotionColorPickerOptions
 UseNotionColorPickerResult
 useVueNodeView
+VueBlockView
 VueNodeViewProps
 VueNodeViewRenderer
 VueNodeViewRendererOptions

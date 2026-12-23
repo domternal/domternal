@@ -59,6 +59,38 @@ the document or making the editor read-only dismisses the dialog and invalidates
 any pending file choice. Pressing Enter during text composition leaves the URL
 and alt text fields open.
 
+## Align an image within text
+
+With `Image.configure({ inline: true })`, use `verticalAlign` to position a logo
+beside a name. The choices are `top`, `middle`, `bottom` and `baseline`.
+Omitting the setting keeps the existing placement. Use the same inline image
+schema in the editor and any workers that read its JSON.
+
+```ts
+editor.commands.setImage({ src: '/logo.png', width: 36, alt: 'Logo', verticalAlign: 'middle' });
+// After selecting an inline image, bring it back into the text line.
+editor.commands.setImageVerticalAlign('top');
+```
+
+The command clears horizontal placement and wrapping on the selected inline
+image. Block images retain their existing placement controls and schema.
+
+To keep a consistent space for logos of different proportions, set both pixel
+dimensions and `imageFit` on an inline image.
+
+```ts
+editor.commands.setImage({
+  src: '/logo.png', alt: 'Logo', width: 120, height: 30,
+  imageFit: 'contain', verticalAlign: 'middle',
+});
+```
+
+`contain` centers the whole logo in the frame with empty space where needed.
+`cover` fills the frame and hides the excess equally on opposite sides. Both
+preserve the image proportions. The frame scales down in narrow containers.
+Explicit transforms, floats and horizontal placement take precedence. Without
+`imageFit`, resizing continues to use the width and the natural image ratio.
+
 ## Resize a selected image
 
 Drag a corner with a mouse, pen or touch. Cancelling the gesture restores the
@@ -105,7 +137,10 @@ while asynchronous uploads finish. The theme renders the
 light/dark indicator. It respects reduced motion and is hidden when printing.
 It is view-only, has no keyboard stop and never enters saved content or Undo
 history. A failed upload or deletion of its insertion point removes the
-loading indicator. See [file insertion and undo](https://domternal.dev/v1/nodes/image/#how-files-are-inserted)
+loading indicator. In the 2.x preview, a plugin veto also clears the
+placeholder. A late file result cannot insert into a different document.
+Your application still owns any file already stored on the server.
+See [file insertion and undo](https://domternal.dev/v1/nodes/image/#how-files-are-inserted)
 for selection replacement, cancellation and collaborative edits.
 
 ## Common options

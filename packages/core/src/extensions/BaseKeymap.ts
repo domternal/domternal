@@ -53,7 +53,7 @@ const enterCommand: Command = chainCommands(
   splitBlock
 );
 
-export const BaseKeymap = Extension.create<BaseKeymapOptions>({
+export const BaseKeymap = /* @__PURE__ */ Extension.create<BaseKeymapOptions>({
   name: 'baseKeymap',
 
   addOptions() {

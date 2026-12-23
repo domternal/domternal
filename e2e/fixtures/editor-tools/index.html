@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Editor tools</title>
+    <style>
+      #demo { --dm-brand-light: #6554c0; --dm-brand-dark: #c6b5ff; --dm-brand-radius: 17px; --dm-brand-leading: 1.8; }
+      #snapshot { --dm-preview-height: 340px; }
+      .dm-virtual-preview { max-width: 700px; }
+      .dm-inspector { display: flex; flex-wrap: wrap; gap: 12px; align-items: flex-start; }
+      .dm-inspector pre { white-space: pre-wrap; max-height: 240px; overflow: auto; }
+    </style>
+  </head>
+  <body>
+    <main>
+      <section id="demo" data-dm-brand data-dm-density="comfortable" class="dm-theme-light">
+        <div class="dm-toolbar"><button class="dm-toolbar-button" aria-label="Bold">B</button></div>
+        <div id="editor" class="dm-editor"></div>
+      </section>
+      <div id="control" class="dm-editor">Unbranded text</div>
+      <div id="inspector"></div>
+      <div id="snapshot"></div>
+    </main>
+    <script type="module" src="./entry.mjs"></script>
+  </body>
+</html>

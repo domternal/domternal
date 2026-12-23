@@ -18,10 +18,16 @@ Use Node.js 22 or later for tooling.
 pnpm add @domternal/core
 ```
 
-Core depends on `@domternal/pm` and works without a framework. Use version 1.8.3
-for all installed Domternal Free packages. Wrappers and extensions require Core
+Core depends on `@domternal/pm` and works without a framework. On the published
+1.x line, use version 1.8.3 for all installed Domternal Free packages.
+Wrappers and extensions require Core
 `>=1.8.0 <2.0.0`. Extensions also require PM in that range. Core 1.8.3 requires
 PM `>=1.8.3 <2.0.0` at runtime.
+
+The [2.x preview](https://github.com/domternal/domternal/blob/main/MIGRATING-TO-V2.md)
+requires matching development builds. This includes the new chain and history
+behavior, JSON migrations, grapheme limits, [typed custom blocks](https://github.com/domternal/domternal/blob/main/docs/custom-blocks.md)
+and [optional preview and inspection tools](https://github.com/domternal/domternal/blob/main/docs/editor-tools.md).
 
 If your application imports ProseMirror primitives, install `@domternal/pm`
 directly and use its subpaths, such as `@domternal/pm/state`, to keep
@@ -213,13 +219,31 @@ plugins, unless the original transaction sets `skipUpdate`. For example,
 `editor.setContent(content)` emits an update by default, while
 `editor.setContent(content, false)` suppresses it. A plugin veto prevents the update and
 makes `editor.setContent()` and `editor.clearContent()` return false. The lower-level
-`editor.commands.*` and `chain().run()` still report command execution. See the
-[transaction contract](https://domternal.dev/v1/guides/editor-api/#transaction-flow)
-when connecting autosave or external state.
+`editor.commands.*` still reports command execution. In the new chain API,
+`chain().run()` returns false on a plugin veto, including metadata-only transactions.
 
-The editor copies nested JSON attributes on input. Changing the object you
-passed in later does not change the document or its history. Calling
-`editor.clearContent()` resets document attributes to their schema defaults.
+Use `editor.chain().insertText('Hi').afterCommit(() => save(editor.getJSON())).run()`
+to read accepted content after plugin changes and editor events. Extensions can
+register work through the optional `props.afterCommit` on a real chain. Direct
+commands and availability checks have no queue. A successful empty chain drains
+its queue without dispatching. Nested `props.chain().run()` reports the status
+of the accumulated commands, leaving dispatch to the outermost call.
+The `editor.can().chain()` preview ignores callbacks.
+Effects run synchronously in registration order,
+once. A failed, abandoned or stale chain runs none. Destruction or a reentrant
+document replacement stops remaining effects. A thrown effect propagates and
+stops the queue. Already committed changes remain, and async work started by
+an effect must handle its own errors.
+
+The editor copies nested JSON attributes on input and in `editor.getJSON()`
+snapshots. Mutating either object later leaves the document and its history
+intact. Calling `editor.clearContent()` resets document attributes to their
+schema defaults.
+
+Use `editor.holdsJSONContent(value)` to check a controlled JSON document
+before writing it back. The comparison ignores object key order, preserves
+array order and checks both original and normalized values. HTML strings,
+arrays and null return false. This check does not validate a document.
 
 When switching documents, use `editor.setContent(next, false)`. Silent writes and
 silent clears reset the built-in undo and redo stacks after acceptance. For a
@@ -227,6 +251,42 @@ switch that should emit an update, pass `{ resetHistory: true }`. For an echo
 of the same document, `{ emitUpdate: false, resetHistory: false }` retains
 local history and avoids replacing identical content. Ordinary edits are
 undoable as before. Collaboration bindings manage their own history.
+
+### Versioned JSON documents
+
+Persist `{ version: 2, doc: editor.getJSON() }` with an application schema
+revision. Use `migrateDocument` before opening a saved document. Each step
+upgrades a detached JSON tree by one revision. For example, an app that
+renamed a top-level title block can load both revisions with the same code.
+
+```ts
+import { migrateDocument } from '@domternal/core'
+
+const next = migrateDocument(saved, editor.schema, {
+  targetVersion: 2,
+  steps: {
+    1(doc) {
+      for (const node of doc.content ?? []) {
+        if (node.type === 'title') {
+          node.type = 'heading'
+          node.attrs = { ...node.attrs, level: 1 }
+        }
+      }
+      return doc
+    },
+  },
+})
+if (editor.setContent(next.doc, false)) persist({ version: next.version, doc: editor.getJSON() })
+```
+
+Keep the original on failure. A `DocumentMigrationError` exposes the
+`version`, `code` and underlying `cause`. Future versions, missing steps,
+unknown fields, unknown node or mark attributes and lossy normalization are
+rejected. Only the final schema is required. The helper is independent of
+the package version and does not modify a live Yjs document or binary
+version snapshots. Coordinate schema upgrades across collaborating clients.
+
+### Previewing commands and history actions
 
 Use `editor.can().chain()` to check a sequence without dispatching it. Built-in
 content, mark and selection operations such as `selectAll().deleteSelection()` preview

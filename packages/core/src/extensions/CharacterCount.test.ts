@@ -14,6 +14,8 @@ import { Paragraph } from '../nodes/Paragraph.js';
 import { HardBreak } from '../nodes/HardBreak.js';
 import { generateText } from '../helpers/ssr.js';
 import { Bold } from '../marks/Bold.js';
+import { Blockquote } from '../nodes/Blockquote.js';
+import { Node } from '../Node.js';
 import { Editor } from '../Editor.js';
 
 // Create a simple schema for testing
@@ -449,6 +451,44 @@ describe('CharacterCount document boundaries', () => {
     expect(editor.getText()).toBe('abcde');
     editor.commands.insertText('x');
     expect(editor.getText()).toBe('abcde');
+  });
+
+  it('recounts edited words across marks and preserves boundaries in nested blocks', () => {
+    editor = new Editor({
+      extensions: [...extensions, Bold, Blockquote, CharacterCount.configure({ wordLimit: 4 })],
+      content: '<blockquote><p>co<strong>de</strong></p><p>two</p></blockquote><p>three</p>',
+    });
+    const storage = editor.storage['characterCount'] as CharacterCountStorage;
+    expect(storage.words()).toBe(3);
+    expect(storage.characters()).toBe(12);
+    const last = editor.state.doc.lastChild;
+    editor.view.dispatch(editor.state.tr.insertText(' ', 4));
+    expect(editor.state.doc.lastChild).toBe(last);
+    expect(storage.words()).toBe(4);
+    expect(storage.characters()).toBe(13);
+    const accepted = editor.state.doc;
+    editor.view.dispatch(editor.state.tr.insertText('another ', 2));
+    expect(editor.state.doc).toBe(accepted);
+    expect(storage.words()).toBe(4);
+  });
+
+  it('respects dynamic custom leaf text on repeated reads of the same block', () => {
+    let label = 'first';
+    const token = Node.create({
+      name: 'token', group: 'inline', inline: true,
+      renderHTML: () => ['span'],
+      leafText: () => label,
+    });
+    editor = new Editor({
+      extensions: [...extensions, token, CharacterCount],
+      content: { type: 'doc', content: [{ type: 'paragraph', content: [{ type: 'token' }] }] },
+    });
+    const storage = editor.storage['characterCount'] as CharacterCountStorage;
+    expect(storage.words()).toBe(1);
+    expect(storage.characters()).toBe(5);
+    label = 'next label';
+    expect(storage.words()).toBe(2);
+    expect(storage.characters()).toBe(10);
   });
 
   it('reports finite percentages at zero capacity', () => {
