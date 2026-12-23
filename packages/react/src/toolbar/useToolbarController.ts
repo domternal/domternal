@@ -79,7 +79,7 @@ export function useToolbarController(
 
     // Click outside to close dropdown
     const clickOutside = (e: Event): void => {
-      if (controller.openDropdown && toolbarRef.current && !toolbarRef.current.contains(e.target as Node)) {
+      if (controller.openDropdown && toolbarRef.current && !e.composedPath().includes(toolbarRef.current)) {
         cleanupFloatingRef.current?.();
         cleanupFloatingRef.current = null;
         controller.closeDropdown();

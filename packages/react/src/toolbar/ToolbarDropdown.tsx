@@ -10,6 +10,7 @@ export interface ToolbarDropdownProps {
   isActive: (name: string) => boolean;
   isDropdownActive: boolean;
   isDisabled: boolean;
+  isItemDisabled: (name: string) => boolean;
   tabIndex: number;
   activeItem?: ToolbarButton | undefined;
   computedLabel?: string | undefined;
@@ -20,7 +21,7 @@ export interface ToolbarDropdownProps {
 }
 
 export function ToolbarDropdown({
-  dropdown, isOpen, isActive, isDropdownActive, isDisabled, tabIndex,
+  dropdown, isOpen, isActive, isDropdownActive, isDisabled, isItemDisabled, tabIndex,
   activeItem, computedLabel, getCachedIcon, onToggle, onItemClick, onFocus,
 }: ToolbarDropdownProps): ReactNode {
   const innerHtml = useInnerHtml();
@@ -59,6 +60,7 @@ export function ToolbarDropdown({
         <ToolbarDropdownPanel
           dropdown={dropdown}
           isActive={isActive}
+          isDisabled={isItemDisabled}
           getCachedIcon={getCachedIcon}
           onItemClick={onItemClick}
         />

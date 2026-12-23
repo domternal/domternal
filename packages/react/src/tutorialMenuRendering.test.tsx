@@ -77,10 +77,13 @@ describe('tutorial menu rendering contracts', () => {
       output.innerHTML = renderToStaticMarkup(element(ToolbarDropdownPanel, {
         dropdown: { ...dropdown, layout },
         isActive: () => false,
+        isDisabled: (name: string) => name === 'reset',
         getCachedIcon: () => '',
         onItemClick: () => undefined,
       }));
+      expect(output.querySelector('[role="menu"]')?.getAttribute('aria-label')).toBe('Colors');
       const buttons = Array.from(output.querySelectorAll('button'));
+      expect(buttons.map(button => button.disabled)).toEqual([false, true, false]);
       expect(buttons.map(button => button.title)).toEqual([`Red (${shortcut})`, `Reset (${shortcut})`, 'Blue']);
       expect(buttons.map(button => button.getAttribute('aria-label'))).toEqual(['Red', 'Reset', 'Blue']);
       expect(buttons.every(button => button.type === 'button' && button.getAttribute('role') === 'menuitem')).toBe(true);

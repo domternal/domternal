@@ -103,6 +103,8 @@ const isMac = typeof navigator !== 'undefined' && /Mac|iPhone|iPad|iPod/.test(na
               @if (openDropdown() === asDropdown(item).name) {
                 @if (asDropdown(item).layout === 'grid') {
                   <div class="dm-toolbar-dropdown-panel dm-color-palette" role="menu"
+                    [attr.aria-label]="asDropdown(item).label"
+                    [attr.lang]="asDropdown(item).labelLanguage ?? ''"
                        [attr.style]="getGridStyle(asDropdown(item))">
                     @for (sub of asDropdown(item).items; track sub.name) {
                       @if (sub.color) {
@@ -111,6 +113,7 @@ const isMac = typeof navigator !== 'undefined' && /Mac|iPhone|iPad|iPod/.test(na
                           class="dm-color-swatch"
                           [class.dm-color-swatch--active]="isActive(sub.name)"
                           role="menuitem"
+                          [disabled]="isDisabled(sub.name)"
                           [attr.tabindex]="-1"
                           [attr.aria-label]="sub.label"
                           [attr.lang]="sub.labelLanguage ?? ''"
@@ -124,6 +127,7 @@ const isMac = typeof navigator !== 'undefined' && /Mac|iPhone|iPad|iPod/.test(na
                           type="button"
                           class="dm-color-palette-reset"
                           role="menuitem"
+                          [disabled]="isDisabled(sub.name)"
                           [attr.tabindex]="-1"
                           [attr.aria-label]="sub.label"
                           [attr.lang]="sub.labelLanguage ?? ''"
@@ -137,6 +141,8 @@ const isMac = typeof navigator !== 'undefined' && /Mac|iPhone|iPad|iPod/.test(na
                   </div>
                 } @else {
                   <div class="dm-toolbar-dropdown-panel" role="menu"
+                    [attr.aria-label]="asDropdown(item).label"
+                    [attr.lang]="asDropdown(item).labelLanguage ?? ''"
                        [attr.data-display-mode]="asDropdown(item).displayMode ?? null">
                     @for (sub of asDropdown(item).items; track sub.name) {
                       <button
@@ -144,6 +150,7 @@ const isMac = typeof navigator !== 'undefined' && /Mac|iPhone|iPad|iPod/.test(na
                         class="dm-toolbar-dropdown-item"
                         [class.dm-toolbar-dropdown-item--active]="isActive(sub.name)"
                         role="menuitem"
+                        [disabled]="isDisabled(sub.name)"
                         [attr.tabindex]="-1"
                         [attr.aria-label]="sub.label"
                         [attr.lang]="sub.labelLanguage ?? ''"
@@ -497,56 +504,61 @@ export class DomternalToolbarComponent implements OnDestroy {
   }
 
   onKeydown(event: KeyboardEvent): void {
-    if (!this.controller) return;
+    const controller = this.controller;
+    if (!controller || event.defaultPrevented || event.isComposing) return;
 
+    const open = controller.openDropdown;
     switch (event.key) {
       case 'ArrowRight':
-        event.preventDefault();
-        this.controller.navigateNext();
-        this.focusCurrentButton();
-        break;
       case 'ArrowLeft':
         event.preventDefault();
-        this.controller.navigatePrev();
+        if (open) this.closeMenu();
+        if (event.key === 'ArrowRight') controller.navigateNext();
+        else controller.navigatePrev();
         this.focusCurrentButton();
         break;
       case 'Home':
-        event.preventDefault();
-        this.controller.navigateFirst();
-        this.focusCurrentButton();
-        break;
       case 'End':
         event.preventDefault();
-        this.controller.navigateLast();
-        this.focusCurrentButton();
-        break;
-      case 'ArrowDown': {
-        event.preventDefault();
-        if (this.openDropdown()) {
-          this.focusDropdownItem(1);
+        if (open) {
+          this.focusDropdownItem(event.key === 'Home' ? 1 : -1, true);
         } else {
-          const btn = document.activeElement as HTMLElement | null;
-          if (btn?.getAttribute('aria-haspopup') && btn.closest('.dm-toolbar')) {
-            btn.click();
-            requestAnimationFrame(() => { this.focusDropdownItem(0, true); });
-          }
+          if (event.key === 'Home') controller.navigateFirst();
+          else controller.navigateLast();
+          this.focusCurrentButton();
         }
         break;
-      }
+      case 'Enter':
+      case ' ':
+      case 'ArrowDown':
       case 'ArrowUp': {
-        event.preventDefault();
-        if (this.openDropdown()) {
-          this.focusDropdownItem(-1);
+        const direction = event.key === 'ArrowUp' ? -1 : 1;
+        if (open) {
+          if (event.key === 'Enter' || event.key === ' ') return;
+          event.preventDefault();
+          this.focusDropdownItem(direction);
+          return;
         }
+        const trigger = event.target;
+        if (!(trigger instanceof HTMLElement && trigger.matches('.dm-toolbar-dropdown-trigger'))) return;
+        event.preventDefault();
+        trigger.click();
+        // Wait for the deferred toolbar render without stealing focus after Tab or Escape.
+        requestAnimationFrame(() => {
+          requestAnimationFrame(() => {
+            if (controller.openDropdown && trigger.matches(':focus[aria-expanded="true"]')) {
+              this.focusDropdownItem(direction, true);
+            }
+          });
+        });
         break;
       }
+      case 'Tab':
       case 'Escape':
-        if (this.openDropdown()) {
-          event.preventDefault();
-          this.cleanupFloating?.();
-          this.cleanupFloating = null;
-          this.controller.closeDropdown();
-          this.syncState();
+        if (open) {
+          // Native Tab should continue from the trigger, even if the item is removed.
+          if (event.key === 'Escape') event.preventDefault();
+          this.closeMenu();
           this.focusCurrentButton();
         }
         break;
@@ -555,14 +567,19 @@ export class DomternalToolbarComponent implements OnDestroy {
 
   // === Private ===
 
-  private focusDropdownItem(direction: number, first?: boolean): void {
+  private closeMenu(): void {
+    this.cleanupFloating?.();
+    this.cleanupFloating = null;
+    this.controller?.closeDropdown();
+    this.syncState();
+  }
+
+  private focusDropdownItem(direction: 1 | -1, edge = false): void {
     const panel = this.elRef.nativeElement.querySelector<HTMLElement>('.dm-toolbar-dropdown-panel');
     if (!panel) return;
-    const items = Array.from(panel.querySelectorAll<HTMLElement>('[role="menuitem"]'));
+    const items = Array.from(panel.querySelectorAll<HTMLElement>('[role="menuitem"]:enabled'));
     if (!items.length) return;
-    if (first) { items[0]?.focus(); return; }
-    const current = document.activeElement as HTMLElement;
-    const idx = items.indexOf(current);
+    const idx = edge ? -1 : items.findIndex(item => item.matches(':focus'));
     const next = idx === -1
       ? (direction > 0 ? 0 : items.length - 1)
       : (idx + direction + items.length) % items.length;
@@ -590,7 +607,7 @@ export class DomternalToolbarComponent implements OnDestroy {
 
     // Click outside to close dropdown
     this.clickOutsideHandler = (e: Event) => {
-      if (this.openDropdown() && !this.elRef.nativeElement.contains(e.target as Node)) {
+      if (this.openDropdown() && !e.composedPath().includes(this.elRef.nativeElement)) {
         this.cleanupFloating?.();
         this.cleanupFloating = null;
         this.controller?.closeDropdown();

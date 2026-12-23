@@ -107,7 +107,7 @@ const CallerControls = Extension.create({
       { type: 'dropdown', name: 'caller-dropdown', label: 'Caller dropdown', icon: 'bold', group: 'caller',
         groupLabel: 'Caller group', items: [
           { type: 'button', name: 'caller-child', label: 'Caller child', icon: 'bold', command: 'testAction', emitEvent: 'testActionOpen' },
-          { type: 'button', name: 'known-child', label: 'Known child', labelLanguage: 'en', icon: 'bold', command: 'testAction', emitEvent: 'testActionOpen' },
+          { type: 'button', name: 'known-child', label: 'Known child', labelLanguage: 'en', icon: 'bold', command: 'testAction', emitEvent: 'testActionOpen', allowReadOnly: true },
         ] },
     ];
   },
@@ -119,6 +119,52 @@ const CallerControls = Extension.create({
 
 
 describe('Vue i18n integration', () => {
+  it('distinguishes a press on a localized menu from a sibling in the same shadow root', async () => {
+    const editor = new Editor({ extensions: [Document, Paragraph, Text, LocalizedControls], content: '<p>Hello</p>' });
+    editors.push(editor);
+    const shadow = container.attachShadow({ mode: 'open' });
+    const mount = shadow.appendChild(document.createElement('div'));
+    const outside = shadow.appendChild(document.createElement('button'));
+    app = createApp({ render: () => h(DomternalToolbar, { editor }) });
+    await update(() => { app?.mount(mount); });
+    const trigger = mount.querySelector<HTMLButtonElement>('[data-dropdown="localized"]');
+    await update(() => { trigger?.click(); });
+    const item = mount.querySelector('[role="menuitem"]');
+    if (!item) throw new Error('Expected an open dropdown.');
+    const press = (target: Element): void => {
+      target.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, composed: true }));
+    };
+    await update(() => { press(item); });
+    expect(trigger?.getAttribute('aria-expanded')).toBe('true');
+    expect(item.isConnected).toBe(true);
+    await update(() => { press(outside); });
+    expect(trigger?.getAttribute('aria-expanded')).toBe('false');
+    expect(item.isConnected).toBe(false);
+  });
+
+  it('updates individual commands inside an open localized dropdown when editing is locked', async () => {
+    const editor = new Editor({ extensions: [Document, Paragraph, Text, CallerControls], content: '<p>Hello</p>' });
+    editors.push(editor);
+    app = createApp({ render: () => h(DomternalToolbar, { editor }) });
+    await update(() => { app?.mount(container); });
+    const trigger = container.querySelector<HTMLButtonElement>('[data-dropdown="caller-dropdown"]');
+    if (!trigger) throw new Error('Expected the caller dropdown.');
+    await update(() => { trigger.click(); });
+    const edit = container.querySelector<HTMLButtonElement>('[aria-label="Caller child"]');
+    const view = container.querySelector<HTMLButtonElement>('[aria-label="Known child"]');
+    expect(edit?.disabled).toBe(false);
+    await update(() => { editor.setEditable(false); });
+    expect(trigger.disabled).toBe(false);
+    expect(edit?.disabled).toBe(true);
+    expect(view?.disabled).toBe(false);
+    trigger.focus();
+    trigger.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true }));
+    expect(document.activeElement).toBe(view);
+    await update(() => { editor.setEditable(true); });
+    expect(edit?.disabled).toBe(false);
+    expect(document.activeElement).toBe(view);
+  });
+
   it('keeps unknown caller label language independent of translated menu chrome', async () => {
     const editor = new Editor({ extensions: [Document, Paragraph, Text, CallerControls], content: '<p>Hello</p>' });
     editors.push(editor);

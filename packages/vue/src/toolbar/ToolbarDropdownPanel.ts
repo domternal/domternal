@@ -8,6 +8,7 @@ export const ToolbarDropdownPanel = defineComponent({
   props: {
     dropdown: { type: Object as PropType<ToolbarDropdown>, required: true },
     isActive: { type: Function as PropType<(name: string) => boolean>, required: true },
+    isDisabled: { type: Function as PropType<(name: string) => boolean>, required: true },
     getCachedIcon: {
       type: Function as PropType<(icon: string) => string>,
       required: true,
@@ -25,6 +26,8 @@ export const ToolbarDropdownPanel = defineComponent({
           {
             class: 'dm-toolbar-dropdown-panel dm-color-palette',
             role: 'menu',
+            'aria-label': dropdown.label,
+            lang: dropdown.labelLanguage ?? '',
             style: { '--dm-palette-columns': String(dropdown.gridColumns ?? 10) },
           },
           dropdown.items.map((sub: ToolbarButton) =>
@@ -34,6 +37,7 @@ export const ToolbarDropdownPanel = defineComponent({
                   type: 'button',
                   class: ['dm-color-swatch', isActive(sub.name) && 'dm-color-swatch--active'],
                   role: 'menuitem',
+                  disabled: props.isDisabled(sub.name),
                   tabindex: -1,
                   'aria-label': sub.label,
                   lang: sub.labelLanguage ?? '',
@@ -47,6 +51,7 @@ export const ToolbarDropdownPanel = defineComponent({
                   type: 'button',
                   class: 'dm-color-palette-reset',
                   role: 'menuitem',
+                  disabled: props.isDisabled(sub.name),
                   tabindex: -1,
                   'aria-label': sub.label,
                   lang: sub.labelLanguage ?? '',
@@ -66,6 +71,8 @@ export const ToolbarDropdownPanel = defineComponent({
         {
           class: 'dm-toolbar-dropdown-panel',
           role: 'menu',
+          'aria-label': dropdown.label,
+          lang: dropdown.labelLanguage ?? '',
           'data-display-mode': dropdown.displayMode ?? null,
         },
         dropdown.items.map((sub: ToolbarButton) =>
@@ -74,6 +81,7 @@ export const ToolbarDropdownPanel = defineComponent({
             type: 'button',
             class: ['dm-toolbar-dropdown-item', isActive(sub.name) && 'dm-toolbar-dropdown-item--active'],
             role: 'menuitem',
+            disabled: props.isDisabled(sub.name),
             tabindex: -1,
             'aria-label': sub.label,
             lang: sub.labelLanguage ?? '',

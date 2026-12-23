@@ -83,7 +83,7 @@ export function useToolbarController(
       syncState();
 
       clickOutsideHandler = (e: Event) => {
-        if (controller?.openDropdown && toolbarRef.value && !toolbarRef.value.contains(e.target as Node)) {
+        if (controller?.openDropdown && toolbarRef.value && !e.composedPath().includes(toolbarRef.value)) {
           cleanupFloating?.();
           cleanupFloating = null;
           controller.closeDropdown();
@@ -149,11 +149,15 @@ export function useToolbarController(
     controller = null;
   });
 
+  // Open panels receive stable callbacks. Track the version in the panel's
+  // own render even when an individual item changes but the trigger does not.
   function isActive(name: string): boolean {
+    void activeVersion.value;
     return controller?.activeMap.get(name) ?? false;
   }
 
   function isDisabled(name: string): boolean {
+    void activeVersion.value;
     return controller?.disabledMap.get(name) ?? false;
   }
 

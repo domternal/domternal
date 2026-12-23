@@ -56,6 +56,22 @@ interface FlatButton {
   itemIndex: number;
 }
 
+// Keep the tab stop on an operable control. A read-only toolbar can have none.
+function enabledIndex(
+  buttons: readonly FlatButton[],
+  disabled: ReadonlyMap<string, boolean>,
+  start: number,
+  step: 1 | -1,
+): number {
+  const count = buttons.length;
+  for (let offset = 0; offset < count; offset++) {
+    const index = (start + step * offset + count) % count;
+    const button = buttons[index];
+    if (button && !disabled.get(button.item.name)) return index;
+  }
+  return -1;
+}
+
 /** Minimal editor shape for static helpers (avoids strict ToolbarControllerEditor compatibility issues) */
 interface ToolbarItemEditor {
   readonly storage: Record<string, unknown>;
@@ -213,7 +229,7 @@ export class ToolbarController {
    */
   navigateNext(): number {
     if (this._flatButtons.length === 0) return -1;
-    this._focusedIndex = (this._focusedIndex + 1) % this._flatButtons.length;
+    this._focusedIndex = enabledIndex(this._flatButtons, this._disabledMap, this._focusedIndex + 1, 1);
     this.onChange();
     return this._focusedIndex;
   }
@@ -223,8 +239,7 @@ export class ToolbarController {
    */
   navigatePrev(): number {
     if (this._flatButtons.length === 0) return -1;
-    this._focusedIndex =
-      (this._focusedIndex - 1 + this._flatButtons.length) % this._flatButtons.length;
+    this._focusedIndex = enabledIndex(this._flatButtons, this._disabledMap, this._focusedIndex - 1, -1);
     this.onChange();
     return this._focusedIndex;
   }
@@ -233,7 +248,7 @@ export class ToolbarController {
    * Move focus to the first button (Home).
    */
   navigateFirst(): number {
-    this._focusedIndex = 0;
+    this._focusedIndex = this._flatButtons.length === 0 ? 0 : enabledIndex(this._flatButtons, this._disabledMap, 0, 1);
     this.onChange();
     return this._focusedIndex;
   }
@@ -242,7 +257,8 @@ export class ToolbarController {
    * Move focus to the last button (End).
    */
   navigateLast(): number {
-    this._focusedIndex = Math.max(0, this._flatButtons.length - 1);
+    const count = this._flatButtons.length;
+    this._focusedIndex = count === 0 ? 0 : enabledIndex(this._flatButtons, this._disabledMap, count - 1, -1);
     this.onChange();
     return this._focusedIndex;
   }
@@ -251,8 +267,10 @@ export class ToolbarController {
    * Set focused index directly (e.g. on mouse enter).
    */
   setFocusedIndex(index: number): void {
-    if (index >= 0 && index < this._flatButtons.length) {
+    const button = this._flatButtons[index];
+    if (button && index !== this._focusedIndex && !this._disabledMap.get(button.item.name)) {
       this._focusedIndex = index;
+      this.onChange();
     }
   }
 
@@ -487,6 +505,11 @@ export class ToolbarController {
           this._disabledMap.set(item.name, allDisabled);
         }
       }
+    }
+
+    const focused = this._flatButtons[this._focusedIndex];
+    if (this._flatButtons.length && (!focused || this._disabledMap.get(focused.item.name))) {
+      this._focusedIndex = enabledIndex(this._flatButtons, this._disabledMap, 0, 1);
     }
 
     // Always notify - even when no active/disabled states changed, cursor

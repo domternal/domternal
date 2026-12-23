@@ -300,6 +300,51 @@ describe('ToolbarController', () => {
       return new ToolbarController(editor, vi.fn());
     }
 
+    it('skips unavailable commands and dropdowns when entering, wrapping and moving to either end', () => {
+      const items = [btn('undo'), btn('bold'), dropdown('format', [btn('code')]), btn('italic'), btn('redo')];
+      const editor = createMockEditor(items, {
+        can: () => ({ toggleUndo: () => false, toggleCode: () => false, toggleRedo: () => false }),
+      });
+      const changed = vi.fn();
+      controller = new ToolbarController(editor, changed);
+      controller.subscribe();
+      expect(controller.focusedIndex).toBe(1);
+      expect(controller.navigateNext()).toBe(3);
+      expect(controller.navigateNext()).toBe(1);
+      expect(controller.navigatePrev()).toBe(3);
+      expect(controller.navigatePrev()).toBe(1);
+      expect(controller.navigateLast()).toBe(3);
+      expect(controller.navigateFirst()).toBe(1);
+      changed.mockClear();
+      controller.setFocusedIndex(2);
+      expect(controller.focusedIndex).toBe(1);
+      controller.setFocusedIndex(3);
+      controller.setFocusedIndex(3);
+      expect(changed).toHaveBeenCalledTimes(1);
+    });
+
+    it('recovers the tab stop if the document temporarily disables every command', () => {
+      let enabled = 'bold';
+      const editor = createMockEditor([btn('bold'), btn('italic')], {
+        can: () => ({ toggleBold: () => enabled === 'bold', toggleItalic: () => enabled === 'italic' }),
+      });
+      controller = new ToolbarController(editor, vi.fn());
+      controller.subscribe();
+      enabled = 'italic';
+      controller.subscribe();
+      expect(controller.focusedIndex).toBe(1);
+      enabled = '';
+      controller.subscribe();
+      expect(controller.focusedIndex).toBe(-1);
+      expect(controller.navigatePrev()).toBe(-1);
+      expect(controller.navigateNext()).toBe(-1);
+      expect(controller.navigateFirst()).toBe(-1);
+      expect(controller.navigateLast()).toBe(-1);
+      enabled = 'bold';
+      controller.subscribe();
+      expect(controller.focusedIndex).toBe(0);
+    });
+
     describe('navigateNext', () => {
       it('moves to next button', () => {
         controller = createNavController(3);

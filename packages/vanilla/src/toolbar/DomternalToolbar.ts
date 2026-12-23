@@ -228,9 +228,9 @@ export class DomternalToolbar extends EventTarget {
       'mousedown',
       (e) => {
         if (!this.#controller.openDropdown) return;
-        const target = e.target as Node;
-        if (this.host.contains(target)) return;
-        if (this.#dropdownPanelEl?.contains(target)) return;
+        const path = e.composedPath();
+        if (path.includes(this.host)) return;
+        if (this.#dropdownPanelEl && path.includes(this.#dropdownPanelEl)) return;
         this.closeDropdown();
       },
       { signal },
@@ -525,12 +525,15 @@ export class DomternalToolbar extends EventTarget {
     const dd = this.#findDropdown(openName);
     if (!dd) return;
 
-    // If panel already shows this dropdown, do nothing
+    // Update labels and command availability without replacing the focused item.
     if (currentPanel?.dataset['dropdownPanel'] === openName) {
+      currentPanel.setAttribute('aria-label', dd.label);
+      setPresentationLanguage(currentPanel, dd.labelLanguage);
       for (const sub of dd.items) {
         const button = Array.from(currentPanel.querySelectorAll<HTMLButtonElement>('[data-dropdown-item]'))
           .find((entry) => entry.dataset['dropdownItem'] === sub.name);
         if (!button) continue;
+        button.disabled = this.#controller.isDisabled(sub);
         button.setAttribute('aria-label', sub.label);
         button.title = getTooltip(sub);
         setPresentationLanguage(button, sub.labelLanguage);
@@ -568,6 +571,8 @@ export class DomternalToolbar extends EventTarget {
     const panel = document.createElement('div');
     panel.dataset['dropdownPanel'] = dd.name;
     panel.setAttribute('role', 'menu');
+    panel.setAttribute('aria-label', dd.label);
+    setPresentationLanguage(panel, dd.labelLanguage);
 
     if (dd.layout === 'grid') {
       panel.className = 'dm-toolbar-dropdown-panel dm-color-palette';
@@ -584,6 +589,7 @@ export class DomternalToolbar extends EventTarget {
             btn.classList.add('dm-color-swatch--active');
           }
           btn.setAttribute('role', 'menuitem');
+          btn.disabled = this.#controller.isDisabled(sub);
           btn.tabIndex = -1;
           btn.setAttribute('aria-label', sub.label);
           btn.title = getTooltip(sub);
@@ -598,6 +604,7 @@ export class DomternalToolbar extends EventTarget {
           btn.dataset['dropdownItem'] = sub.name;
           setPresentationLanguage(btn, sub.labelLanguage);
           btn.setAttribute('role', 'menuitem');
+          btn.disabled = this.#controller.isDisabled(sub);
           btn.tabIndex = -1;
           btn.setAttribute('aria-label', sub.label);
           btn.title = getTooltip(sub);
@@ -624,6 +631,7 @@ export class DomternalToolbar extends EventTarget {
         btn.classList.add('dm-toolbar-dropdown-item--active');
       }
       btn.setAttribute('role', 'menuitem');
+      btn.disabled = this.#controller.isDisabled(sub);
       btn.tabIndex = -1;
       btn.setAttribute('aria-label', sub.label);
       btn.title = getTooltip(sub);
@@ -745,49 +753,60 @@ export class DomternalToolbar extends EventTarget {
   // === Keyboard navigation ===
 
   #onKeyDown(event: KeyboardEvent): void {
+    const controller = this.#controller;
+    if (event.defaultPrevented || event.isComposing) return;
+
+    const open = controller.openDropdown;
     switch (event.key) {
       case 'ArrowRight':
-        event.preventDefault();
-        this.#controller.navigateNext();
-        this.#focusCurrentButton();
-        break;
       case 'ArrowLeft':
         event.preventDefault();
-        this.#controller.navigatePrev();
+        if (open) this.closeDropdown();
+        if (event.key === 'ArrowRight') controller.navigateNext();
+        else controller.navigatePrev();
         this.#focusCurrentButton();
-        break;
-      case 'ArrowDown': {
-        event.preventDefault();
-        if (this.#controller.openDropdown) {
-          this.#focusDropdownItem(1);
-        } else {
-          const btn = document.activeElement;
-          if (btn instanceof HTMLElement && btn.getAttribute('aria-haspopup') && this.host.contains(btn)) {
-            btn.click();
-            requestAnimationFrame(() => { this.#focusDropdownItem(0, true); });
-          }
-        }
-        break;
-      }
-      case 'ArrowUp':
-        event.preventDefault();
-        if (this.#controller.openDropdown) {
-          this.#focusDropdownItem(-1);
-        }
         break;
       case 'Home':
-        event.preventDefault();
-        this.#controller.navigateFirst();
-        this.#focusCurrentButton();
-        break;
       case 'End':
         event.preventDefault();
-        this.#controller.navigateLast();
-        this.#focusCurrentButton();
+        if (open) {
+          this.#focusDropdownItem(event.key === 'Home' ? 1 : -1, true);
+        } else {
+          if (event.key === 'Home') controller.navigateFirst();
+          else controller.navigateLast();
+          this.#focusCurrentButton();
+        }
         break;
-      case 'Escape':
-        if (this.#controller.openDropdown) {
+      case 'Enter':
+      case ' ':
+      case 'ArrowDown':
+      case 'ArrowUp': {
+        const direction = event.key === 'ArrowUp' ? -1 : 1;
+        if (open) {
+          if (event.key === 'Enter' || event.key === ' ') return;
           event.preventDefault();
+          this.#focusDropdownItem(direction);
+          return;
+        }
+        const trigger = event.target;
+        if (!(trigger instanceof HTMLElement && trigger.matches('.dm-toolbar-dropdown-trigger'))) return;
+        event.preventDefault();
+        trigger.click();
+        // Wait for the deferred toolbar render without stealing focus after Tab or Escape.
+        requestAnimationFrame(() => {
+          requestAnimationFrame(() => {
+            if (controller.openDropdown && trigger.matches(':focus[aria-expanded="true"]')) {
+              this.#focusDropdownItem(direction, true);
+            }
+          });
+        });
+        break;
+      }
+      case 'Tab':
+      case 'Escape':
+        if (open) {
+          // Native Tab should continue from the trigger, even if the item is removed.
+          if (event.key === 'Escape') event.preventDefault();
           this.closeDropdown();
           this.#focusCurrentButton();
         }
@@ -803,17 +822,12 @@ export class DomternalToolbar extends EventTarget {
     btn?.focus();
   }
 
-  #focusDropdownItem(direction: number, first?: boolean): void {
+  #focusDropdownItem(direction: 1 | -1, edge = false): void {
     const panel = this.#dropdownPanelEl;
     if (!panel) return;
-    const items = Array.from(panel.querySelectorAll<HTMLElement>('[role="menuitem"]'));
+    const items = Array.from(panel.querySelectorAll<HTMLElement>('[role="menuitem"]:enabled'));
     if (!items.length) return;
-    if (first) {
-      items[0]?.focus();
-      return;
-    }
-    const current = document.activeElement;
-    const idx = current instanceof HTMLElement ? items.indexOf(current) : -1;
+    const idx = edge ? -1 : items.findIndex(item => item.matches(':focus'));
     const next = idx === -1
       ? (direction > 0 ? 0 : items.length - 1)
       : (idx + direction + items.length) % items.length;
